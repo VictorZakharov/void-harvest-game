@@ -8,6 +8,7 @@
 // everyone else mirrors (NetHost / NetClient). If the host leaves
 // mid-run the run ends for everyone (no world hand-over in this version).
 import { NetHost } from './NetHost.js';
+import { loadNickname, saveNickname, cleanNickname } from './nickname.js';
 import { NetClient } from './NetClient.js';
 import { NetLevelUp } from './NetLevelUp.js';
 import { MSG_SNAPSHOT, MSG_STATE, decodeState } from './protocol.js';
@@ -27,7 +28,8 @@ export class NetSession {
         this.game = game;
         this.rooms = rooms;
         this.room = null;
-        this.peers = new Map(); // player id -> { meta, v }
+        this.peers = new Map(); // player id -> { meta, v, name }
+        this.nickname = loadNickname(); // our chosen name ('' = the rooms service's)
         this.inRun = false;
         this.runRoster = [];
         this.seatMap = new Map();
@@ -41,6 +43,24 @@ export class NetSession {
 
     get isHost() { return !!(this.room && this.room.isHost); }
     get mySeat() { return this.room ? this.room.me : -1; }
+
+    /** The name a lobby player goes by: their chosen nickname, else the rooms service's. */
+    displayName(p) {
+        if (!p) return '';
+        const self = this.room && p.id === this.room.self.id;
+        const chosen = self ? this.nickname : ((this.peers.get(p.id) || {}).name || '');
+        return chosen || p.username || `Player ${p.seat + 1}`;
+    }
+
+    /** Sets our nickname for this session and tells the room (before a run only). */
+    setNickname(name) {
+        const clean = saveNickname(name);
+        if (clean === this.nickname) return clean;
+        this.nickname = clean;
+        if (this.room && !this.inRun) this._hello();
+        this._changed();
+        return clean;
+    }
 
     /** Lobby view of the room: seat order, with the host flag. */
     get lobbyPlayers() {
@@ -101,9 +121,11 @@ export class NetSession {
         if (this.onNotice) this.onNotice(text);
     }
 
-    /** Tells the room our version and permanent upgrades (they ride along into runs). */
+    /** Tells the room our version, nickname and permanent upgrades (they ride along into runs). */
     _hello() {
-        this.send({ t: 'hi', v: PROTOCOL_VERSION, meta: this.game.metaProgress.upgrades || {} });
+        const hi = { t: 'hi', v: PROTOCOL_VERSION, meta: this.game.metaProgress.upgrades || {} };
+        if (this.nickname) hi.name = this.nickname;
+        this.send(hi);
     }
 
     send(data) {
@@ -136,7 +158,7 @@ export class NetSession {
         if (!data || typeof data.t !== 'string') return;
         switch (data.t) {
             case 'hi':
-                this.peers.set(from.id, { meta: data.meta || {}, v: data.v });
+                this.peers.set(from.id, { meta: data.meta || {}, v: data.v, name: cleanNickname(data.name) });
                 // Joined a room running another version: leave before a run
                 // starts that this copy of the game can't follow
                 if (from.host && !this.isHost && data.v !== PROTOCOL_VERSION && !this.inRun) {
@@ -224,7 +246,7 @@ export class NetSession {
         const roster = this.lobbyPlayers.map(p => ({
             seat: p.seat,
             id: p.id,
-            name: p.username || `Player ${p.seat + 1}`,
+            name: this.displayName(p),
             color: SEAT_COLORS[p.seat % SEAT_COLORS.length],
             meta: p.id === this.room.self.id
                 ? (this.game.metaProgress.upgrades || {})

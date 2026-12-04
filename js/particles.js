@@ -12,8 +12,9 @@ export class Particle {
         this.maxLifetime = lifetime;
         this.size = Math.random() * 3 + 2;
 
-        // 3D Mesh
-        const geometry = new THREE.BoxGeometry(this.size, this.size, this.size);
+        // 3D Mesh: every spark shares one unit box, scaled to its size
+        if (!Particle.geometry) Particle.geometry = new THREE.BoxGeometry(1, 1, 1);
+        const geometry = Particle.geometry;
         // toneMapped:false keeps sparks HDR-bright so they feed the bloom pass
         const material = new THREE.MeshBasicMaterial({
             color: color,
@@ -24,6 +25,12 @@ export class Particle {
         });
         this.mesh = new THREE.Mesh(geometry, material);
         this.mesh.position.set(x, 5, y);
+        this.mesh.scale.setScalar(this.size);
+    }
+
+    /** Frees the spark's own material (the shared box stays). */
+    dispose() {
+        if (this.mesh) this.mesh.material.dispose();
     }
 
     update() {
@@ -39,7 +46,7 @@ export class Particle {
             const life = this.lifetime / this.maxLifetime;
             this.mesh.material.opacity = life;
             // Sparks shrink as they burn out
-            const s = 0.3 + life * 0.7;
+            const s = (0.3 + life * 0.7) * this.size;
             this.mesh.scale.set(s, s, s);
             this.mesh.rotation.x += 0.1;
             this.mesh.rotation.y += 0.1;

@@ -1,5 +1,6 @@
 // ==================== GAME CLASS ====================
 import { LATE_MS as LATE_FRAME_MS } from './net/steadySteps.js';
+import { lightSources } from './visibility.js';
 import {
   CANVAS_WIDTH, CANVAS_HEIGHT, GAME_DURATION, BASE_CAMERA_HEIGHT,
   WAVE_DURATION, INITIAL_SPAWN_RATE, MIN_SPAWN_RATE, SPAWN_RATE_DECREASE,
@@ -739,15 +740,15 @@ export class Game {
     if (this.ui && this.ui.updateDownedBanner) this.ui.updateDownedBanner();
 
     // Update Instanced Renderer (Batches all enemies)
-    // We pass player and cursorTarget for visibility/culling logic (Fog of War)
-    const cursorTargetForCull = this.lighting.getCursorTarget();
-    this.instancedRenderer.update(this.enemies, animDelta, this.player, cursorTargetForCull);
+    // Fog of war: enemies show inside the cursor light or any teammate's light
+    const lights = lightSources(this.players, this.player, this.lighting.getCursorTarget());
+    this.instancedRenderer.update(this.enemies, animDelta, lights);
 
     // Bullet logic runs once per tick in update() — a second update here
     // would advance bullets per render frame (frame-rate dependent speed).
 
     // Update Overlay Visuals (Heath Bars)
-    this.healthBarSystem.update(this.rendering.camera3D, this.player, cursorTargetForCull, this.enemies);
+    this.healthBarSystem.update(this.rendering.camera3D, lights, this.enemies);
     if (this.overheadUI) this.overheadUI.update();
 
     this.bulletManager.updateMeshes();
@@ -756,6 +757,8 @@ export class Game {
     // Shake applied in CameraSystem update() now, but needs to be called per frame? 
     // Wait, update() does logic. render3D does interpolate.
     // The cameraSystem.update() includes applyShake().
+    // While the run's shaders compile (ShaderWarmup.js), drawing would wait on them
+    if (this.warmingShaders) return;
     this.rendering.render();
   }
 

@@ -377,6 +377,7 @@ export class NetClient {
             const i = im.items.indexOf(item);
             if (i >= 0) im.items.splice(i, 1);
             g.scene.remove(item.mesh);
+            item.dispose();
             if (r.by === mySeat) {
                 if (item.type === 'health') audio.sfx.pickupHealth();
                 else audio.sfx.pickupXP();

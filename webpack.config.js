@@ -68,6 +68,9 @@ module.exports = (env = {}, argv) => {
                 __RELAY_ROOMS__: JSON.stringify(isOnline),
                 // Dev server: online co-op between browser tabs (js/net/LocalRooms.js)
                 __LOCAL_ROOMS__: JSON.stringify(!isProduction && !isCassette && !isOnline),
+                // Shader error checks (getProgramInfoLog on each program's first
+                // use) make the driver finish compiling on the spot: dev only
+                __DEV__: JSON.stringify(!isProduction),
             }),
             ...(isCassette ? [new CassettePlugin()] : []),
             new HtmlWebpackPlugin({

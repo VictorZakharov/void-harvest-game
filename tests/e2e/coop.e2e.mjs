@@ -141,6 +141,37 @@ test('lobby: a player on another game version leaves before the run, and the hos
     assert.equal(r.notice, 'That room runs a different version of the game.');
 });
 
+test('lobby: players pick nicknames before the start, and the run uses them', T, async () => {
+    const r = await run(async () => {
+        await H.open(['Host', 'Ann', 'Bo']);
+        await H.lobby();
+        const type = async (w, text, how) => {
+            const input = w.document.getElementById('online-name-input');
+            input.focus();
+            input.value = text;
+            input.dispatchEvent(new w.Event(how === 'enter' ? 'change' : 'input'));
+            if (how === 'blur') { input.blur(); input.dispatchEvent(new w.Event('change')); }
+        };
+        await type(H.W[1], '  Annie   the Bold ', 'blur');
+        // Typing alone saves it after a short pause
+        await type(H.W[2], 'Bo 🚀', 'pause');
+        await H.wait(() => H.W[2].game.ui.online.session.nickname === 'Bo 🚀', 'typed name to settle', 3000);
+        await H.wait(() => H.W.every(w => /Annie the Bold/.test(H.text(w, '#online-roster')) && /Bo 🚀/.test(H.text(w, '#online-roster'))),
+            'names on every roster');
+        const out = { rosters: H.W.map(w => H.text(w, '#online-roster')), stored: sessionStorage.getItem('vh_nickname') };
+        await H.start();
+        out.names = H.players().map(list => list.map(p => p.netName).join(','));
+        out.input = H.W[1].document.getElementById('online-name-input').value;
+        return out;
+    });
+    for (const roster of r.rosters) assert.match(roster, /Host.*Annie the Bold.*Bo 🚀/);
+    assert.match(r.rosters[1], /Annie the Bold YOU/i);
+    assert.equal(r.stored, 'Bo 🚀', 'kept in the session (the frames share one tab)');
+    assert.deepEqual(r.names, ['Host,Annie the Bold,Bo 🚀', 'Host,Annie the Bold,Bo 🚀', 'Host,Annie the Bold,Bo 🚀']);
+    assert.equal(r.input, 'Annie the Bold', 'the field shows the cleaned name');
+    await noErrors();
+});
+
 // ---------------------------------------------------------------- the run
 
 test('start: every game runs the same world with the same four players', T, async () => {
@@ -243,6 +274,48 @@ test('enemies: peers run them in step with the host over a laggy link, and see e
     console.log(`  drift at 200±60 ms: median ${r.drift.median.toFixed(1)}, p95 ${r.drift.p95.toFixed(1)}, near p95 ${r.near.p95.toFixed(1)}`);
     assert.deepEqual(r.ghosts, [0, 0], 'no enemy dead on the host lives on a peer');
     r.corpses.forEach(c => assert.ok(c >= 60, `the deaths play on the peers (${c} corpses)`));
+    await noErrors();
+});
+
+test('sight: an enemy in a teammate\'s light shows on my screen, far from my own light (canary: no teammate light)', T, async () => {
+    await party(['Host', 'Ann']);
+    const r = await run(async () => {
+        H.godMode();
+        await H.noWaves();
+        H.W.forEach(w => { w.game.autoshootEnabled = false; });
+        const host = H.W[0].game;
+        // Ann walks off, far from the host's cursor light
+        const ann = H.W[1].game.player;
+        ann.x = host.player.x + 1500;
+        ann.y = host.player.y + 900;
+        await H.step(60);
+        const annOnHost = host.players.find(p => p.netSeat === ann.netSeat);
+        const cursor = host.lighting.getCursorTarget();
+        // An enemy beside her, held in place
+        host.enemySpawner.createEnemy(annOnHost.x + 40, annOnHost.y + 40, 'basic', 1);
+        const e = host.enemies[host.enemies.length - 1];
+        e.speed = 0;
+        const opacity = () => {
+            const i = host.enemies.indexOf(e);
+            return host.instancedRenderer.bodyGeo.getAttribute('instanceOpacity').getX(i);
+        };
+        await H.step(5);
+        const out = {
+            fromCursor: Math.hypot(e.x - cursor.x, e.y - cursor.z),
+            fromAnn: Math.hypot(e.x - annOnHost.x, e.y - annOnHost.y),
+            shown: opacity()
+        };
+        // Canary: the same enemy with her light not counted
+        annOnHost.netRemote = false;
+        await H.step(2);
+        out.canary = opacity();
+        annOnHost.netRemote = true;
+        return out;
+    });
+    assert.ok(r.fromCursor > 1200, `the enemy is far outside the host's own light (${Math.round(r.fromCursor)})`);
+    assert.ok(r.fromAnn < 100, `and beside Ann (${Math.round(r.fromAnn)})`);
+    assert.equal(r.shown, 1, 'the host sees it in her light');
+    assert.equal(r.canary, 0, 'canary: without her light it is hidden');
     await noErrors();
 });
 

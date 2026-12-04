@@ -25,6 +25,8 @@
     /** Opens `names.length` games side by side; `query` is added to every URL. */
     H.open = async (names, query = '') => {
         H.stopClock();
+        // The games' frames share this tab's sessionStorage: no nickname from an earlier test
+        sessionStorage.removeItem('vh_nickname');
         document.body.innerHTML = '';
         document.body.style.cssText = 'margin:0;display:grid;grid-template-columns:1fr 1fr;';
         H.frames = names.map((name) => {

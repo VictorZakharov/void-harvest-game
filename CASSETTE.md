@@ -17,7 +17,7 @@ The build flags are webpack `DefinePlugin` constants: `__CASSETTE__` (from `--en
 ## Testing online co-op locally
 
 1. `npm run dev`
-2. Open `http://localhost:3000/?name=Host` in one tab and `http://localhost:3000/?name=Guest` in another (up to 4 tabs). `?name=` sets the player name.
+2. Open `http://localhost:3000/?name=Host` in one tab and `http://localhost:3000/?name=Guest` in another (up to 4 tabs). `?name=` sets the default player name; the lobby's **Your name** field changes it.
 3. In one tab: **Online** (globe button on the start screen) → **Create Room**. In the others: type the 5-letter code → **Join**, or open the invite link (it carries `?room=`).
 4. The host presses **Start Run**.
 
@@ -30,6 +30,7 @@ To try a bad connection, add `&ping=200&jitter=60` to every tab's URL (`&seed=` 
 - `npm test`: unit tests (wire format, local rooms and the slow link, level-up rounds, the playout timeline) and the relay's (`server/test/`: who may say what in a room, and `RelayRooms` against the real server over real sockets: four players, drops, quick match, origins, static files).
 - `npm run test:e2e`: real games in headless Edge (`playwright-core`, `channel: 'msedge'`; set `E2E_BROWSER=chrome` for Chrome). Each player's game runs in an iframe on the dev server; one fake clock steps them all, so runs are repeatable and never wait on real frames. Covers the lobby, version mismatch, movement, enemy agreement and drift at 200 ms ping (and a lone walking enemy sitting where the host has it, from its first frame), hits/dodges/contact/enemy shots judged on each player's screen, hidden and 2 fps tabs, level-up rounds, ESC, revive, game over and a second run, leaving, bandwidth, and single player / local 2P unchanged. Most checks have a canary: the same test with the fix taken away must fail.
 - `npm run test:e2e` also runs `relay.e2e.mjs`: the online production build served by the real relay, four games over real WebSockets (lobby, start, movement, bytes on the wire with the relay's headers, the host's connection dropping).
+- `node tests/lab/startup-hitches.mjs [--players 2] [--solo] [--seconds 20]` (after `npm run build:online`): a lab, not a test. It plays the online build on the real GPU, two or more players as pages of one browser, and prints every frame over 50 ms in the run's first seconds, with what it coincided with: shader programs compiled (and for which material), textures and geometries made, level-ups. It ends with the GPU's counts, which show leaks.
 - `npm run test:build`: the three production builds (Netlify has no SDK and no rooms; Cassette loads the SDK first and ships its manifest; the online build uses the relay).
 - `npm run test:all`: all three.
 
@@ -104,6 +105,8 @@ Code: `js/net/`, the lobby in `js/ui-online.js`, styles in `styles/_online.scss`
 - **Teammates move smoothly** (`js/net/timeline.js`, from Last Stand). Every report carries its sender's clock; each teammate's reports form a track read between them along their velocities, carried on briefly past the last one, and eased (never jumped) onto a late report. Unlike Last Stand, the copy is read at the freshest report's time rather than a little behind it, because here the enemies' AI chases player positions on every screen: a teammate shown 100-150 ms late pulled nearby enemies 20-30 units apart between screens.
 - **Steady steps** (`js/net/steadySteps.js`, from Last Stand). While a run is online a worker timer ticks 30 times a second; when no frame has been drawn for 50 ms (a hidden tab, a very slow machine), the game steps its logic without drawing. So a hidden host keeps the world going, and a peer drawing at 2 fps still reports 15 times a second. (A worker, because browsers slow a hidden page's own timers to once a second.)
 - **Teammates' torches** light your world but cast no shadows: four shadow-mapped spot lights would be four extra scene passes every frame.
+- **Shared sight** (`js/visibility.js`). Enemies, their health bars and their minimap dots show inside your cursor light or any teammate's light. A teammate's light is a circle of their own Light Radius around them, pushed ahead along their aim. Each player keeps their own radius: Light Radius picks are not pooled.
+- **Nicknames.** The lobby's **Your name** field (up to 16 characters) sets the name the others see, on the roster and in the run. It is kept for the tab's session (`sessionStorage`), rides on the lobby hello (`hi.name`), and can change until the run starts. Unset, the rooms service's name is used (Cassette's username, `?name=`, or `Guest XXXXX`).
 - **Level-ups.** XP is shared, so everyone levels together. The host opens a round: the world pauses for everyone, everyone picks at the same time, and a panel shows who picked what and who is still choosing. When the last pick is in, all picks show for 2 seconds and the game eases back to full speed. Downed players skip their pick (as in local 2P).
 - **Skills** are the same for every online player: the local-2P-only skills (P2's personal light) are not offered, and everyone can pick Light Radius.
 - **Pause.** ESC opens the menu for you only; the world keeps running.

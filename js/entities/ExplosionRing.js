@@ -8,7 +8,9 @@ export class ExplosionRing {
         this.duration = duration;
         this.timer = 0;
 
-        const geometry = new THREE.RingGeometry(0.1, 0.5, 32);
+        // Every ring shares one geometry, scaled to its radius
+        if (!ExplosionRing.geometry) ExplosionRing.geometry = new THREE.RingGeometry(0.1, 0.5, 32);
+        const geometry = ExplosionRing.geometry;
         const material = new THREE.MeshBasicMaterial({
             color: color,
             transparent: true,
@@ -43,5 +45,10 @@ export class ExplosionRing {
 
     isDead() {
         return this.timer >= this.duration;
+    }
+
+    /** Frees the ring's own material (the shared geometry stays). */
+    dispose() {
+        if (this.mesh) this.mesh.material.dispose();
     }
 }

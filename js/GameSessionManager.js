@@ -5,6 +5,7 @@ import { CANVAS_WIDTH, CANVAS_HEIGHT, INITIAL_SPAWN_RATE, WEATHER_INTERVAL_MIN, 
 import { TextureGenerator } from './texture-generator.js';
 import { META_UPGRADES, SKILLS } from './skills.js';
 import { audio } from './audio/index.js';
+import { warmUpShaders } from './ShaderWarmup.js';
 
 export class GameSessionManager {
     constructor(game) {
@@ -53,6 +54,9 @@ export class GameSessionManager {
         );
 
         this.applyBiomeVisuals();
+        // Compile the run's shaders before its first frame is drawn (no stalls
+        // at the first enemy or pickup); the run's logic starts meanwhile
+        game.shaderWarmup = warmUpShaders(game);
         game.state = 'playing';
         audio.sfx.runStart();
         game.lastTime = performance.now();

@@ -6,6 +6,7 @@
 import { NetSession, MAX_ONLINE_PLAYERS } from './net/NetSession.js';
 import { getRoomsApi } from './net/rooms.js';
 import { escapeHtml, SEAT_COLORS } from './net/util.js';
+import { loadNickname, NICKNAME_MAX } from './net/nickname.js';
 
 const ERRORS = {
     not_found: 'No room with that code.',
@@ -50,6 +51,23 @@ export class OnlineUI {
             e.stopPropagation(); // typing a code must not mute (M) or pause
             if (e.key === 'Enter') this.act('join', e.target.value);
         };
+        const nameInput = this.el('online-name-input');
+        nameInput.maxLength = NICKNAME_MAX;
+        nameInput.value = loadNickname();
+        nameInput.placeholder = rooms.username || 'Your name';
+        nameInput.onkeydown = (e) => {
+            e.stopPropagation(); // typing a name must not mute (M) or pause
+            if (e.key === 'Enter') e.target.blur();
+        };
+        // Saved for this session as you type; the room hears it when you stop
+        nameInput.oninput = () => {
+            clearTimeout(this._nameTimer);
+            this._nameTimer = setTimeout(() => this.setName(nameInput.value), 400);
+        };
+        nameInput.onchange = () => {
+            clearTimeout(this._nameTimer);
+            this.setName(nameInput.value);
+        };
         this.el('online-code-input').oninput = (e) => {
             e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 5);
         };
@@ -93,6 +111,13 @@ export class OnlineUI {
             this.session.onNotice = (text) => { this.notice = text; this.render(); };
         }
         return this.session;
+    }
+
+    setName(name) {
+        const clean = this._ensureSession().setNickname(name);
+        const input = this.el('online-name-input');
+        if (input && document.activeElement !== input) input.value = clean;
+        this.render();
     }
 
     async act(kind, code) {
@@ -188,7 +213,7 @@ export class OnlineUI {
                 rows.push(`
                     <div class="online-slot" style="--seat-color:${color}">
                         <span class="online-dot"></span>
-                        <span class="online-name">${escapeHtml(p.username || `Player ${p.seat + 1}`)}</span>
+                        <span class="online-name">${escapeHtml(s.displayName(p))}</span>
                         ${tags.join('')}
                     </div>`);
             }

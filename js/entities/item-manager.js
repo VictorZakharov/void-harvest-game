@@ -119,6 +119,7 @@ export class ItemManager {
                 if (canPickup && item.collidesWith(closest.p)) {
                     this.collect(item, closest.p);
                     this.scene.remove(item.mesh);
+                    item.dispose();
                     this.items.splice(i, 1);
                     if (this.onRemove) this.onRemove(item, closest.p);
                 }
@@ -175,7 +176,7 @@ export class ItemManager {
      * Clears all items from the scene.
      */
     clear() {
-        this.items.forEach(i => this.scene.remove(i.mesh));
+        this.items.forEach(i => { this.scene.remove(i.mesh); i.dispose(); });
         this.items.length = 0;
     }
 }

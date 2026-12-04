@@ -1,4 +1,5 @@
 import { CANVAS_WIDTH, CANVAS_HEIGHT, ENEMY_SPRITE_COLORS } from '../constants.js';
+import { lightSources, visibilityAt, visibilityRadius } from '../visibility.js';
 
 // Item dot colors (match Item.js mesh colors)
 const ITEM_COLORS = {
@@ -11,12 +12,12 @@ const ITEM_COLORS = {
  * Circular radar minimap (top-right HUD).
  *
  * Shows, relative to Player 1 and rotated to match camera yaw:
- * - Enemies: only when inside the cursor light (fog of war respected,
+ * - Enemies: only when inside a light, the cursor's or a teammate's (fog of war respected,
  *   with the same fade band as EnemyInstancedRenderer)
  * - Enemy projectiles ("shots fired" at the player)
  * - Powerups/items: always visible, regardless of fog of war
  * - Players: dot + facing cone
- * - Arena boundary and the cursor light circle for orientation
+ * - Arena boundary and the light circles (cursor, teammates) for orientation
  *
  * World coverage scales with the Light Radius upgrade (more world shown
  * in the same physical widget size).
@@ -40,8 +41,7 @@ export class MinimapSystem {
      * Mirrors EnemyInstancedRenderer: lightHeight(300 * mult) * 1.8.
      */
     getVisibilityRadius(player) {
-        const mult = player ? (1 + player.lightRadiusBonus) : 1;
-        return 300 * mult * 1.8;
+        return visibilityRadius(player);
     }
 
     update() {
@@ -124,14 +124,15 @@ export class MinimapSystem {
         ctx.closePath();
         ctx.stroke();
 
-        // Cursor light circle (the "vision zone" enemies appear inside)
-        const cursor = game.lighting.getCursorTarget();
-        if (cursor) {
-            const lp = toMap(cursor.x, cursor.z);
-            ctx.strokeStyle = 'rgba(255, 255, 210, 0.14)';
-            ctx.lineWidth = 1;
+        // Light circles (the "vision zones" enemies appear inside): the
+        // cursor light, and in co-op each teammate's light
+        const lights = lightSources(game.players, player, game.lighting.getCursorTarget());
+        ctx.strokeStyle = 'rgba(255, 255, 210, 0.14)';
+        ctx.lineWidth = 1;
+        for (const l of lights) {
+            const lp = toMap(l.x, l.z);
             ctx.beginPath();
-            ctx.arc(lp.x, lp.y, visRadius * scale, 0, Math.PI * 2);
+            ctx.arc(lp.x, lp.y, l.r * scale, 0, Math.PI * 2);
             ctx.stroke();
         }
 
@@ -149,18 +150,11 @@ export class MinimapSystem {
         ctx.globalAlpha = 1;
 
         // Enemies: fog of war applies (same rule + fade band as the 3D renderer)
-        if (cursor) {
-            const fadeDistance = 150;
+        if (lights.length > 0) {
             for (const enemy of game.enemies) {
                 if (enemy.isDying) continue; // corpses are not threats
-                const dCursor = Math.sqrt((enemy.x - cursor.x) ** 2 + (enemy.y - cursor.z) ** 2);
-                if (dCursor > visRadius) continue;
-
-                let alpha = 1;
-                if (dCursor > visRadius - fadeDistance) {
-                    alpha = (visRadius - dCursor) / fadeDistance;
-                    if (alpha < 0.05) continue;
-                }
+                const alpha = visibilityAt(lights, enemy.x, enemy.y);
+                if (alpha < 0.05) continue;
 
                 const p = toMap(enemy.x + enemy.width / 2, enemy.y + enemy.height / 2);
                 if (p.x < -4 || p.x > size + 4 || p.y < -4 || p.y > size + 4) continue;

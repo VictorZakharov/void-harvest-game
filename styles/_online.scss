@@ -36,6 +36,39 @@
     align-items: center;
 }
 
+.online-name-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: v.$spacing-md;
+    margin-bottom: v.$spacing-lg;
+
+    .label-mono {
+        margin: 0;
+    }
+}
+
+.online-name-input {
+    width: 220px;
+    padding: 8px 12px;
+    font-family: v.$font-ui;
+    font-size: 16px;
+    letter-spacing: 1px;
+    color: v.$color-white;
+    background: rgba(v.$color-black, 0.5);
+    border: 1px solid rgba(v.$color-primary, 0.45);
+    border-radius: v.$border-radius-md;
+    outline: none;
+
+    &:focus {
+        border-color: v.$color-primary;
+    }
+
+    &::placeholder {
+        color: rgba(v.$color-white, 0.3);
+    }
+}
+
 .online-join-row {
     display: flex;
     gap: v.$spacing-sm;

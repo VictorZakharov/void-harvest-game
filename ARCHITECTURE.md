@@ -38,6 +38,7 @@ js/
 │   ├── NetHost.js                 - Host: world snapshots under a byte budget, applies peers' judged events
 │   ├── NetClient.js               - Peer: mirrors the world, runs enemy AI, judges its own hits/contacts/shots
 │   ├── NetLevelUp.js              - Simultaneous level-up rounds (pause, live picks, 2 s summary, ramp)
+│   ├── nickname.js                - Lobby nickname: cleaned, kept for the tab's session
 │   ├── protocol.js                - Binary wire format (snapshots, peer reports + events)
 │   ├── timeline.js                - Teammate playout: Timeline/Track/Smoother (from Last Stand)
 │   ├── steadySteps.js             - Worker ticker: logic-only steps when frames are late or hidden
@@ -56,6 +57,8 @@ js/
 │   ├── UI3DRenderer.js      - 3D rendering context for UI elements (cards)
 │   └── HealthBarSystem.js   - Optimized planar HTML overlay for health bars
 ├── biomes.js                - Environment configuration (fog, ground, weather)
+├── ShaderWarmup.js          - Compiles a run's shader programs before its first frame (no first-enemy/pickup stalls)
+├── visibility.js            - Fog of war: where enemies show (cursor light + teammates' lights)
 ├── constants.js             - Global game constants and balancing parameters
 ├── entities.js              - Centralized export point for entity classes
 
