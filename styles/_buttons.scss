@@ -3,6 +3,7 @@
 // ============================================
 
 @use 'variables' as v;
+@use 'hud-theme' as hud;
 
 .btn {
     background: linear-gradient(135deg, #1a1a2e, #0f3460);
@@ -110,10 +111,28 @@
     position: relative;
     display: inline-block;
 
-    .sound-menu-toggle {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
+    // Same segmented pill as the main-menu Start button, small size:
+    // [ speaker Sound | ^ ] = mute toggle | settings popover
+    .sound-split {
+        @include hud.pill-group;
+
+        .btn {
+            @include hud.pill-segment(5px 10px, 14px);
+            gap: 6px;
+        }
+
+        .sound-menu-toggle {
+            padding: 5px 8px;
+        }
+    }
+
+    &.open .sound-menu-toggle {
+        background: rgba(v.$color-primary, 0.2);
+    }
+
+    // Muted: the mute half reads as "off"
+    &.muted .sound-mute-toggle {
+        color: rgba(v.$color-primary, 0.55);
     }
 
     .sound-icon .mute-x {

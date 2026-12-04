@@ -74,3 +74,55 @@
         transform: translateY(14px);
     }
 }
+
+// Segmented pill: one bordered capsule holding several buttons split by
+// thin dividers (main-menu Start pill, Sound mute | settings toggle)
+@mixin pill-group {
+    display: inline-flex;
+    background: linear-gradient(135deg, #1a1a2e, #0f3460); // Match standard btn bg
+    border: 2px solid v.$color-primary; // Match standard btn border
+    border-radius: v.$border-radius-lg; // Match standard btn radius
+    overflow: hidden; // Clip child corners
+    box-shadow: v.$shadow-md, v.$glow-cyan; // Match standard btn shadow
+    transition: all 0.2s ease;
+
+    &:hover {
+        box-shadow: v.$shadow-lg, v.$glow-cyan-md; // Match standard btn hover glow
+    }
+}
+
+@mixin pill-segment($padding: 15px 25px, $font-size: 18px) {
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    margin: 0;
+    padding: $padding;
+    height: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: v.$color-primary;
+    font-size: $font-size;
+    font-weight: bold;
+    font-family: v.$font-family; // Standard font
+    transition: all 0.2s ease;
+    position: relative;
+    cursor: pointer;
+
+    // Separator line
+    border-right: 1px solid rgba(v.$color-primary, 0.5);
+
+    &:last-child {
+        border-right: none;
+    }
+
+    &:hover {
+        background: rgba(v.$color-primary, 0.2);
+        color: v.$color-white;
+        text-shadow: 0 0 8px rgba(v.$color-primary, 0.8);
+    }
+
+    &:active {
+        background: rgba(v.$color-primary, 0.4);
+    }
+}

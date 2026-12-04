@@ -100,19 +100,27 @@ export class UIManager {
       });
     });
 
+    // [M] and the speaker half of each Sound pill toggle mute-all
+    const toggleMute = () => {
+      audio.setVolumes({ muted: !audio.muted });
+      save();
+    };
+    document.querySelectorAll('.sound-mute-toggle').forEach(btn => {
+      btn.addEventListener('click', toggleMute);
+    });
+
     window.addEventListener('keydown', (e) => {
       if (e.repeat || e.key.toLowerCase() !== 'm') return;
       const tag = e.target && e.target.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-      audio.setVolumes({ muted: !audio.muted });
-      save();
+      toggleMute();
       if (this.showStatusMessage && this.game.state === 'playing') {
         this.showStatusMessage(audio.muted ? '[M] Sound: OFF' : '[M] Sound: ON', 1500);
       }
     });
   }
 
-  // "Sound ▾" toggles open a small popover holding both volume rows.
+  // The chevron half of each Sound pill opens a popover with both volume rows.
   // Outside click or Escape closes it; Escape is swallowed so it
   // doesn't also resume the game from the pause menu.
   setupSoundMenus() {
@@ -157,6 +165,8 @@ export class UIManager {
     document.querySelectorAll('.sound-menu').forEach(menu => {
       menu.classList.toggle('muted', audio.muted);
       menu.classList.toggle('silent', silent);
+      const mute = menu.querySelector('.sound-mute-toggle');
+      if (mute) mute.setAttribute('aria-pressed', String(audio.muted));
     });
   }
 
