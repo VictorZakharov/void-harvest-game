@@ -102,9 +102,10 @@ export class DOMCache {
 
         // Main Menu Souls Display
         this.mainSoulsDisplay = document.getElementById('main-souls-display');
-        this.mainSoulsDisplay = document.getElementById('main-souls-display');
-        this.mainSoulsDisplay = document.getElementById('main-souls-display');
         this.mainSoulsCount = document.getElementById('main-souls-count');
+
+        // Upgrades screen souls counter (header pill)
+        this.currencyText = document.getElementById('currency-text');
         this.fpsCounter = document.getElementById('fps-counter');
 
         // Minimap
