@@ -1,10 +1,11 @@
-# Dokci deploys the game (server/: the production build served by one small Node process) on every push to main, at
-# vh.wellscoped.dev, and each open PR's preview at a host of its own, so every PR can be played before it is merged.
+# Dokci deploys the game's online build (server/: the game and its co-op rooms' relay in one container) on every push
+# to main, at vh.wellscoped.dev, and each open PR's preview at a host of its own, so online co-op can be played and
+# tested without Cassette. The game itself stays on Netlify (offline only) and Cassette (online on Cassette's rooms).
 apiVersion: compose.control/v1alpha1
 kind: Project
 metadata:
   name: void-harvest
-  displayName: Void Harvest
+  displayName: Void Harvest online
 spec:
   repository:
     provider: github
@@ -31,10 +32,10 @@ spec:
           healthProbePath: /health
       deploymentPolicy:
         requireManualApproval: false
-  # Each open PR's preview, built by Dokci from its head, at https://pr-N.vh.wellscoped.dev/, under the DNS's
-  # wildcard *.vh.wellscoped.dev. Dokci reads this policy from main alone, builds only this repository's PRs by
-  # collaborators (no forks), links each ready preview from the PR's "Dokci preview" check and posts its link as a
-  # PR comment (feedback.comment).
+  # Each open PR's preview, built by Dokci from its head: the online game with its own relay (its rooms are its own),
+  # at https://pr-N.vh.wellscoped.dev/, under the DNS's wildcard *.vh.wellscoped.dev. Dokci reads this policy from
+  # main alone, builds only this repository's PRs by collaborators (no forks), links each ready preview from the PR's
+  # "Dokci preview" check and posts its link as a PR comment (feedback.comment).
   previews:
     - name: pr
       baseBranches:

@@ -1,7 +1,8 @@
 // The two production builds: Netlify (dist/) has no Cassette SDK and no
 // rooms service, so the Online button never shows; Cassette
 // (dist-cassette/) has the SDK as the first script in <head>, the
-// cassette.json manifest, and no dev-only LocalRooms.
+// cassette.json manifest, and no dev-only LocalRooms; the online build
+// (dist-online/, Dokci) uses the game's own relay.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -27,6 +28,7 @@ test('the Netlify build has no Cassette SDK and no online rooms', { timeout: 180
     assert.ok(!existsSync(join(b.dir, 'cassette.json')), 'no Cassette manifest');
     assert.ok(!b.bundle.includes('void-harvest-local-rooms'), 'LocalRooms (dev only) is not bundled');
     assert.ok(!b.bundle.includes('__cassetteClient'), 'the Cassette rooms lookup is compiled out');
+    assert.ok(!b.bundle.includes('/rooms'), 'nor the relay rooms');
 });
 
 test('the Cassette build loads the SDK first and ships its manifest', { timeout: 180000 }, () => {
@@ -43,4 +45,12 @@ test('the Cassette build loads the SDK first and ships its manifest', { timeout:
     assert.ok(existsSync(join(b.dir, 'index.html')));
     assert.ok(!b.bundle.includes('void-harvest-local-rooms'), 'LocalRooms is not bundled');
     assert.ok(b.bundle.includes('__cassetteClient'), 'online play uses the Cassette client');
+});
+
+test('the online build (Dokci) opens rooms on its own server, with no Cassette SDK', { timeout: 180000 }, () => {
+    const b = build(['--env', 'online'], 'dist-online');
+    assert.ok(!b.html.includes('cassette.gg'), 'no SDK tag');
+    assert.ok(!existsSync(join(b.dir, 'cassette.json')), 'no Cassette manifest');
+    assert.ok(b.bundle.includes('/rooms'), 'rooms over the relay at the page\'s own host');
+    assert.ok(!b.bundle.includes('__cassetteClient'), 'the Cassette rooms lookup is compiled out');
 });

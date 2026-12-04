@@ -19,7 +19,7 @@
 const CHANNEL = 'void-harvest-local-rooms';
 const CONSONANTS = 'BCDFGHJKLMNPQRSTVWXZ';
 
-function randomCode() {
+export function randomCode() {
     let code = '';
     for (let i = 0; i < 5; i++) code += CONSONANTS[Math.floor(Math.random() * CONSONANTS.length)];
     return code;
@@ -70,7 +70,7 @@ export class DelayLink {
     }
 }
 
-class RoomError extends Error {
+export class RoomError extends Error {
     constructor(code) {
         super(code);
         this.code = code;
@@ -144,6 +144,7 @@ class LocalRoom {
         if (this._closed) return;
         this._closed = true;
         this.rooms._rooms.delete(this.code);
+        this.rooms._roomClosed(this, reason);
         this._emit('close', reason);
     }
 
@@ -242,9 +243,7 @@ export class LocalRooms {
             jitter: Number(search.get('jitter')) || 0,
             seed: Number(search.get('seed')) || 1
         });
-        if (this.available) {
-            this.channel = new BroadcastChannel(opts.channel || CHANNEL);
-            this.channel.onmessage = (e) => this._arrive(e.data);
+        if (this._openTransport(opts)) {
             if (typeof window !== 'undefined') {
                 window.addEventListener('pagehide', () => {
                     this._rooms.forEach(r => r.leave());
@@ -254,9 +253,20 @@ export class LocalRooms {
         }
     }
 
+    /** Opens the link between games (here a BroadcastChannel); false when there is none. */
+    _openTransport(opts) {
+        if (!this.available) return false;
+        this.channel = new BroadcastChannel(opts.channel || CHANNEL);
+        this.channel.onmessage = (e) => this._arrive(e.data);
+        return true;
+    }
+
     _post(msg) {
         this.channel.postMessage(msg);
     }
+
+    /** A room of ours closed, for `reason` (RelayRooms tells its relay). */
+    _roomClosed(room, reason) {}
 
     _arrive(msg) {
         if (!this.link.active) {
@@ -309,7 +319,7 @@ export class LocalRooms {
 
     async create(opts = {}) {
         if (!this.available) throw new RoomError('rooms_off');
-        const code = randomCode();
+        const code = opts.code || randomCode();
         const room = new LocalRoom(this, code, this._selfPlayer(true), true);
         room.info.maxPlayers = Math.min(opts.maxPlayers || 4, 8);
         room.info.public = !!opts.public;
@@ -328,7 +338,7 @@ export class LocalRooms {
             if (msg.kind === 'join-fail' && msg.id === this.selfId) return { error: msg.error };
             if (msg.kind === 'roster' && msg.players.some(p => p.id === this.selfId)) return { ok: true };
             return undefined;
-        }, 1500 + this.link.ping + this.link.jitter * 2);
+        }, (this.joinWaitMs || 1500) + this.link.ping + this.link.jitter * 2);
         this._post({ kind: 'join-req', code, player: this._selfPlayer(false) });
         const r = await reply;
         if (!r || r.error) {

@@ -1,5 +1,6 @@
-# The game as Dokci runs it (.dokci/project.yaml): production at https://vh.wellscoped.dev/ on every push to main,
-# and each open PR's preview at https://pr-N.vh.wellscoped.dev/, each a stack of its own.
+# The game's online server as Dokci runs it (.dokci/project.yaml): production at https://vh.wellscoped.dev/ on every
+# push to main, and each open PR's preview at https://pr-N.vh.wellscoped.dev/, each a stack of its own: the online
+# build of the game and its rooms' relay on one port (the page opens rooms at its own host's /rooms).
 services:
   game:
     build:

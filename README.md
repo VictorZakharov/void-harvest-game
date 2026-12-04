@@ -74,6 +74,11 @@ npm run serve
 # Cassette build with online co-op (outputs to dist-cassette/)
 npm run build:cassette
 
+# Online build on the game's own relay (dist-online/), as Dokci deploys it;
+# serve:online also runs it at http://localhost:8787 with the relay
+npm run build:online
+npm run serve:online
+
 # Tests: unit, end-to-end (headless Edge), both builds; or all three
 npm test
 npm run test:e2e

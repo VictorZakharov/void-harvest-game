@@ -31,12 +31,15 @@ module.exports = (env = {}, argv) => {
     const isProduction = argv.mode === 'production';
     // `--env cassette`: the cassette.gg build (SDK, online rooms, dist-cassette/)
     const isCassette = !!env.cassette;
+    // `--env online`: the game's own online build (rooms over server/relay.mjs,
+    // dist-online/), which Dokci serves: online co-op without Cassette
+    const isOnline = !!env.online && !isCassette;
 
     return {
         mode: isProduction ? 'production' : 'development',
         entry: './js/main.js',
         output: {
-            path: path.resolve(__dirname, isCassette ? 'dist-cassette' : 'dist'),
+            path: path.resolve(__dirname, isCassette ? 'dist-cassette' : isOnline ? 'dist-online' : 'dist'),
             filename: isProduction ? 'game.[contenthash:8].js' : 'game.js',
             clean: true,
         },
@@ -62,8 +65,9 @@ module.exports = (env = {}, argv) => {
         plugins: [
             new webpack.DefinePlugin({
                 __CASSETTE__: JSON.stringify(isCassette),
+                __RELAY_ROOMS__: JSON.stringify(isOnline),
                 // Dev server: online co-op between browser tabs (js/net/LocalRooms.js)
-                __LOCAL_ROOMS__: JSON.stringify(!isProduction && !isCassette),
+                __LOCAL_ROOMS__: JSON.stringify(!isProduction && !isCassette && !isOnline),
             }),
             ...(isCassette ? [new CassettePlugin()] : []),
             new HtmlWebpackPlugin({

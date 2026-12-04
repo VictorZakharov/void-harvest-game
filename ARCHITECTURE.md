@@ -29,9 +29,11 @@ js/
 │   ├── Player.js                  - Player movement, logic, and skill application
 │   ├── PlayerMeshFactory.js       - Procedural mesh generation for player
 │   └── PlayerVisuals.js           - Three.js rendering component for the player
-├── net/                       - Online co-op (Cassette build only; see CASSETTE.md)
-│   ├── rooms.js                   - Picks the rooms service: Cassette, LocalRooms (dev) or none
+├── net/                       - Online co-op (Cassette and online builds only; see CASSETTE.md)
+│   ├── rooms.js                   - Picks the rooms service: Cassette, RelayRooms (online), LocalRooms (dev) or none
 │   ├── LocalRooms.js              - Dev stand-in for Cassette rooms (BroadcastChannel, ?ping=&jitter=)
+│   ├── RelayRooms.js              - LocalRooms over a WebSocket to the game's own relay (server/, Dokci)
+│   ├── relayFrame.mjs             - Relay frame: JSON header + raw payload (shared with server/)
 │   ├── NetSession.js              - Room lifetime: lobby, run start/end, message routing, PROTOCOL_VERSION
 │   ├── NetHost.js                 - Host: world snapshots under a byte budget, applies peers' judged events
 │   ├── NetClient.js               - Peer: mirrors the world, runs enemy AI, judges its own hits/contacts/shots
@@ -86,7 +88,9 @@ js/
 
 ---
 
-Tests live in `tests/`: `unit/` (node:test, no browser), `e2e/` (headless Edge driving several real games in iframes on one fake clock; `harness.browser.js` is the in-page helper) and `build/` (both production builds). See CASSETTE.md → *Automated tests*.
+Tests live in `tests/`: `unit/` (node:test, no browser), `e2e/` (headless Edge driving several real games in iframes on one fake clock; `harness.browser.js` is the in-page helper) and `build/` (the production builds); the relay's own tests are in `server/test/`. See CASSETTE.md → *Automated tests*.
+
+`server/` is the game's online server for Dokci (`.dokci/project.yaml`): `relay.mjs` serves the online build and relays rooms at `/rooms`, `rooms.mjs` holds the room rules, plus `Dockerfile` and `compose.yaml`. See CASSETTE.md → *The online build on Dokci*.
 
 ## Core Design Principles
 

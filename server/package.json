@@ -1,0 +1,11 @@
+{
+  "name": "void-harvest-relay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Void Harvest's online server: serves the online build and relays its co-op rooms over a WebSocket",
+  "license": "MIT",
+  "type": "module",
+  "main": "relay.mjs",
+  "scripts": { "start": "node relay.mjs" },
+  "dependencies": { "ws": "8.18.3" }
+}

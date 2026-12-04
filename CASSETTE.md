@@ -1,6 +1,6 @@
 # Void Harvest on Cassette (online co-op)
 
-[Cassette](https://cassette.gg) hosts browser games and gives them rooms for online multiplayer. The Cassette build of Void Harvest adds **online co-op for up to 4 players**. The Netlify build (`npm run build`) is unchanged: it has local 2-player co-op and no Online button.
+[Cassette](https://cassette.gg) hosts browser games and gives them rooms for online multiplayer. The Cassette build of Void Harvest adds **online co-op for up to 4 players**. The Netlify build (`npm run build`) is unchanged: it has local 2-player co-op and no Online button. The same online co-op also runs **without Cassette**, on the game's own server deployed by Dokci (see *The online build on Dokci*).
 
 ## Builds
 
@@ -8,10 +8,11 @@
 | --- | --- | --- |
 | `npm run build` | `dist/` | Netlify build. No Cassette SDK, no online play. |
 | `npm run build:cassette` | `dist-cassette/` | Cassette build. The SDK script is the first script in `<head>`, `cassette.json` sits next to `index.html`, and the **Online** button uses Cassette rooms. |
+| `npm run build:online` | `dist-online/` | Online build for the game's own server (`server/`, Dokci). The **Online** button uses `RelayRooms`: rooms over a WebSocket to the page's own host at `/rooms`. `npm run serve:online` builds it and serves it with the relay at `http://localhost:8787`. |
 | `npm run dev` | memory | Dev server. The **Online** button uses `LocalRooms`, which links browser tabs on the same machine, so online co-op can be tested without Cassette. |
 | `npm run dev:cassette` | memory | Dev server with the Cassette build flags. Only useful inside Cassette's own player. |
 
-The build flags are webpack `DefinePlugin` constants: `__CASSETTE__` (from `--env cassette`) and `__LOCAL_ROOMS__` (dev server, non-Cassette). `js/net/rooms.js` picks the rooms service from them.
+The build flags are webpack `DefinePlugin` constants: `__CASSETTE__` (from `--env cassette`), `__RELAY_ROOMS__` (from `--env online`) and `__LOCAL_ROOMS__` (dev server, neither). `js/net/rooms.js` picks the rooms service from them.
 
 ## Testing online co-op locally
 
@@ -26,10 +27,24 @@ To try a bad connection, add `&ping=200&jitter=60` to every tab's URL (`&seed=` 
 
 ### Automated tests
 
-- `npm test`: unit tests (wire format, local rooms and the slow link, level-up rounds, the playout timeline).
+- `npm test`: unit tests (wire format, local rooms and the slow link, level-up rounds, the playout timeline) and the relay's (`server/test/`: who may say what in a room, and `RelayRooms` against the real server over real sockets: four players, drops, quick match, origins, static files).
 - `npm run test:e2e`: real games in headless Edge (`playwright-core`, `channel: 'msedge'`; set `E2E_BROWSER=chrome` for Chrome). Each player's game runs in an iframe on the dev server; one fake clock steps them all, so runs are repeatable and never wait on real frames. Covers the lobby, version mismatch, movement, enemy agreement and drift at 200 ms ping, hits/dodges/contact/enemy shots judged on each player's screen, hidden and 2 fps tabs, level-up rounds, ESC, revive, game over and a second run, leaving, bandwidth, and single player / local 2P unchanged. Most checks have a canary: the same test with the fix taken away must fail.
-- `npm run test:build`: both production builds (Netlify has no SDK and no rooms; Cassette loads the SDK first and ships its manifest).
+- `npm run test:e2e` also runs `relay.e2e.mjs`: the online production build served by the real relay, four games over real WebSockets (lobby, start, movement, bytes on the wire with the relay's headers, the host's connection dropping).
+- `npm run test:build`: the three production builds (Netlify has no SDK and no rooms; Cassette loads the SDK first and ships its manifest; the online build uses the relay).
 - `npm run test:all`: all three.
+
+## The online build on Dokci
+
+Dokci (the owner's deploy service, as for Last Stand) builds `server/Dockerfile` and runs `server/compose.yaml` (`.dokci/project.yaml`):
+
+- **Production**: `https://vh.wellscoped.dev/` on every push to `main`.
+- **PR previews**: `https://pr-N.vh.wellscoped.dev/` for each open PR, with a relay of their own. Dokci reads the preview policy from `main`, so previews start once this is merged.
+
+One container (`node:24-alpine`, about 20 MiB of memory) serves the online build and relays its rooms at `/rooms` (`server/relay.mjs`; the room rules are `server/rooms.mjs`). The relay doesn't run the game: the host's game seats players and sends rosters, exactly as over `LocalRooms`. The relay stamps who each message is from, lets only the host send rosters, answers quick-match probes, and leaves a dropped connection's rooms for it. Frames are a small JSON header plus the message's raw bytes (`js/net/relayFrame.mjs`), so the relay adds about 1 KB/s to the host's 7 KB/s. Only pages of its own host (or `ORIGINS`) may open rooms. Each connection is held to 120 frames a second and 64 KiB a frame.
+
+A deploy restarts the relay, and every room on it ends ("the host left"). The page can use another relay with `?server=wss://host/rooms`.
+
+Run it locally like this: `npm run serve:online` and open `http://localhost:8787/?name=A` in 2-4 tabs. Or use the image: `docker build -f server/Dockerfile -t vh-online .` then `docker run -p 8788:8080 vh-online`.
 
 ## Deploying to Cassette
 
