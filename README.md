@@ -38,6 +38,7 @@ A twin-stick shooter roguelite built with vanilla JavaScript and Three.js, featu
 - Procedurally generated pixel art sprites
 - HIGH-PERFORMANCE INSTANCED RENDERING (2500+ Enemies)
 - AUTOSHOOT SYSTEM with manual override (Toggle 'Q')
+- SYNTHESIZED SOUND: adaptive generative music (per-biome melodies, song sections) and SFX, no audio files; separate Sound FX / Music volume (Mute 'M')
 
 ## Controls
 
@@ -47,6 +48,7 @@ A twin-stick shooter roguelite built with vanilla JavaScript and Three.js, featu
 - **Scroll Wheel** - Zoom In/Out
 - **ESC** - Pause/Resume
 - **SPACE** - Quick Freeze
+- **M** - Mute/Unmute all sound
 
 ## Development
 

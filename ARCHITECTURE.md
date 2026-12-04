@@ -6,6 +6,11 @@ This document provides a comprehensive technical guide to the Void Harvest codeb
 
 ```text
 js/
+├── audio/
+│   ├── index.js                   - Shared `audio` instance; per-frame update, weather beds, UI sounds
+│   ├── AudioEngine.js             - AudioContext, mix buses, reverb, autoplay unlock, volume
+│   ├── MusicDirector.js           - Generative adaptive music (biome keys, intensity layers)
+│   └── Sfx.js                     - Synthesized sound effects (in key with the music)
 ├── entities/
 │   ├── bullet-manager.js          - Pooled management of all projectiles
 │   ├── Bullet.js                  - Individual projectile logic and 3D mesh

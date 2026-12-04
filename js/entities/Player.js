@@ -17,6 +17,7 @@ import {
 import { SpriteGenerator } from '../sprites.js';
 import { Entity } from './Entity.js';
 import { PlayerVisuals } from './PlayerVisuals.js';
+import { audio } from '../audio/index.js';
 
 /**
  * Represents the player character, managing stats, movement, and combat logic.
@@ -355,6 +356,7 @@ export class Player extends Entity {
    */
   takeDamage(amount, source = null) {
     if (this.shieldActive) {
+      audio.sfx.shieldBlock();
       this.shieldActive = false;
       this.shieldTimer = this.shieldCooldown;
       return false;
@@ -365,8 +367,10 @@ export class Player extends Entity {
     }
 
     this.health -= amount;
+    if (amount > 0) audio.sfx.playerHurt(source);
 
     if (this.health <= 0 && !this.isDowned) {
+      audio.sfx.downed();
       this.health = 0; // Clamp
       this.isDowned = true;
       this.downedTimer = this.maxDownedTime;

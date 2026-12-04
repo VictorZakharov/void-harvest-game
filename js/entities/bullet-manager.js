@@ -1,6 +1,7 @@
 import { Bullet } from './Bullet.js';
 import { PARTICLE_COUNT_HIT, POLAR_VORTEX_RADIUS } from '../constants.js';
 import { EnemyInstancedAnimation } from './EnemyInstancedAnimation.js';
+import { audio } from '../audio/index.js';
 
 /**
  * Manages all projectiles in the game, including player and enemy bullets.
@@ -82,6 +83,7 @@ export class BulletManager {
             }
             player.currentSpread = Math.min(player.maxSpread, player.currentSpread + player.spreadPerShot);
         }
+        audio.sfx.shoot(player.projectileCount);
     }
 
     /**
@@ -145,6 +147,7 @@ export class BulletManager {
 
         this.bullets.push(bullet);
         this.scene.add(bullet.mesh);
+        audio.sfx.enemyShot(enemy.type, startX, startY);
     }
 
     /**
@@ -247,9 +250,11 @@ export class BulletManager {
                             // Use BULLET stats, not player (since we don't know which player here easily)
                             if (bullet.forceFreeze || (bullet.freezeChance > 0 && Math.random() < bullet.freezeChance)) {
                                 enemy.freeze(120); // 2 seconds at 60fps
+                                audio.sfx.freeze(enemy.x, enemy.y);
                                 this.callbacks.createParticles(enemy.x, enemy.y, '#00ffff', 15);
                             } else {
                                 this.callbacks.createParticles(enemy.x, enemy.y, '#ffff00', PARTICLE_COUNT_HIT);
+                                audio.sfx.hit(enemy.x, enemy.y);
                             }
                         }
 
@@ -264,6 +269,7 @@ export class BulletManager {
                             const ey = bullet.y + (Math.random() - 0.5) * 15;
 
                             this.callbacks.createParticles(ex, ey, '#ff5500', 8);
+                            audio.sfx.explosion(ex, ey);
                             if (this.callbacks.createExplosion) {
                                 this.callbacks.createExplosion(ex, ey, '#ff5500', bullet.splashRadius);
                             }
@@ -415,6 +421,7 @@ export class BulletManager {
 
                                 // Visuals
                                 this.callbacks.createParticles(bullet.x, bullet.y, '#00ffff', 5);
+                                audio.sfx.deflect(bullet.x, bullet.y);
 
                                 continue; // Block damage
                             }
@@ -430,6 +437,7 @@ export class BulletManager {
                                 });
                             }
                             this.callbacks.createParticles(player.x, player.y, '#66ccff', 8);
+                            if (!bullet.fromDummy) audio.sfx.playerHurt('ice');
                             // Ice bullets deal NO initial damage, only DoT via stacks (handled in Player.js)
                         } else {
                             this.stats.damageReceived.bullet += bullet.damage;

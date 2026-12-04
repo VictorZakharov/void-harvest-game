@@ -8,6 +8,7 @@ import { showPauseScreen, resumeGame } from './ui-pause.js';
 import { CustomGameUI } from './ui-custom.js';
 import { DOMCache } from './DOMCache.js';
 import * as THREE from 'three';
+import { audio } from './audio/index.js';
 
 export class UIManager {
   constructor(game) {
@@ -25,6 +26,7 @@ export class UIManager {
     this.customBiome = { value: null };
     this.setupEventHandlers();
     this.setupSpeedControls();
+    this.setupSoundControls();
     this.setupMainParallax();
     this.setupSpeedControls();
     this.setupMainParallax();
@@ -72,6 +74,99 @@ export class UIManager {
 
         this.updateSpeedButtons(speed);
       };
+    });
+  }
+
+  // Two volume rows (Sound FX, Music) on the start screen and pause menu;
+  // [M] mutes everything without touching either level
+  setupSoundControls() {
+    const meta = this.game.metaProgress;
+    const save = () => {
+      meta.sfxVolume = audio.sfxVolume;
+      meta.musicVolume = audio.musicVolume;
+      meta.soundMuted = audio.muted;
+      delete meta.soundVolume; // pre-split single setting
+      this.game.saveMetaProgress();
+      this.updateSoundButtons();
+    };
+
+    this.updateSoundButtons();
+    this.setupSoundMenus();
+    document.querySelectorAll('.sound-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        // Picking a level also unmutes: the player clearly wants to hear it
+        audio.setVolumes({ [btn.dataset.channel]: parseFloat(btn.dataset.volume), muted: false });
+        save();
+      });
+    });
+
+    // [M] and the speaker half of each Sound pill toggle mute-all
+    const toggleMute = () => {
+      audio.setVolumes({ muted: !audio.muted });
+      save();
+    };
+    document.querySelectorAll('.sound-mute-toggle').forEach(btn => {
+      btn.addEventListener('click', toggleMute);
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.repeat || e.key.toLowerCase() !== 'm') return;
+      const tag = e.target && e.target.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      toggleMute();
+      if (this.showStatusMessage && this.game.state === 'playing') {
+        this.showStatusMessage(audio.muted ? '[M] Sound: OFF' : '[M] Sound: ON', 1500);
+      }
+    });
+  }
+
+  // The chevron half of each Sound pill opens a popover with both volume rows.
+  // Outside click or Escape closes it; Escape is swallowed so it
+  // doesn't also resume the game from the pause menu.
+  setupSoundMenus() {
+    const menus = [...document.querySelectorAll('.sound-menu')];
+    const setOpen = (menu, open) => {
+      menu.classList.toggle('open', open);
+      menu.querySelector('.sound-menu-toggle').setAttribute('aria-expanded', String(open));
+    };
+    const closeAll = () => menus.forEach(m => setOpen(m, false));
+
+    menus.forEach(menu => {
+      menu.querySelector('.sound-menu-toggle').addEventListener('click', (e) => {
+        e.stopPropagation();
+        const open = !menu.classList.contains('open');
+        closeAll();
+        setOpen(menu, open);
+      });
+    });
+
+    document.addEventListener('pointerdown', (e) => {
+      if (!e.target.closest || !e.target.closest('.sound-menu')) closeAll();
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !menus.some(m => m.classList.contains('open'))) return;
+      closeAll();
+      e.stopImmediatePropagation();
+      e.preventDefault();
+    }, true);
+
+    this.closeSoundMenus = closeAll;
+  }
+
+  updateSoundButtons() {
+    document.querySelectorAll('.sound-btn').forEach(btn => {
+      const level = btn.dataset.channel === 'music' ? audio.musicVolume : audio.sfxVolume;
+      btn.classList.toggle('active', !audio.muted && parseFloat(btn.dataset.volume) === level);
+    });
+    // Muted (or both channels Off): the toggle's speaker shows an X and
+    // the rows outline their Off button (see .sound-menu in _buttons.scss)
+    const silent = audio.muted || (audio.sfxVolume === 0 && audio.musicVolume === 0);
+    document.querySelectorAll('.sound-menu').forEach(menu => {
+      menu.classList.toggle('muted', audio.muted);
+      menu.classList.toggle('silent', silent);
+      const mute = menu.querySelector('.sound-mute-toggle');
+      if (mute) mute.setAttribute('aria-pressed', String(audio.muted));
     });
   }
 

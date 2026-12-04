@@ -4,6 +4,7 @@ import { Player } from './entities/Player.js';
 import { CANVAS_WIDTH, CANVAS_HEIGHT, INITIAL_SPAWN_RATE, WEATHER_INTERVAL_MIN, WEATHER_INTERVAL_MAX, GAME_DURATION } from './constants.js';
 import { TextureGenerator } from './texture-generator.js';
 import { META_UPGRADES, SKILLS } from './skills.js';
+import { audio } from './audio/index.js';
 
 export class GameSessionManager {
     constructor(game) {
@@ -53,6 +54,7 @@ export class GameSessionManager {
 
         this.applyBiomeVisuals();
         game.state = 'playing';
+        audio.sfx.runStart();
         game.lastTime = performance.now();
         this.applyCustomSkills();
 
@@ -295,6 +297,8 @@ export class GameSessionManager {
         game.state = 'gameover';
         if (game.cameraSystem) game.cameraSystem.reset();
 
+        audio.sfx.gameOver();
+
         const runBonus = game.getRunSouls(); // This implies 'Kill Bonus'
         const earned = (game.runSouls || 0) + runBonus;
 
@@ -318,6 +322,8 @@ export class GameSessionManager {
 
         game.state = 'gameover';
         if (game.cameraSystem) game.cameraSystem.reset();
+
+        audio.sfx.revive();
 
         const runBonus = game.getRunSouls() + 50;
         const earned = (game.runSouls || 0) + runBonus;

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
     LEVELUP_ANIM_SURGE_MS, LEVELUP_ANIM_BURST_MS, LEVELUP_ANIM_SWEEP_HEIGHT
 } from '../constants.js';
+import { audio } from '../audio/index.js';
 
 const DUST_COUNT = 46;
 // Two mote systems: lots of fine particles + fewer chunky ones
@@ -211,6 +212,8 @@ export class LevelUpEffectSystem {
         this.player = player;
         this.onComplete = onComplete;
         this.elapsed = 0;
+
+        audio.sfx.levelUp(LEVELUP_ANIM_SURGE_MS);
 
         // Freeze the world (render loop keeps running; update() does not)
         this.game.state = 'paused';
