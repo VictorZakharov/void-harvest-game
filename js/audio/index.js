@@ -24,17 +24,21 @@ class GameAudio {
         this._uiBound = false;
     }
 
-    /** Apply the saved volume (0..1). */
-    setVolume(v) {
-        this.engine.setVolume(v);
+    /** Apply volume settings: { sfx, music } (0..1) and/or { muted }. */
+    setVolumes(v) {
+        this.engine.setVolumes(v);
     }
 
-    get volume() {
-        return this.engine.volume;
+    get sfxVolume() {
+        return this.engine.sfxVolume;
     }
 
-    toggleMute() {
-        return this.engine.toggleMute();
+    get musicVolume() {
+        return this.engine.musicVolume;
+    }
+
+    get muted() {
+        return this.engine.muted;
     }
 
     update(game, dt) {

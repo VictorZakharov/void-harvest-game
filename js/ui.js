@@ -77,36 +77,48 @@ export class UIManager {
     });
   }
 
+  // Two volume rows (Sound FX, Music) on the start screen and pause menu;
+  // [M] mutes everything without touching either level
   setupSoundControls() {
-    const setVolume = (v, announce) => {
-      audio.setVolume(v);
-      if (v > 0) this.game.metaProgress.soundVolumeOn = v; // remembered for [M]
-      this.game.metaProgress.soundVolume = v;
+    const meta = this.game.metaProgress;
+    const save = () => {
+      meta.sfxVolume = audio.sfxVolume;
+      meta.musicVolume = audio.musicVolume;
+      meta.soundMuted = audio.muted;
+      delete meta.soundVolume; // pre-split single setting
       this.game.saveMetaProgress();
-      this.updateSoundButtons(v);
-      if (announce && this.showStatusMessage && this.game.state === 'playing') {
-        this.showStatusMessage(v > 0 ? '[M] Sound: ON' : '[M] Sound: OFF', 1500);
-      }
+      this.updateSoundButtons();
     };
 
-    this.updateSoundButtons(audio.volume);
+    this.updateSoundButtons();
     document.querySelectorAll('.sound-btn').forEach(btn => {
-      btn.addEventListener('click', () => setVolume(parseFloat(btn.dataset.volume), false));
+      btn.addEventListener('click', () => {
+        // Picking a level also unmutes: the player clearly wants to hear it
+        audio.setVolumes({ [btn.dataset.channel]: parseFloat(btn.dataset.volume), muted: false });
+        save();
+      });
     });
 
-    // [M] toggles between silence and the last audible volume
     window.addEventListener('keydown', (e) => {
       if (e.repeat || e.key.toLowerCase() !== 'm') return;
       const tag = e.target && e.target.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-      const restore = this.game.metaProgress.soundVolumeOn || 0.6;
-      setVolume(audio.volume > 0 ? 0 : restore, true);
+      audio.setVolumes({ muted: !audio.muted });
+      save();
+      if (this.showStatusMessage && this.game.state === 'playing') {
+        this.showStatusMessage(audio.muted ? '[M] Sound: OFF' : '[M] Sound: ON', 1500);
+      }
     });
   }
 
-  updateSoundButtons(volume) {
+  updateSoundButtons() {
     document.querySelectorAll('.sound-btn').forEach(btn => {
-      btn.classList.toggle('active', parseFloat(btn.dataset.volume) === volume);
+      const level = btn.dataset.channel === 'music' ? audio.musicVolume : audio.sfxVolume;
+      btn.classList.toggle('active', !audio.muted && parseFloat(btn.dataset.volume) === level);
+    });
+    // Muted: rows outline their Off button (see .sound-rows in _buttons.scss)
+    document.querySelectorAll('.sound-controls').forEach(row => {
+      row.classList.toggle('muted', audio.muted);
     });
   }
 

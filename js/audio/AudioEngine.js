@@ -2,20 +2,24 @@
 // Every sound in the game is synthesized at runtime with the Web Audio API:
 // no audio files, nothing to download. This module owns the AudioContext,
 // the mix (buses, reverb, master compressor), autoplay unlocking, the volume
-// setting and small helpers the SFX kit and the music director build on.
+// settings (sound FX and music separately) and small helpers the SFX kit and the music director build on.
 //
 // Mix:
-//   sfxBus ──────────────┐
-//   musicBus → filter → duck ─┼→ master → compressor → speakers
-//   reverb (sends) ──────┘
+//   sfxBus → sfxLevel ──────────────────┐
+//   musicBus → filter → duck → musicLevel ┼→ master → compressor → speakers
+//   reverb (sends via sfx/music levels) ─┘
 
 const VOLUME_DEFAULT = 0.6;
+// Perceptual curve: Off/Low/Med/High steps feel evenly spaced
+const curve = (v) => v * v;
 
 export class AudioEngine {
     constructor() {
         this.ctx = null;
-        this.volume = VOLUME_DEFAULT; // 0..1, persisted by the game
-        this.muted = false;
+        // 0..1 each, persisted by the game
+        this.sfxVolume = VOLUME_DEFAULT;
+        this.musicVolume = VOLUME_DEFAULT;
+        this.muted = false; // [M]: silences everything, keeps both levels
         // Listener = the player's position in world units, plus camera yaw so
         // left/right panning matches what is on screen
         this.listener = { x: 0, y: 0, yaw: 0 };
@@ -76,16 +80,28 @@ export class AudioEngine {
         this.master = ctx.createGain();
         this.master.connect(this.comp);
 
+        // Channel volumes (the player's two settings)
+        this.sfxLevel = ctx.createGain();
+        this.sfxLevel.connect(this.master);
+        this.musicLevel = ctx.createGain();
+        this.musicLevel.connect(this.master);
+
         // Reverb: a generated impulse response (decaying stereo noise)
         this.reverb = ctx.createConvolver();
         this.reverb.buffer = this._impulse(2.8, 2.6);
         this.reverbReturn = ctx.createGain();
         this.reverbReturn.gain.value = 0.32;
         this.reverb.connect(this.reverbReturn).connect(this.master);
+        // Reverb sends enter through per-channel levels, so turning a channel
+        // off silences its echoes too
+        this.sfxVerb = ctx.createGain();
+        this.sfxVerb.connect(this.reverb);
+        this.musicVerb = ctx.createGain();
+        this.musicVerb.connect(this.reverb);
 
         this.sfxBus = ctx.createGain();
         this.sfxBus.gain.value = 0.9;
-        this.sfxBus.connect(this.master);
+        this.sfxBus.connect(this.sfxLevel);
 
         // Music: bus → low-pass (pause/level-up muffle) → duck (dips when the player is hit)
         this.musicBus = ctx.createGain();
@@ -95,7 +111,7 @@ export class AudioEngine {
         this.musicFilter.frequency.value = 18000;
         this.musicFilter.Q.value = 0.7;
         this.musicDuck = ctx.createGain();
-        this.musicBus.connect(this.musicFilter).connect(this.musicDuck).connect(this.master);
+        this.musicBus.connect(this.musicFilter).connect(this.musicDuck).connect(this.musicLevel);
 
         // Two seconds of white noise, shared by every noise-based sound
         const len = ctx.sampleRate * 2;
@@ -124,22 +140,24 @@ export class AudioEngine {
 
     // ---------- volume ----------
 
-    setVolume(v) {
-        this.volume = Math.max(0, Math.min(1, v));
+    setVolumes({ sfx = this.sfxVolume, music = this.musicVolume, muted = this.muted } = {}) {
+        const clamp = (v) => Math.max(0, Math.min(1, v));
+        this.sfxVolume = clamp(sfx);
+        this.musicVolume = clamp(music);
+        this.muted = !!muted;
         this._applyVolume();
-    }
-
-    toggleMute() {
-        this.muted = !this.muted;
-        this._applyVolume();
-        return this.muted;
     }
 
     _applyVolume() {
         if (!this.master) return;
-        const v = this.muted ? 0 : this.volume;
-        // Perceptual curve: steps feel evenly spaced
-        this.master.gain.setTargetAtTime(v * v * 0.95, this.ctx.currentTime, 0.05);
+        const t = this.ctx.currentTime;
+        this.master.gain.setTargetAtTime(this.muted ? 0 : 0.95, t, 0.05);
+        const s = curve(this.sfxVolume);
+        const m = curve(this.musicVolume);
+        this.sfxLevel.gain.setTargetAtTime(s, t, 0.05);
+        this.sfxVerb.gain.setTargetAtTime(s, t, 0.05);
+        this.musicLevel.gain.setTargetAtTime(m, t, 0.05);
+        this.musicVerb.gain.setTargetAtTime(m, t, 0.05);
     }
 
     // ---------- helpers for the sound kit ----------
@@ -197,7 +215,7 @@ export class AudioEngine {
         if (verb > 0) {
             const send = ctx.createGain();
             send.gain.value = verb;
-            node.connect(send).connect(this.reverb);
+            node.connect(send).connect(this.sfxVerb);
         }
         return g;
     }

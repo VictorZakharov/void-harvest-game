@@ -103,6 +103,23 @@
     box-shadow: 0 0 10px v.$color-primary;
 }
 
+// Sound FX / Music volume rows (start screen + pause menu)
+.sound-rows {
+    display: flex;
+    gap: 18px;
+
+    .sound-controls {
+        display: flex;
+        gap: 5px;
+    }
+
+    // [M] mute: outline every Off button so the state is visible
+    .sound-controls.muted .sound-btn[data-volume="0"] {
+        border-color: v.$color-primary;
+        color: v.$color-primary;
+    }
+}
+
 // ==================== SPLIT BUTTONS ====================
 .split-btn-group {
     display: flex;

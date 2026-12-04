@@ -70,7 +70,14 @@ export class Game {
     this.gameOverTimer = 0;
 
     // Sound: everything is synthesized; starts on the first user gesture
-    audio.setVolume(this.metaProgress.soundVolume !== undefined ? this.metaProgress.soundVolume : 0.6);
+    // (soundVolume was the single setting before music and SFX were split)
+    const mp = this.metaProgress;
+    const legacyVolume = mp.soundVolume !== undefined ? mp.soundVolume : 0.6;
+    audio.setVolumes({
+      sfx: mp.sfxVolume !== undefined ? mp.sfxVolume : legacyVolume,
+      music: mp.musicVolume !== undefined ? mp.musicVolume : legacyVolume,
+      muted: !!mp.soundMuted
+    });
     audio.bindUi();
     this.audio = audio; // console access: game.audio.sfx.levelUp()
 

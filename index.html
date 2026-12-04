@@ -121,12 +121,25 @@
                     <h2>Game Paused</h2>
                     <div id="pause-stats"></div>
                     <div class="pause-sound">
-                        <div class="label-mono">Sound <span class="sound-key-hint">[M]</span></div>
-                        <div class="speed-controls sound-controls">
-                            <button class="btn btn-small sound-btn" data-volume="0">Off</button>
-                            <button class="btn btn-small sound-btn" data-volume="0.35">Low</button>
-                            <button class="btn btn-small sound-btn" data-volume="0.6">Med</button>
-                            <button class="btn btn-small sound-btn" data-volume="1">High</button>
+                        <div class="sound-rows" title="[M] mutes all sound">
+                            <div class="sound-group">
+                                <div class="label-mono sound-label">Sound FX <span class="sound-key-hint">[M]</span></div>
+                                <div class="speed-controls sound-controls">
+                                    <button class="btn btn-small sound-btn" data-channel="sfx" data-volume="0">Off</button>
+                                    <button class="btn btn-small sound-btn" data-channel="sfx" data-volume="0.35">Low</button>
+                                    <button class="btn btn-small sound-btn" data-channel="sfx" data-volume="0.6">Med</button>
+                                    <button class="btn btn-small sound-btn" data-channel="sfx" data-volume="1">High</button>
+                                </div>
+                            </div>
+                            <div class="sound-group">
+                                <div class="label-mono sound-label">Music</div>
+                                <div class="speed-controls sound-controls">
+                                    <button class="btn btn-small sound-btn" data-channel="music" data-volume="0">Off</button>
+                                    <button class="btn btn-small sound-btn" data-channel="music" data-volume="0.35">Low</button>
+                                    <button class="btn btn-small sound-btn" data-channel="music" data-volume="0.6">Med</button>
+                                    <button class="btn btn-small sound-btn" data-channel="music" data-volume="1">High</button>
+                                </div>
+                            </div>
                         </div>
                     </div>
                     <button id="resume-btn" class="btn btn-large">Resume (ESC)</button>
@@ -310,12 +323,25 @@
                                 <button id="speed-fast-btn" class="btn btn-small speed-btn"
                                     data-speed="0.85">Fast</button>
                             </div>
-                            <div class="label-mono sound-label">Sound <span class="sound-key-hint">[M]</span></div>
-                            <div class="speed-controls sound-controls">
-                                <button class="btn btn-small sound-btn" data-volume="0">Off</button>
-                                <button class="btn btn-small sound-btn" data-volume="0.35">Low</button>
-                                <button class="btn btn-small sound-btn" data-volume="0.6">Med</button>
-                                <button class="btn btn-small sound-btn" data-volume="1">High</button>
+                            <div class="sound-rows" title="[M] mutes all sound">
+                                <div class="sound-group">
+                                    <div class="label-mono sound-label">Sound FX <span class="sound-key-hint">[M]</span></div>
+                                    <div class="speed-controls sound-controls">
+                                        <button class="btn btn-small sound-btn" data-channel="sfx" data-volume="0">Off</button>
+                                        <button class="btn btn-small sound-btn" data-channel="sfx" data-volume="0.35">Low</button>
+                                        <button class="btn btn-small sound-btn" data-channel="sfx" data-volume="0.6">Med</button>
+                                        <button class="btn btn-small sound-btn" data-channel="sfx" data-volume="1">High</button>
+                                    </div>
+                                </div>
+                                <div class="sound-group">
+                                    <div class="label-mono sound-label">Music</div>
+                                    <div class="speed-controls sound-controls">
+                                        <button class="btn btn-small sound-btn" data-channel="music" data-volume="0">Off</button>
+                                        <button class="btn btn-small sound-btn" data-channel="music" data-volume="0.35">Low</button>
+                                        <button class="btn btn-small sound-btn" data-channel="music" data-volume="0.6">Med</button>
+                                        <button class="btn btn-small sound-btn" data-channel="music" data-volume="1">High</button>
+                                    </div>
+                                </div>
                             </div>
                         </div>
 
