@@ -521,12 +521,16 @@ test('a peer drawing at 2 fps still reports on time: the host sees it move smoot
             host.net.host.onState = (seat, msg) => { reports.push(H.now); onState(seat, msg); };
             const x0 = annOnHost.x;
             let worstJump = 0;
+            let stalls = 0;
             let last = annOnHost.x;
             press(true);
             // Ann draws a frame every 30 (2 fps); her steady timer fires at 30 Hz
             await H.stepEach(180, (i, idx) => {
                 if (idx === 0) {
-                    worstJump = Math.max(worstJump, Math.abs(annOnHost.x - last));
+                    const step = Math.abs(annOnHost.x - last);
+                    worstJump = Math.max(worstJump, step);
+                    // Once she is under way (past the first report's round trip), the copy never stands still
+                    if (i >= 30 && step < 0.5) stalls++;
                     last = annOnHost.x;
                     return 'frame';
                 }
@@ -537,15 +541,19 @@ test('a peer drawing at 2 fps still reports on time: the host sees it move smoot
             await H.step(30);
             host.net.host.onState = onState;
             const gaps = reports.slice(1).map((t, i) => t - reports[i]);
-            return { reports: reports.length, maxGap: Math.max(...gaps), moved: annOnHost.x - x0, worstJump };
+            return { reports: reports.length, maxGap: Math.max(...gaps), moved: annOnHost.x - x0, worstJump, stalls };
         };
         return { steady: await walk(true), canary: await walk(false) };
     });
     assert.ok(r.steady.reports >= 35, `the host heard from Ann ${r.steady.reports} times in 3 s`);
     assert.ok(r.steady.maxGap < 250, `never more than a quarter second apart (${Math.round(r.steady.maxGap)} ms)`);
     assert.ok(r.steady.moved > 200, `and saw her walk (${Math.round(r.steady.moved)})`);
-    assert.ok(r.steady.worstJump < 9, `smoothly: at most ${r.steady.worstJump.toFixed(1)} units in a frame (she walks ~6)`);
+    // Smoothly: no frame more than twice her walking speed (the copy eases onto her first reports, ~10 at
+    // most, but never takes a whole report at once), and never standing still while she walks
+    assert.ok(r.steady.worstJump < 12, `at most ${r.steady.worstJump.toFixed(1)} units in a frame (she walks ~6)`);
+    assert.equal(r.steady.stalls, 0, 'the copy never stalls while she walks');
     assert.ok(r.canary.maxGap >= 450, `canary: on frames alone her reports come half a second apart (${Math.round(r.canary.maxGap)} ms)`);
+    assert.ok(r.canary.stalls > 20, `canary: and her copy stands still between them (${r.canary.stalls} frames)`);
     await noErrors();
 });
 

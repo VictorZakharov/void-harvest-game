@@ -45,7 +45,30 @@
             w.console.error = (...args) => { H.errors.push(`[${names[i]}] console.error ${args.join(' ')}`); origError(...args); };
             w.game.rendering.render = () => {}; // logic runs every frame; the GPU draw is skipped
         });
+        // Count every local-rooms message posted and delivered, so a frame
+        // can wait until all of them are in (H.settle): on a busy machine a
+        // BroadcastChannel message can take more than a task or two
+        H.posted = 0;
+        H.arrived = 0;
+        H.links = 0;
+        H.W.forEach(w => {
+            const rooms = w.game.ui.online.rooms;
+            if (!rooms || !rooms.channel) return; // not LocalRooms (the relay's sockets are real)
+            H.links++;
+            const post = rooms._post.bind(rooms);
+            rooms._post = (msg) => { H.posted++; post(msg); };
+            const onmessage = rooms.channel.onmessage;
+            rooms.channel.onmessage = (e) => { H.arrived++; onmessage(e); };
+        });
         return H.W.length;
+    };
+
+    /** Yields until every local-rooms message posted so far has reached every other game (at most 250 ms). */
+    H.settle = async () => {
+        await H.yieldTask();
+        await H.yieldTask();
+        const t0 = Date.now();
+        while (H.links > 1 && H.arrived < H.posted * (H.links - 1) && Date.now() - t0 < 250) await H.yieldTask();
     };
 
     /** Host (frame 0) creates a room; the others join it by code. */
@@ -92,8 +115,7 @@
         for (let i = 0; i < n; i++) {
             H.now += 1000 / 60;
             for (const w of H.W) w.game.gameLoop();
-            await H.yieldTask();
-            await H.yieldTask();
+            await H.settle();
             if (each) each(i);
         }
     };
@@ -111,8 +133,7 @@
                 if (what === 'frame') w.game.gameLoop();
                 else if (what === 'steady') w.game.steadyStep();
             });
-            await H.yieldTask();
-            await H.yieldTask();
+            await H.settle();
         }
     };
 
