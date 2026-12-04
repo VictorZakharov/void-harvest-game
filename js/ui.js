@@ -91,6 +91,7 @@ export class UIManager {
     };
 
     this.updateSoundButtons();
+    this.setupSoundMenus();
     document.querySelectorAll('.sound-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         // Picking a level also unmutes: the player clearly wants to hear it
@@ -111,14 +112,51 @@ export class UIManager {
     });
   }
 
+  // "Sound ▾" toggles open a small popover holding both volume rows.
+  // Outside click or Escape closes it; Escape is swallowed so it
+  // doesn't also resume the game from the pause menu.
+  setupSoundMenus() {
+    const menus = [...document.querySelectorAll('.sound-menu')];
+    const setOpen = (menu, open) => {
+      menu.classList.toggle('open', open);
+      menu.querySelector('.sound-menu-toggle').setAttribute('aria-expanded', String(open));
+    };
+    const closeAll = () => menus.forEach(m => setOpen(m, false));
+
+    menus.forEach(menu => {
+      menu.querySelector('.sound-menu-toggle').addEventListener('click', (e) => {
+        e.stopPropagation();
+        const open = !menu.classList.contains('open');
+        closeAll();
+        setOpen(menu, open);
+      });
+    });
+
+    document.addEventListener('pointerdown', (e) => {
+      if (!e.target.closest || !e.target.closest('.sound-menu')) closeAll();
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !menus.some(m => m.classList.contains('open'))) return;
+      closeAll();
+      e.stopImmediatePropagation();
+      e.preventDefault();
+    }, true);
+
+    this.closeSoundMenus = closeAll;
+  }
+
   updateSoundButtons() {
     document.querySelectorAll('.sound-btn').forEach(btn => {
       const level = btn.dataset.channel === 'music' ? audio.musicVolume : audio.sfxVolume;
       btn.classList.toggle('active', !audio.muted && parseFloat(btn.dataset.volume) === level);
     });
-    // Muted: rows outline their Off button (see .sound-rows in _buttons.scss)
-    document.querySelectorAll('.sound-controls').forEach(row => {
-      row.classList.toggle('muted', audio.muted);
+    // Muted (or both channels Off): the toggle's speaker shows an X and
+    // the rows outline their Off button (see .sound-menu in _buttons.scss)
+    const silent = audio.muted || (audio.sfxVolume === 0 && audio.musicVolume === 0);
+    document.querySelectorAll('.sound-menu').forEach(menu => {
+      menu.classList.toggle('muted', audio.muted);
+      menu.classList.toggle('silent', silent);
     });
   }
 

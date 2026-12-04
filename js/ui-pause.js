@@ -87,6 +87,11 @@ export function showPauseScreen(game, dom) {
     }
 
     dom.setHTML(dom.pauseStats, html);
+    // Sound popover starts closed each time the menu opens
+    dom.pauseModal.querySelectorAll('.sound-menu.open').forEach(m => {
+        m.classList.remove('open');
+        m.querySelector('.sound-menu-toggle').setAttribute('aria-expanded', 'false');
+    });
     dom.show(dom.pauseModal);
 }
 
