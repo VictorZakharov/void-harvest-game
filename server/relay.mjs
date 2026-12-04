@@ -12,12 +12,12 @@
 //   ORIGINS     pages (comma-separated, `*` matches a host label) that may
 //               open rooms besides the server's own, e.g. http://localhost:3000
 import { createServer } from 'node:http';
-import { createReadStream, statSync } from 'node:fs';
-import { resolve, join, extname, sep } from 'node:path';
+import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Relay } from './rooms.mjs';
 import { decodeFrame } from '../js/net/relayFrame.mjs';
+import { serveFile } from './site.mjs';
 
 /** the largest frame a game sends (a snapshot of hundreds of enemies is a few KB) */
 const MAX_FRAME = 64 * 1024;
@@ -26,21 +26,6 @@ const RATE = 120;
 const BURST = 240;
 /** a connection that doesn't answer a ping this long is dropped, ms */
 const HEARTBEAT = 20000;
-
-const TYPES = {
-    '.html': 'text/html; charset=utf-8',
-    '.js': 'text/javascript; charset=utf-8',
-    '.mjs': 'text/javascript; charset=utf-8',
-    '.css': 'text/css; charset=utf-8',
-    '.json': 'application/json; charset=utf-8',
-    '.map': 'application/json; charset=utf-8',
-    '.png': 'image/png',
-    '.jpg': 'image/jpeg',
-    '.svg': 'image/svg+xml',
-    '.ico': 'image/x-icon',
-    '.txt': 'text/plain; charset=utf-8',
-    '.woff2': 'font/woff2'
-};
 
 /** Whether `origin` may open rooms: the server's own host, or one ORIGINS lists. */
 export function originAllowed(origin, host, allowed) {
@@ -148,38 +133,6 @@ export function startRelay(opts = {}) {
             });
         });
     });
-}
-
-function serveFile(publicDir, path, req, res) {
-    let file = resolve(join(publicDir, path === '/' ? 'index.html' : path));
-    if (file !== publicDir && !file.startsWith(publicDir + sep)) {
-        res.writeHead(404).end();
-        return;
-    }
-    let stat;
-    try {
-        stat = statSync(file);
-        if (stat.isDirectory()) {
-            file = join(file, 'index.html');
-            stat = statSync(file);
-        }
-    } catch (e) {
-        res.writeHead(404).end();
-        return;
-    }
-    const name = file.slice(publicDir.length + 1);
-    // Bundles are named by their content: kept for a year; the page itself is always checked
-    const hashed = /\.[0-9a-f]{8}\.(js|css)(\.map)?$/.test(name);
-    res.writeHead(200, {
-        'Content-Type': TYPES[extname(file).toLowerCase()] || 'application/octet-stream',
-        'Content-Length': stat.size,
-        'Cache-Control': hashed ? 'public, max-age=31536000, immutable' : 'no-cache'
-    });
-    if (req.method === 'HEAD') {
-        res.end();
-        return;
-    }
-    createReadStream(file).pipe(res);
 }
 
 // Run directly: the server, with its settings from the environment

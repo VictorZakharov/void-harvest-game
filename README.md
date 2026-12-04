@@ -68,7 +68,7 @@ npm run dev
 # Production build (outputs to dist/ with content-hashed assets)
 npm run build
 
-# Serve dist/ on http://localhost:8787 as Dokci does
+# Serve dist/ on http://localhost:8787 (no online play)
 npm run serve
 
 # Cassette build with online co-op (outputs to dist-cassette/)
@@ -100,9 +100,9 @@ The production build creates:
 
 ### Hosting
 
-Dokci (`.dokci/project.yaml`) builds `server/Dockerfile` and runs `server/compose.yaml`: the production build served by `server/site.mjs`, one small Node process with no dependencies.
+Dokci (`.dokci/project.yaml`) builds `server/Dockerfile` and runs `server/compose.yaml`: the online build served by `server/relay.mjs`, one small Node process that also relays the online co-op rooms (see [CASSETTE.md](CASSETTE.md)).
 - **Production** at https://vh.wellscoped.dev/, on every push to `main`.
-- **Each PR's preview** at `https://pr-N.vh.wellscoped.dev/`, linked from the PR's "Dokci preview" check and a PR comment.
+- **Each PR's preview** at `https://pr-N.vh.wellscoped.dev/`, with a relay of its own, linked from the PR's "Dokci preview" check and a PR comment.
 
 To run the same container locally: `docker build -f server/Dockerfile -t void-harvest .`, then `docker run -p 8788:8080 void-harvest`, and open http://localhost:8788/.
 

@@ -14,7 +14,7 @@ FROM node:24-alpine
 WORKDIR /app
 COPY server/package.json server/package-lock.json server/
 RUN cd server && npm ci --omit=dev --no-audit --no-fund
-COPY server/relay.mjs server/rooms.mjs server/
+COPY server/relay.mjs server/rooms.mjs server/site.mjs server/
 COPY js/net/relayFrame.mjs js/net/
 COPY --from=build /src/dist-online public
 ENV PORT=8080 PUBLIC_DIR=/app/public NODE_ENV=production

@@ -1,6 +1,6 @@
 # Dokci deploys the game's online build (server/: the game and its co-op rooms' relay in one container) on every push
-# to main, at vh.wellscoped.dev, and each open PR's preview at a host of its own, so online co-op can be played and
-# tested without Cassette. The game itself stays on Netlify (offline only) and Cassette (online on Cassette's rooms).
+# to main, at vh.wellscoped.dev, and each open PR's preview at a host of its own, so every PR can be played before it
+# is merged, online co-op included, without Cassette.
 apiVersion: compose.control/v1alpha1
 kind: Project
 metadata:
