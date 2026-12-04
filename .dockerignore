@@ -1,0 +1,11 @@
+# Docker builds (server/Dockerfile, Dokci) read only the game's source and the server: nothing local
+**/node_modules
+dist
+dist-cassette
+dist-online
+.git
+.claude
+screenshots
+tests
+server/test
+*.log

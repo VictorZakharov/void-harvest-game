@@ -1,0 +1,19 @@
+# The game as Dokci runs it (.dokci/project.yaml): production at https://vh.wellscoped.dev/ on every push to main,
+# and each open PR's preview at https://pr-N.vh.wellscoped.dev/, each a stack of its own.
+services:
+  game:
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
+    environment:
+      PORT: "8080"
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--output-document=-", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 2s
+      retries: 12
+    restart: unless-stopped
+    cpus: "0.25"
+    mem_limit: 128MiB
