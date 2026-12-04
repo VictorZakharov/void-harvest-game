@@ -271,9 +271,15 @@
 
         .speed-controls-group {
             text-align: left;
+            // Label on top; speed buttons and the Sound toggle share the row below
+            display: grid;
+            grid-template-columns: auto auto;
+            justify-content: start;
+            align-items: center;
+            column-gap: v.$spacing-md;
 
-            .sound-menu {
-                margin-top: v.$spacing-md;
+            > .label-mono {
+                grid-column: 1 / -1;
             }
         }
 
