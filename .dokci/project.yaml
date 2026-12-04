@@ -1,0 +1,68 @@
+# Dokci deploys the game (server/: the production build served by one small Node process) on every push to main, at
+# vh.wellscoped.dev, and each open PR's preview at a host of its own, so every PR can be played before it is merged.
+apiVersion: compose.control/v1alpha1
+kind: Project
+metadata:
+  name: void-harvest
+  displayName: Void Harvest
+spec:
+  repository:
+    provider: github
+    owner: VictorZakharov
+    name: void-harvest-game
+  defaults:
+    targetRef: local-vps
+    resources:
+      cpuLimit: "0.25"
+      memoryLimit: 128MiB
+  environments:
+    production:
+      source:
+        branch: main
+      stack:
+        composeFiles:
+          - server/compose.yaml
+      routes:
+        - service: game
+          port: 8080
+          host: vh.wellscoped.dev
+          entryPoint: websecure
+          certificateResolver: letsencrypt
+          healthProbePath: /health
+      deploymentPolicy:
+        requireManualApproval: false
+  # Each open PR's preview, built by Dokci from its head, at https://pr-N.vh.wellscoped.dev/, under the DNS's
+  # wildcard *.vh.wellscoped.dev. Dokci reads this policy from main alone, builds only this repository's PRs by
+  # collaborators (no forks), links each ready preview from the PR's "Dokci preview" check and posts its link as a
+  # PR comment (feedback.comment).
+  previews:
+    - name: pr
+      baseBranches:
+        - main
+      stack:
+        composeFiles:
+          - server/compose.yaml
+      hostTemplate: "pr-{{ pullRequest.number }}.vh.wellscoped.dev"
+      # A commit build (`dokci previews build`): one commit without a PR, for 24 h by default (30 days at most).
+      commitHostTemplate: "c-{{ commit.short }}.vh.wellscoped.dev"
+      routes:
+        - service: game
+          port: 8080
+          entryPoint: websecure
+          certificateResolver: letsencrypt
+          healthProbePath: /health
+      trust:
+        allowForks: false
+        requireRepositoryCollaborator: true
+      cleanup:
+        deleteVolumes: true
+        closedPreviewRetention: 0m
+        orphanTtl: 7d
+      resources:
+        cpuLimit: "0.25"
+        memoryLimit: 128MiB
+        pidsLimit: 64
+        storageLimit: 512MiB
+        routeLimit: 1
+      feedback:
+        comment: true

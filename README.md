@@ -66,6 +66,12 @@ npm run dev
 
 # Production build (outputs to dist/ with content-hashed assets)
 npm run build
+
+# Serve dist/ on http://localhost:8787 as Dokci does
+npm run serve
+
+# The server's tests
+npm test
 ```
 
 The dev server includes:
@@ -79,6 +85,14 @@ The production build creates:
 - Content-hashed filenames for cache busting
 - Source maps for debugging
 - Optimized bundle in `dist/` folder
+
+### Hosting
+
+Dokci (`.dokci/project.yaml`) builds `server/Dockerfile` and runs `server/compose.yaml`: the production build served by `server/site.mjs`, one small Node process with no dependencies.
+- **Production** at https://vh.wellscoped.dev/, on every push to `main`.
+- **Each PR's preview** at `https://pr-N.vh.wellscoped.dev/`, linked from the PR's "Dokci preview" check and a PR comment.
+
+To run the same container locally: `docker build -f server/Dockerfile -t void-harvest .`, then `docker run -p 8788:8080 void-harvest`, and open http://localhost:8788/.
 
 ### File Structure
 
