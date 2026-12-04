@@ -208,13 +208,18 @@ test('enemies: peers run them in step with the host over a laggy link, and see e
         const ann = H.W[1];
         const key = (k, down) => ann.dispatchEvent(new ann.KeyboardEvent(down ? 'keydown' : 'keyup', { key: k, code: `Key${k.toUpperCase()}` }));
         const keys = ['d', 's', 'a', 'w'];
+        const nearPlayers = e => H.W[0].game.players.some(p => Math.hypot(p.x - e.x, p.y - e.y) < 500);
+        const nearSamples = [];
         for (let side = 0; side < 8; side++) {
             key(keys[side % 4], true);
             await H.step(30);
             key(keys[side % 4], false);
+            // Near a walking player one moment can spike (she just turned): sample each side of the last lap
+            if (side >= 4) nearSamples.push(H.enemyDrift(nearPlayers));
         }
         const drift = H.enemyDrift();
-        const near = H.enemyDrift(e => H.W[0].game.players.some(p => Math.hypot(p.x - e.x, p.y - e.y) < 500));
+        nearSamples.sort((a, b) => a.p95 - b.p95);
+        const near = { n: nearSamples[0].n, p95: (nearSamples[1].p95 + nearSamples[2].p95) / 2, all: nearSamples.map(d => d.p95.toFixed(1)).join(' ') };
         // Kill 60 on the host
         const host = H.W[0].game;
         const victims = host.enemies.filter(e => !e.isDying).slice(0, 60).map(e => e.netId);
@@ -225,15 +230,60 @@ test('enemies: peers run them in step with the host over a laggy link, and see e
         return { drift, near, ghosts, corpses, alive: host.enemies.filter(e => !e.isDying).length };
     });
     assert.equal(r.drift.missing, 0, `every enemy exists on every peer (${r.drift.why})`);
-    // Enemies are 28-40 units wide. At 200±60 ms ping the median measures about 5 (a sixth of
-    // the smallest), so the bar is under a third of it
-    assert.ok(r.drift.median < 8, `median drift ${r.drift.median.toFixed(1)}`);
-    assert.ok(r.drift.p95 < 20, `95th percentile drift ${r.drift.p95.toFixed(1)}`);
+    // Enemies are 28-40 units wide. At 200±60 ms ping, with each snapshot led on by its own age,
+    // the median measures about 2 and the 95th percentile about 8 (led by a smoothed half round
+    // trip, they were 4-6 and 11-18: every moving enemy settled a steady 10-25 units behind)
+    assert.ok(r.drift.median < 4, `median drift ${r.drift.median.toFixed(1)}`);
+    assert.ok(r.drift.p95 < 15, `95th percentile drift ${r.drift.p95.toFixed(1)}`);
     assert.ok(r.near.n > 20, 'some enemies are near the players');
-    assert.ok(r.near.p95 < 20, `near the players: 95th percentile ${r.near.p95.toFixed(1)} (median ${r.drift.median.toFixed(1)})`);
+    // Near a walking player the copies differ most: every game's enemies chase where it shows
+    // that player, a trip behind on the others' screens. Over the last lap's four samples the
+    // 95th percentile runs 10-40 (most 12-25; the median sample about 17-21)
+    assert.ok(r.near.p95 < 30, `near the players: 95th percentile, median of the last lap (${r.near.all}) ${r.near.p95.toFixed(1)} (median ${r.drift.median.toFixed(1)})`);
     console.log(`  drift at 200±60 ms: median ${r.drift.median.toFixed(1)}, p95 ${r.drift.p95.toFixed(1)}, near p95 ${r.near.p95.toFixed(1)}`);
     assert.deepEqual(r.ghosts, [0, 0], 'no enemy dead on the host lives on a peer');
     r.corpses.forEach(c => assert.ok(c >= 60, `the deaths play on the peers (${c} corpses)`));
+    await noErrors();
+});
+
+test('enemies: a walking enemy\'s copy is where the host has it, from its first frame, not a trip behind (canary: unled)', T, async () => {
+    await party(['Host', 'Ann'], 'ping=200&jitter=60');
+    const r = await run(async () => {
+        H.godMode();
+        await H.noWaves();
+        H.W.forEach(w => { w.game.autoshootEnabled = false; });
+        const host = H.W[0].game;
+        const client = H.W[1].game.net.client;
+        await H.step(120); // a couple of seconds in: the trip is measured
+        const walk = async () => {
+            // One enemy, far from everyone, walking straight at the host's player
+            host.enemySpawner.createEnemy(host.player.x + 1100, host.player.y + 300, 'basic', 1);
+            const e = host.enemies[host.enemies.length - 1];
+            await H.stepUntil(() => e.netId && client.enemyMap.has(e.netId), 'its copy', 120);
+            const copy = client.enemyMap.get(e.netId);
+            const err = () => Math.hypot(copy.x - e.x, copy.y - e.y);
+            const first = err();
+            const errs = [];
+            await H.step(150, (i) => { if (i >= 60) errs.push(err()); });
+            errs.sort((a, b) => a - b);
+            const out = { first, steady: errs[Math.floor(errs.length / 2)], moved: Math.hypot(e.vx, e.vy) };
+            e.startDeath();
+            await H.step(10);
+            return out;
+        };
+        const fixed = await walk();
+        // Canary: copies not led on by the snapshot's age (spawns and corrections alike)
+        client.snapshotAge = () => 0;
+        client._lead = () => {};
+        const canary = await walk();
+        return { fixed, canary };
+    });
+    assert.ok(r.fixed.moved > 1, 'it walks');
+    assert.ok(r.fixed.first < 8, `it appears where the host has it (${r.fixed.first.toFixed(1)} off)`);
+    assert.ok(r.fixed.steady < 4, `and stays there between corrections (median ${r.fixed.steady.toFixed(1)} off)`);
+    assert.ok(r.canary.first > 15, `canary: unled, it appears a trip behind (${r.canary.first.toFixed(1)})`);
+    assert.ok(r.canary.steady > 10, `canary: and trails it (${r.canary.steady.toFixed(1)})`);
+    console.log(`  a lone walking enemy at 200±60 ms: ${r.fixed.first.toFixed(1)} off on arrival, median ${r.fixed.steady.toFixed(1)} (unled: ${r.canary.first.toFixed(1)}, ${r.canary.steady.toFixed(1)})`);
     await noErrors();
 });
 

@@ -22,13 +22,15 @@ import { Timeline, Playout } from './timeline.js';
 import { Enemy } from '../entities/Enemy.js';
 import { Bullet } from '../entities/Bullet.js';
 import { Item } from '../entities/Item.js';
-import { PARTICLE_COUNT_DEATH, PARTICLE_COUNT_HIT, WEATHER_SLOW_AMOUNT } from '../constants.js';
+import { PARTICLE_COUNT_DEATH, PARTICLE_COUNT_HIT, WEATHER_SLOW_AMOUNT, SHOOTER_STOP_RANGE } from '../constants.js';
 import { DEFAULT_FOG_DENSITY } from '../biomes.js';
 import { audio } from '../audio/index.js';
 
 const STATE_MS = 66;      // own position report rate (15 Hz)
 const EVENT_MS = 33;      // with events waiting, report sooner (30 Hz)
 const PING_MS = 2000;     // round-trip timing for enemy corrections
+const PING_FIRST_MS = 250; // ...but the first few quickly, so a run starts with a measured trip
+const PINGS_FIRST = 8;
 const SNAP_RESYNC = 160;  // a correction this far off snaps instead of blending
 const BLEND_PER_TICK = 0.04; // share of a correction applied per 144 Hz tick
 const TARGET_DT = 6.944;  // game ticks are 144/sec
@@ -36,6 +38,8 @@ const REVIVE_RANGE = 100;
 const REVIVE_TIME = 2 * 60;
 const NULL_INPUT = { keys: {}, codes: {} };
 const ENEMY_HP_SCALE = 100; // mirrored enemies carry health as a 0..100 fraction
+/** a snapshot is never taken to be older than this, ms (a stall, a hidden tab) */
+const SNAP_AGE_MOST = 1000;
 
 export class NetClient {
     constructor(session) {
@@ -48,7 +52,10 @@ export class NetClient {
         this.lastSnapAt = 0;
         this.lastSeq = 0;
         this.pingTimer = 0;
+        this.pings = 0;
         this.rtt = 120;
+        /** the quickest round trip lately, ms (creeps up if the link gets slower) */
+        this.minRtt = Infinity;
         this.bytesSent = 0; // diagnostics/tests
         this.events = [];   // [kind, id] judged here, for the next report
         this.lastDtFactor = 1;
@@ -64,9 +71,11 @@ export class NetClient {
         this.lastSnapAt = 0;
         this.lastSeq = 0;
         this.pingTimer = 0;
+        this.pings = 0;
         this.events = [];
         this.timeline = new Timeline(100);
         this.playouts = new Map();
+        this.snapAge = undefined;
     }
 
     detach() {
@@ -81,8 +90,9 @@ export class NetClient {
 
     tick(dt) {
         this.pingTimer += dt;
-        if (this.pingTimer >= PING_MS) {
+        if (this.pingTimer >= (this.pings < PINGS_FIRST ? PING_FIRST_MS : PING_MS)) {
             this.pingTimer = 0;
+            this.pings++;
             this.session.sendToHost({ t: 'ping', c: performance.now() });
         }
         this.stateTimer += dt;
@@ -106,7 +116,23 @@ export class NetClient {
 
     onPong(msg) {
         const rtt = performance.now() - msg.c;
-        if (rtt >= 0 && rtt < 5000) this.rtt += (rtt - this.rtt) * 0.3;
+        if (!(rtt >= 0 && rtt < 5000)) return;
+        this.rtt += (rtt - this.rtt) * 0.3;
+        this.minRtt = Math.min(rtt, Number.isFinite(this.minRtt) ? this.minRtt + (rtt - this.minRtt) * 0.05 : rtt);
+    }
+
+    /**
+     * How long ago, on the host, snapshot `snap` (stamped with the host's
+     * clock) was taken, ms: the quickest trip there is (half the quickest
+     * round trip) plus how much later than the quickest snapshot this one
+     * came. A jittery link's snapshots each come late by their own amount,
+     * and a smoothed half round trip under-leads all of them: every moving
+     * enemy then settled a steady 10-25 units behind the host's.
+     */
+    snapshotAge(snap, now) {
+        const late = Math.max(0, this.timeline.freshest - (snap.time - now));
+        const trip = (Number.isFinite(this.minRtt) ? this.minRtt : this.rtt) / 2;
+        return Math.min(SNAP_AGE_MOST, trip + late);
     }
 
     // ---- inbound ----
@@ -142,6 +168,7 @@ export class NetClient {
         const now = performance.now();
         this.lastSnapAt = now;
         this.timeline.heard(snap.time, now);
+        this.snapAge = this.snapshotAge(snap, now);
 
         this._applyPlayers(snap);
         this._applyEnemies(snap);
@@ -207,6 +234,8 @@ export class NetClient {
     _applyEnemies(snap) {
         const g = this.game;
         let hitSfx = 0;
+        // Everything in the snapshot is where the host had it snapAge ago
+        const lagTicks = ((this.snapAge ?? this.rtt / 2) / TARGET_DT) * g.timeScale * g.timeDilation;
 
         for (const se of snap.enemySpawns) {
             const e = new Enemy(se.x, se.y, ENEMY_TYPES[se.type] || 'basic');
@@ -218,6 +247,7 @@ export class NetClient {
             e.vx = e.vy = 0;
             e.netErrX = e.netErrY = 0;
             this._setFrozen(e, se.frozen);
+            if (!se.frozen) this._lead(e, lagTicks);
             this.enemyMap.set(se.id, e);
             g.enemies.push(e);
             g.healthBarSystem.register(e);
@@ -225,7 +255,6 @@ export class NetClient {
 
         // Corrections: where the host had the enemy, moved on by the time
         // the message took to arrive; the gap is blended out in update()
-        const lagTicks = (this.rtt / 2) / TARGET_DT * g.timeScale * g.timeDilation;
         for (const se of snap.enemyUpdates) {
             const e = this.enemyMap.get(se.id);
             if (!e) continue;
@@ -265,6 +294,30 @@ export class NetClient {
             audio.sfx.death(e.type, e.x, e.y);
             e.startDeath();
         }
+    }
+
+    /**
+     * A new enemy, `ticks` after the host placed it: moved on toward the
+     * nearest player as its own AI would have (and given that velocity),
+     * so it starts where the host has it now rather than a trip behind.
+     */
+    _lead(e, ticks) {
+        let target = null;
+        let best = Infinity;
+        for (const p of this.game.players) {
+            if (p.health <= 0 || p.isDowned) continue;
+            const d = Math.hypot(p.x - e.x, p.y - e.y);
+            if (d < best) { best = d; target = p; }
+        }
+        if (!target || best <= 0) return;
+        // A shooter in range stands to aim
+        if ((e.type === 'shooter' || e.type === 'ice') && best <= SHOOTER_STOP_RANGE) return;
+        const ux = (target.x - e.x) / best, uy = (target.y - e.y) / best;
+        e.vx = ux * e.speed;
+        e.vy = uy * e.speed;
+        const step = Math.min(best, e.speed * ticks);
+        e.x += ux * step;
+        e.y += uy * step;
     }
 
     /** The host owns freeze timing: hold frozen until it says otherwise. */

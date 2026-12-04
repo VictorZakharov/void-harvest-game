@@ -156,4 +156,38 @@ test('the server serves the game, its health, and nothing outside it', async () 
     const health = await (await fetch(`${base}/health`)).json();
     assert.equal(health.ok, true);
     assert.equal(typeof health.rooms, 'number');
+    assert.equal(health.dropped, 0);
+    // A malformed address is refused, and the server lives on
+    assert.equal((await fetch(`${base}/%E0%A4%A`)).status, 400);
+    assert.equal((await fetch(`${base}/health`)).status, 200);
+});
+
+test('a connection over the frame rate has the excess dropped and counted; the others are untouched', async () => {
+    const tight = await startRelay({ port: 0, origins: [ORIGIN], rate: 20, burst: 20 });
+    try {
+        const u = `ws://127.0.0.1:${tight.port}/rooms`;
+        const mk = (name) => {
+            const r = new RelayRooms({ search: `?name=${name}`, url: u, WebSocket: PageSocket(ORIGIN) });
+            made.push(r);
+            return r;
+        };
+        const room = await mk('Host').create({});
+        const guest = await mk('Ann').join(room.code);
+        await until(() => room.players.length === 2, 'seated');
+        const got = [];
+        guest.on('message', (d) => got.push(d.n));
+        // 100 frames at once: the burst gets through, the rest is dropped
+        for (let n = 0; n < 100; n++) room.send({ n });
+        await until(() => tight.dropped > 0 && got.length >= 15, 'the burst to arrive and the rest to be dropped');
+        await new Promise(r => setTimeout(r, 100));
+        assert.ok(got.length < 40, `${got.length} of 100 got through`);
+        assert.equal(got.length + tight.dropped, 100, 'every frame either relayed or counted');
+        // Ann's own messages still flow
+        const back = [];
+        room.on('message', (d) => back.push(d));
+        guest.send({ hi: 1 }, { to: 'host' });
+        await until(() => back.length === 1, 'the guest still heard');
+    } finally {
+        await tight.close();
+    }
 });

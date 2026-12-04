@@ -56,20 +56,31 @@ export function originAllowed(origin, host, allowed) {
 
 /**
  * Starts the server; resolves to { server, relay, port, close() }.
- * @param {{port?: number, publicDir?: string, origins?: string[], log?: (s: string) => void}} opts
+ * @param {{port?: number, publicDir?: string, origins?: string[], log?: (s: string) => void,
+ *   rate?: number, burst?: number}} opts (rate/burst: frames a second per connection, for tests)
  */
 export function startRelay(opts = {}) {
     const relay = new Relay();
+    const rate = opts.rate || RATE;
+    const burst = opts.burst || BURST;
+    /** frames refused for going over the rate (a game never should: /health shows it) */
+    let dropped = 0;
     const publicDir = opts.publicDir ? resolve(opts.publicDir) : null;
     const origins = opts.origins || [];
     const log = opts.log || (() => {});
 
     const server = createServer((req, res) => {
         res.setHeader('X-Content-Type-Options', 'nosniff');
-        const path = decodeURIComponent((req.url || '/').split('?')[0]);
+        let path;
+        try {
+            path = decodeURIComponent((req.url || '/').split('?')[0]);
+        } catch (e) {
+            res.writeHead(400).end(); // a malformed address (e.g. /%E0) must not take the relay down
+            return;
+        }
         if (path === '/health') {
             res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-            res.end(JSON.stringify({ ok: true, ...relay.stats() }));
+            res.end(JSON.stringify({ ok: true, ...relay.stats(), dropped }));
             return;
         }
         if (!publicDir || (req.method !== 'GET' && req.method !== 'HEAD')) {
@@ -94,15 +105,15 @@ export function startRelay(opts = {}) {
         const client = relay.connect((bytes) => {
             if (ws.readyState === ws.OPEN) ws.send(bytes);
         });
-        let tokens = BURST;
+        let tokens = burst;
         let filledAt = Date.now();
         ws.alive = true;
         ws.on('pong', () => { ws.alive = true; });
         ws.on('message', (data, isBinary) => {
             const now = Date.now();
-            tokens = Math.min(BURST, tokens + (now - filledAt) * RATE / 1000);
+            tokens = Math.min(burst, tokens + (now - filledAt) * rate / 1000);
             filledAt = now;
-            if (tokens < 1) return; // over the rate: dropped, as a lossy link would
+            if (tokens < 1) { dropped++; return; } // over the rate: dropped, as a lossy link would
             tokens--;
             if (!isBinary) return;
             const frame = decodeFrame(data);
@@ -126,6 +137,7 @@ export function startRelay(opts = {}) {
             log(`relay on :${port}${publicDir ? `, serving ${publicDir}` : ''}`);
             done({
                 server, relay, port,
+                get dropped() { return dropped; },
                 close: () => new Promise((r) => {
                     clearInterval(beat);
                     for (const ws of wss.clients) ws.terminate();
