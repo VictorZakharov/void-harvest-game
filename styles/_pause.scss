@@ -13,6 +13,18 @@
     text-align: left;
 }
 
+.pause-sound {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-bottom: 20px;
+
+    .sound-controls {
+        display: flex;
+        gap: 5px;
+    }
+}
+
 .pause-stats-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;

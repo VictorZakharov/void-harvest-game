@@ -1,5 +1,6 @@
 import { Item } from './Item.js';
 import { HEALTH_DROP_BASE_RATE, HEALTH_RESTORE_AMOUNT } from '../constants.js';
+import { audio } from '../audio/index.js';
 
 /**
  * Manages all collectable items in the game (XP orbs, health packs).
@@ -124,6 +125,7 @@ export class ItemManager {
     collect(item, collector) {
         switch (item.type) {
             case 'xp':
+                audio.sfx.pickupXP();
                 let xpGain = 1;
                 const xpBoostLevel = this.metaProgress.upgrades['xp_gain'] || 0;
                 xpGain *= (1 + 0.2 * xpBoostLevel); // +20% per level
@@ -146,6 +148,7 @@ export class ItemManager {
                 });
                 break;
             case 'health':
+                audio.sfx.pickupHealth();
                 collector.heal(HEALTH_RESTORE_AMOUNT);
                 break;
         }

@@ -96,7 +96,8 @@
     margin: 0;
 }
 
-.speed-btn.active {
+.speed-btn.active,
+.sound-btn.active {
     background: v.$color-primary;
     color: #1a1a2e;
     box-shadow: 0 0 10px v.$color-primary;

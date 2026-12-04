@@ -16,6 +16,7 @@ import {
     SKILLCARD_FLY_MS,
     SKILLCARD_TAIL_MS
 } from '../constants.js';
+import { audio } from '../audio/index.js';
 
 const SPARKLE_COUNT = 26;
 
@@ -86,6 +87,7 @@ export class SkillCardEffectSystem {
         this.doneFired = false;
         this.elapsed = 0;
         this.phase = 'center';
+        audio.sfx.cardSelect();
         this.flyStarted = false;
         this.burstDone = false;
         this.ramping = false;
@@ -244,6 +246,7 @@ export class SkillCardEffectSystem {
 
             if (flyT >= 1 && !this.burstDone) {
                 this.burstDone = true;
+                audio.sfx.cardLand();
                 if (this.ramping) this.game.timeDilation = 1;
                 this._spawnBurst(this.target.x, this.target.y);
                 if (this.wrap) {

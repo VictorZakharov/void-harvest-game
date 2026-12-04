@@ -1,3 +1,5 @@
+import { audio } from '../audio/index.js';
+
 export class ResurrectionSystem {
     constructor(particleManager) {
         this.particleManager = particleManager;
@@ -60,6 +62,7 @@ export class ResurrectionSystem {
 
                 if (downed.reviveProgress >= this.REVIVE_TIME) {
                     downed.revive();
+                    audio.sfx.revive();
                     // Trigger resurrection particle effect
                     this.particleManager.create(downed.x, downed.y, '#00ff00', 30);
                     downed.visuals.setReviveProgress(0); // Reset and hide ring

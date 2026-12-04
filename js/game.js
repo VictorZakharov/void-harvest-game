@@ -44,6 +44,7 @@ import { SkillCardEffectSystem } from './systems/SkillCardEffectSystem.js';
 import { DownedLevelUpDustSystem } from './systems/DownedLevelUpDustSystem.js';
 import { GameSessionManager } from './GameSessionManager.js';
 import { EnemyManager } from './entities/EnemyManager.js';
+import { audio } from './audio/index.js';
 
 export class Game {
   constructor() {
@@ -67,6 +68,11 @@ export class Game {
     // SP death sequence: downed animation plays before the game over screen
     this.gameOverPending = false;
     this.gameOverTimer = 0;
+
+    // Sound: everything is synthesized; starts on the first user gesture
+    audio.setVolume(this.metaProgress.soundVolume !== undefined ? this.metaProgress.soundVolume : 0.6);
+    audio.bindUi();
+    this.audio = audio; // console access: game.audio.sfx.levelUp()
 
     this.ui = new UIManager(this);
     this.canvas = this.ui.dom.gameCanvas;
@@ -351,6 +357,8 @@ export class Game {
     const dt = now - this.lastTime;
     this.lastTime = now;
 
+    audio.update(this, dt);
+
     // --- FPS Calculation ---
     if (!this.fpsTime) this.fpsTime = now;
     if (!this.frames) this.frames = 0;
@@ -600,6 +608,7 @@ export class Game {
     if (this.difficultyTimer >= WAVE_DURATION) {
       this.difficultyTimer = 0;
       this.wave++;
+      audio.sfx.wave();
 
       if (!this.customSpawnRate) {
         this.spawnRate = Math.max(MIN_SPAWN_RATE, this.spawnRate - SPAWN_RATE_DECREASE);
@@ -610,6 +619,7 @@ export class Game {
     let speedMod = (this.weather && this.weather.weatherState === 'active') ? (1 - WEATHER_SLOW_AMOUNT) : 1;
 
     if (this.player.triggerShockwave) {
+      audio.sfx.shockwave();
       this.physicsSystem.handleShockwave();
     }
 
@@ -714,6 +724,7 @@ export class Game {
     // The corpse topples and fades; EnemyManager removes it when done.
     this.healthBarSystem.unregister(enemy);
     enemy.startDeath();
+    audio.sfx.death(enemy.type, enemy.x, enemy.y);
   }
 
   gameOver() {

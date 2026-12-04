@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { audio } from '../audio/index.js';
 
 const MOTE_COUNT = 34;
 // Slow-motion resume length (matches the skill-card descent feel)
@@ -52,6 +53,7 @@ export class DownedLevelUpDustSystem {
      */
     play(player, onComplete = null) {
         if (this.active) this._finish();
+        audio.sfx.levelUpDust();
 
         this.active = true;
         this.player = player;

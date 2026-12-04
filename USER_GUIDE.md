@@ -92,6 +92,7 @@ Welcome to Void Harvest, a fast-paced twin-stick roguelite where you fight waves
 | **ESC** | Open Pause Menu |
 | **Q** | Toggle Autoshoot |
 | **SPACE** | Quick Freeze (Toggle) |
+| **M** | Sound On/Off (volume: Sound buttons on the start screen and pause menu) |
 
 ### 2-Player Controls
 

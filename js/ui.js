@@ -8,6 +8,7 @@ import { showPauseScreen, resumeGame } from './ui-pause.js';
 import { CustomGameUI } from './ui-custom.js';
 import { DOMCache } from './DOMCache.js';
 import * as THREE from 'three';
+import { audio } from './audio/index.js';
 
 export class UIManager {
   constructor(game) {
@@ -25,6 +26,7 @@ export class UIManager {
     this.customBiome = { value: null };
     this.setupEventHandlers();
     this.setupSpeedControls();
+    this.setupSoundControls();
     this.setupMainParallax();
     this.setupSpeedControls();
     this.setupMainParallax();
@@ -72,6 +74,39 @@ export class UIManager {
 
         this.updateSpeedButtons(speed);
       };
+    });
+  }
+
+  setupSoundControls() {
+    const setVolume = (v, announce) => {
+      audio.setVolume(v);
+      if (v > 0) this.game.metaProgress.soundVolumeOn = v; // remembered for [M]
+      this.game.metaProgress.soundVolume = v;
+      this.game.saveMetaProgress();
+      this.updateSoundButtons(v);
+      if (announce && this.showStatusMessage && this.game.state === 'playing') {
+        this.showStatusMessage(v > 0 ? '[M] Sound: ON' : '[M] Sound: OFF', 1500);
+      }
+    };
+
+    this.updateSoundButtons(audio.volume);
+    document.querySelectorAll('.sound-btn').forEach(btn => {
+      btn.addEventListener('click', () => setVolume(parseFloat(btn.dataset.volume), false));
+    });
+
+    // [M] toggles between silence and the last audible volume
+    window.addEventListener('keydown', (e) => {
+      if (e.repeat || e.key.toLowerCase() !== 'm') return;
+      const tag = e.target && e.target.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      const restore = this.game.metaProgress.soundVolumeOn || 0.6;
+      setVolume(audio.volume > 0 ? 0 : restore, true);
+    });
+  }
+
+  updateSoundButtons(volume) {
+    document.querySelectorAll('.sound-btn').forEach(btn => {
+      btn.classList.toggle('active', parseFloat(btn.dataset.volume) === volume);
     });
   }
 
