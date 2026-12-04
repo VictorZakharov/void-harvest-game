@@ -1,6 +1,6 @@
 # Void Harvest - Roguelite
 
-A twin-stick shooter roguelite built with vanilla JavaScript and Three.js, featuring a full 3D world with dynamic lighting, instanced rendering, and 2-player local co-op.
+A twin-stick shooter roguelite built with vanilla JavaScript and Three.js, featuring a full 3D world with dynamic lighting, instanced rendering, 2-player local co-op, and 4-player online co-op on [Cassette](https://cassette.gg).
 
 **▶ [Play it in your browser](https://vhgame.netlify.app/)** — deployed automatically from the latest commit.
 
@@ -18,6 +18,7 @@ A twin-stick shooter roguelite built with vanilla JavaScript and Three.js, featu
 - **[USER_GUIDE.md](USER_GUIDE.md)** - Complete gameplay guide with all stats and strategies
 - **[CLAUDE.md](CLAUDE.md)** - Maintenance guide for AI assistants and developers
 - **[ARCHITECTURE.md](ARCHITECTURE.md)** - Technical architecture, file map, and design patterns
+- **[CASSETTE.md](CASSETTE.md)** - Online co-op: how it works, local testing, tests, and deploying to Cassette
 
 ## Features
 
@@ -70,8 +71,14 @@ npm run build
 # Serve dist/ on http://localhost:8787 as Dokci does
 npm run serve
 
-# The server's tests
+# Cassette build with online co-op (outputs to dist-cassette/)
+npm run build:cassette
+
+# Tests: unit, end-to-end (headless Edge), both builds; or all three
 npm test
+npm run test:e2e
+npm run test:build
+npm run test:all
 ```
 
 The dev server includes:

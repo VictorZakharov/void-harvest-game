@@ -115,8 +115,10 @@ export class GameSessionManager {
         // Reset players array
         game.players = [];
 
-        // Select Biome
-        if (game.customBiome) {
+        // Select Biome (online: the host picked it for the room)
+        if (game.net && game.net.runBiome && BIOMES[game.net.runBiome]) {
+            game.currentBiome = BIOMES[game.net.runBiome];
+        } else if (game.customBiome) {
             game.currentBiome = BIOMES[game.customBiome.toUpperCase()] || BIOMES.NEUTRAL;
         } else {
             let keys = Object.keys(BIOMES);
@@ -150,7 +152,12 @@ export class GameSessionManager {
         }
 
         // Create players
-        if (game.isMultiplayer) {
+        let netLocal = null;
+        if (game.net) {
+            const made = game.net.createPlayers(game.scene);
+            game.players = made.players;
+            netLocal = made.local;
+        } else if (game.isMultiplayer) {
             const c1 = game.playerColors ? game.playerColors[0] : '#00ffff';
             const c2 = game.playerColors ? game.playerColors[1] : '#0088ff';
             const p1 = new Player(CANVAS_WIDTH / 2 - 60, CANVAS_HEIGHT / 2, game.scene, 0, c1);
@@ -172,8 +179,8 @@ export class GameSessionManager {
             game.players.forEach(p => game.overheadUI.register(p));
         }
 
-        // Legacy / Primary Ref
-        game.player = game.players[0];
+        // Legacy / Primary Ref (online: our own character)
+        game.player = netLocal || game.players[0];
 
         // Update managers
         if (game.itemManager) {
@@ -261,6 +268,16 @@ export class GameSessionManager {
 
     applyMetaUpgrades() {
         const game = this.game;
+        // Online: everyone brings their own permanent upgrades
+        if (game.net) {
+            for (const p of game.players) {
+                for (const upgrade of META_UPGRADES) {
+                    const level = (p.netMeta && p.netMeta[upgrade.id]) || 0;
+                    if (level > 0) upgrade.apply(p, level);
+                }
+            }
+            return;
+        }
         for (let upgrade of META_UPGRADES) {
             const level = game.metaProgress.upgrades[upgrade.id] || 0;
             if (level > 0) {
@@ -296,6 +313,7 @@ export class GameSessionManager {
 
         game.state = 'gameover';
         if (game.cameraSystem) game.cameraSystem.reset();
+        if (game.net) game.net.onRunEnded(false);
 
         audio.sfx.gameOver();
 
@@ -322,6 +340,7 @@ export class GameSessionManager {
 
         game.state = 'gameover';
         if (game.cameraSystem) game.cameraSystem.reset();
+        if (game.net) game.net.onRunEnded(true);
 
         audio.sfx.revive();
 

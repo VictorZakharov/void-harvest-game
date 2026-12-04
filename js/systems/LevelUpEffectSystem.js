@@ -267,7 +267,7 @@ export class LevelUpEffectSystem {
 
     /** Holds the HUD badge at the previous level until the pop moment. */
     _setupBadge(player) {
-        const prefix = player.id === 1 ? 'p2' : 'p1';
+        const prefix = (!this.game.net && player.id === 1) ? 'p2' : 'p1'; // online: local HUD is always p1
         this._badgeEl = this.game.ui.dom[prefix + 'LevelText'] || null;
         this._prevLevel = Math.max(1, player.level - 1);
         this._badgeSwapped = false;
@@ -286,7 +286,7 @@ export class LevelUpEffectSystem {
         this._overlayDpr = dpr;
         this.overlay.style.display = 'block';
 
-        const prefix = player.id === 1 ? 'p2' : 'p1';
+        const prefix = (!this.game.net && player.id === 1) ? 'p2' : 'p1'; // online: local HUD is always p1
         const barEl = this.game.ui.dom[prefix + 'XpBar'];
         const rect = barEl ? barEl.parentElement.getBoundingClientRect()
             : { left: 100, top: window.innerHeight - 40, width: 300, height: 14 };

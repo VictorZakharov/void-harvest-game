@@ -1,0 +1,929 @@
+// End-to-end online co-op: real games (the dev build) in iframes of one
+// headless Edge/Chrome page, linked by LocalRooms, stepped together on a
+// fake clock (harness.browser.js). Every test starts fresh games.
+//
+//   npm run test:e2e                       (Edge; E2E_BROWSER=chrome for Chrome)
+//
+// Judges that could pass vacuously have a canary: the same judge run on a
+// deliberately broken game must fail.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import { chromium } from 'playwright-core';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const PORT = Number(process.env.E2E_PORT || 3123);
+const BASE = `http://localhost:${PORT}`;
+
+let server;
+let browser;
+let page;
+
+async function startServer() {
+    const cli = join(ROOT, 'node_modules', 'webpack-cli', 'bin', 'cli.js');
+    server = spawn(process.execPath, [cli, 'serve', '--mode', 'development', '--port', String(PORT), '--no-open',
+        '--no-hot', '--no-live-reload'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' } });
+    let log = '';
+    await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`dev server did not compile in 120 s:\n${log.slice(-2000)}`)), 120000);
+        const onData = (d) => {
+            log += d.toString().replace(/\x1b\[[0-9;]*m/g, ''); // no colour codes
+            if (/compiled successfully/.test(log)) { clearTimeout(timer); resolve(); }
+            if (/compiled with \d+ errors?|EADDRINUSE/.test(log)) { clearTimeout(timer); reject(new Error(log.slice(-2000))); }
+        };
+        server.stdout.on('data', onData);
+        server.stderr.on('data', onData);
+        server.on('exit', (code) => { clearTimeout(timer); reject(new Error(`dev server exited (${code}):\n${log.slice(-2000)}`)); });
+    });
+}
+
+before(async () => {
+    await startServer();
+    browser = await chromium.launch({
+        channel: process.env.E2E_BROWSER || 'msedge',
+        headless: true,
+        args: ['--mute-audio']
+    });
+    page = await browser.newPage({ viewport: { width: 1300, height: 820 }, bypassCSP: true }); // the blank 404 page forbids scripts
+    page.setDefaultTimeout(180000);
+    await page.goto(`${BASE}/__e2e`); // a blank page on the game's origin
+    await page.addScriptTag({ path: join(ROOT, 'tests', 'e2e', 'harness.browser.js') });
+}, { timeout: 240000 });
+
+after(async () => {
+    try {
+        // A page's worker can hold close() up: never wait on it for long
+        if (browser) await Promise.race([browser.close(), new Promise(r => setTimeout(r, 10000))]);
+    } finally {
+        if (server) {
+            server.kill();
+            if (process.platform === 'win32') spawn('taskkill', ['/PID', String(server.pid), '/T', '/F']);
+        }
+        // Whatever is left (a browser that would not close) must not keep the run open
+        setTimeout(() => process.exit(process.exitCode || 0), 15000).unref();
+    }
+});
+
+/** Runs `fn` in the test page (where `H` is the harness). */
+const run = (fn, arg) => page.evaluate(fn, arg);
+
+/** Fresh games for `names`, in one room, the run started. */
+async function party(names, query = '') {
+    await run(async ([n, q]) => { await H.open(n, q); await H.lobby(); await H.start(); }, [names, query]);
+}
+
+async function noErrors() {
+    const errors = await run(() => H.errors);
+    assert.deepEqual(errors, [], 'no errors in any game');
+}
+
+const T = { timeout: 300000 };
+
+// ---------------------------------------------------------------- lobby
+
+test('lobby: four players fill the room; only the host can start; a bad code is refused', T, async () => {
+    const r = await run(async () => {
+        await H.open(['Host', 'Ann', 'Bo', 'Cy']);
+        const code = await H.lobby();
+        const out = {
+            code,
+            rosters: H.W.map(w => H.text(w, '#online-roster')),
+            start: H.W.map(w => H.visible(w, 'online-start-btn')),
+            startEnabled: !H.W[0].document.getElementById('online-start-btn').disabled,
+            wait: H.W.map(w => H.visible(w, 'online-wait')),
+            codeShown: H.W.map(w => H.text(w, '#online-code'))
+        };
+        // A fifth player with a wrong code
+        const w = H.W[1];
+        const s = w.game.ui.online.session;
+        s.leave();
+        await w.game.ui.online.act('join', 'QQQQQ');
+        out.badCode = H.text(w, '#online-status');
+        await w.game.ui.online.act('join', 'AB');
+        out.shortCode = H.text(w, '#online-status');
+        return out;
+    });
+    assert.match(r.code, /^[A-Z]{5}$/);
+    for (const roster of r.rosters) {
+        assert.match(roster, /Host.*HOST.*Ann.*Bo.*Cy/i);
+        assert.doesNotMatch(roster, /Open slot/);
+    }
+    assert.match(r.rosters[2], /Bo YOU/i, 'each player sees which one they are');
+    assert.deepEqual(r.start, [true, false, false, false]);
+    assert.equal(r.startEnabled, true);
+    assert.deepEqual(r.wait, [false, true, true, true]);
+    assert.deepEqual(r.codeShown, [r.code, r.code, r.code, r.code]);
+    assert.equal(r.badCode, 'No room with that code.');
+    assert.equal(r.shortCode, 'Room codes are 5 letters.');
+    await noErrors();
+});
+
+test('lobby: a player on another game version leaves before the run, and the host cannot start with them', T, async () => {
+    const r = await run(async () => {
+        await H.open(['Host', 'Old']);
+        await H.lobby();
+        const host = H.W[0].game.ui.online.session;
+        const guest = H.W[1].game.ui.online.session;
+        const guestId = guest.room.self.id;
+        // Canary for canStart: a peer whose hello names another version
+        host.peers.set(guestId, { meta: {}, v: 999 });
+        const blocked = !host.canStart();
+        host.peers.set(guestId, { meta: {}, v: 1 });
+        // The host's hello, as a newer build would send it
+        host.send({ t: 'hi', v: 999, meta: {} });
+        await H.wait(() => !guest.room, 'old client to leave');
+        await H.wait(() => host.lobbyPlayers.length === 1, 'host to see them go');
+        return { blocked, notice: H.text(H.W[1], '#online-status') };
+    });
+    assert.equal(r.blocked, true);
+    assert.equal(r.notice, 'That room runs a different version of the game.');
+});
+
+// ---------------------------------------------------------------- the run
+
+test('start: every game runs the same world with the same four players', T, async () => {
+    await party(['Host', 'Ann', 'Bo', 'Cy']);
+    const r = await run(() => ({
+        states: H.W.map(w => w.game.state),
+        biomes: H.W.map(w => w.game.currentBiome && w.game.currentBiome.name),
+        mine: H.W.map(w => w.game.player.netName),
+        names: H.W.map(w => H.players()[0].map(p => p.netName).join(',')),
+        spots: H.players().map(list => list.map(p => `${Math.round(p.x)},${Math.round(p.y)}`).join(' ')),
+        colors: H.players().map(list => list.map(p => p.color).join(' ')),
+        hosts: H.W.map(w => w.game.net.isHost),
+        mirrors: H.W.map(w => w.game.player.netMirror),
+        p2Panel: H.W.map(w => H.visible(w, 'p2-panel')),
+        multiplayer: H.W.map(w => w.game.isMultiplayer),
+        // seat numbers whose torch casts shadows, on each screen
+        shadows: H.players().map(list => list.filter(p => p.visuals.spotLight.castShadow).map(p => p.netSeat))
+    }));
+    assert.deepEqual(r.states, ['playing', 'playing', 'playing', 'playing']);
+    assert.equal(new Set(r.biomes).size, 1, `one biome: ${r.biomes}`);
+    assert.deepEqual(r.mine, ['Host', 'Ann', 'Bo', 'Cy']);
+    assert.equal(new Set(r.spots).size, 1, 'everyone agrees where everyone stands');
+    assert.equal(new Set(r.colors).size, 1);
+    assert.equal(new Set(r.colors[0].split(' ')).size, 4, 'four seat colours');
+    assert.deepEqual(r.hosts, [true, false, false, false]);
+    assert.deepEqual(r.mirrors, [false, true, true, true]);
+    assert.deepEqual(r.p2Panel, [false, false, false, false], 'no local-2P panel online');
+    assert.deepEqual(r.shadows, [[0], [1], [2], [3]], 'only your own torch casts shadows (one shadow pass, not four)');
+    await noErrors();
+});
+
+test('movement: each player walks with WASD and everyone else sees them arrive', T, async () => {
+    await party(['Host', 'Ann', 'Bo'], 'ping=160&jitter=40');
+    const r = await run(async () => {
+        H.godMode();
+        const press = (w, key, down) => w.dispatchEvent(new w.KeyboardEvent(down ? 'keydown' : 'keyup', { key, code: `Key${key.toUpperCase()}` }));
+        const start = H.players()[0].map(p => [p.x, p.y]);
+        // Host walks one way, Ann another, Bo stays
+        press(H.W[0], 'a', true);
+        press(H.W[1], 'd', true);
+        await H.step(120);
+        press(H.W[0], 'a', false);
+        press(H.W[1], 'd', false);
+        await H.step(60); // settle: half the ping each way plus a snapshot
+        const truth = [H.W[0].game.players[0], H.W[1].game.player, H.W[2].game.player];
+        const seen = H.players().map(list => list.map((p, seat) => Math.hypot(p.x - truth[seat].x, p.y - truth[seat].y)));
+        return {
+            moved: truth.map((p, i) => Math.hypot(p.x - start[i][0], p.y - start[i][1])),
+            worstSeen: Math.max(...seen.flat())
+        };
+    });
+    assert.ok(r.moved[0] > 100, `host walked (${r.moved[0]})`);
+    assert.ok(r.moved[1] > 100, `Ann walked (${r.moved[1]})`);
+    assert.ok(r.moved[2] < 1, 'Bo stood still');
+    assert.ok(r.worstSeen < 2, `everyone sees everyone where they are (worst ${r.worstSeen.toFixed(2)})`);
+    await noErrors();
+});
+
+test('enemies: peers run them in step with the host over a laggy link, and see every death', T, async () => {
+    await party(['Host', 'Ann', 'Bo'], 'ping=200&jitter=60');
+    const r = await run(async () => {
+        H.godMode();
+        H.spawnEnemies(250);
+        // Ann walks a square (D, S, A, W) so enemies keep turning toward a moving target
+        const ann = H.W[1];
+        const key = (k, down) => ann.dispatchEvent(new ann.KeyboardEvent(down ? 'keydown' : 'keyup', { key: k, code: `Key${k.toUpperCase()}` }));
+        const keys = ['d', 's', 'a', 'w'];
+        for (let side = 0; side < 8; side++) {
+            key(keys[side % 4], true);
+            await H.step(30);
+            key(keys[side % 4], false);
+        }
+        const drift = H.enemyDrift();
+        const near = H.enemyDrift(e => H.W[0].game.players.some(p => Math.hypot(p.x - e.x, p.y - e.y) < 500));
+        // Kill 60 on the host
+        const host = H.W[0].game;
+        const victims = host.enemies.filter(e => !e.isDying).slice(0, 60).map(e => e.netId);
+        host.enemies.filter(e => victims.includes(e.netId)).forEach(e => host.killEnemy ? host.killEnemy(e) : e.startDeath());
+        await H.step(45);
+        const ghosts = H.W.slice(1).map(w => victims.filter(id => w.game.net.client.enemyMap.has(id)).length);
+        const corpses = H.W.slice(1).map(w => w.game.enemies.filter(e => e.isDying).length);
+        return { drift, near, ghosts, corpses, alive: host.enemies.filter(e => !e.isDying).length };
+    });
+    assert.equal(r.drift.missing, 0, `every enemy exists on every peer (${r.drift.why})`);
+    // Enemies are 28-40 units wide. At 200±60 ms ping the median measures about 5 (a sixth of
+    // the smallest), so the bar is under a third of it
+    assert.ok(r.drift.median < 8, `median drift ${r.drift.median.toFixed(1)}`);
+    assert.ok(r.drift.p95 < 20, `95th percentile drift ${r.drift.p95.toFixed(1)}`);
+    assert.ok(r.near.n > 20, 'some enemies are near the players');
+    assert.ok(r.near.p95 < 20, `near the players: 95th percentile ${r.near.p95.toFixed(1)} (median ${r.drift.median.toFixed(1)})`);
+    console.log(`  drift at 200±60 ms: median ${r.drift.median.toFixed(1)}, p95 ${r.drift.p95.toFixed(1)}, near p95 ${r.near.p95.toFixed(1)}`);
+    assert.deepEqual(r.ghosts, [0, 0], 'no enemy dead on the host lives on a peer');
+    r.corpses.forEach(c => assert.ok(c >= 60, `the deaths play on the peers (${c} corpses)`));
+    await noErrors();
+});
+
+test('canary: the drift judge catches a peer that ignores the host\'s corrections', T, async () => {
+    await party(['Host', 'Ann']);
+    const r = await run(async () => {
+        H.godMode();
+        H.spawnEnemies(120);
+        await H.step(60);
+        // Break Ann: corrections are dropped
+        const client = H.W[1].game.net.client;
+        const apply = client._applyEnemies.bind(client);
+        client._applyEnemies = (snap) => apply({ ...snap, enemyUpdates: [] });
+        // Knock the host's enemies about (as hits do): only corrections can tell the peer
+        H.W[0].game.enemies.forEach((e, i) => { if (!e.isDying) { e.x += (i % 2 ? 120 : -120); } });
+        await H.step(180);
+        const broken = H.enemyDrift();
+        client._applyEnemies = apply;
+        H.W[0].game.enemies.forEach((e, i) => { if (!e.isDying) { e.y += (i % 2 ? 90 : -90); } });
+        await H.step(240);
+        return { broken, fixed: H.enemyDrift() };
+    });
+    assert.ok(r.broken.median > 50, `without corrections the drift shows (${r.broken.median.toFixed(1)})`);
+    assert.ok(r.fixed.median < 4, `with them it heals (${r.fixed.median.toFixed(1)})`);
+});
+
+test('shooting: a peer\'s trigger fires their gun on the host (real damage) and on every screen', T, async () => {
+    await party(['Host', 'Ann', 'Bo']);
+    const r = await run(async () => {
+        H.godMode();
+        const host = H.W[0].game;
+        const ann = H.W[1].game;
+        // One tank right in front of Ann
+        host.enemySpawner.createEnemy(ann.player.x + 160, ann.player.y, 'tank', 1);
+        await H.step(20);
+        const tank = host.enemies.find(e => e.type === 'tank');
+        const hp0 = tank.health;
+        ann.autoshootEnabled = false;
+        ann.input.mouseDown = true;
+        let annShotsOnHost = 0, annShotsOnBo = 0;
+        await H.step(90, () => {
+            annShotsOnHost = Math.max(annShotsOnHost, host.bulletManager.bullets.filter(b => b.isPlayer && b.ownerId === ann.player.id).length);
+            annShotsOnBo = Math.max(annShotsOnBo, H.W[2].game.bulletManager.bullets.filter(b => b.isPlayer && b.ownerId === 1).length);
+        });
+        ann.input.mouseDown = false;
+        const mirrored = H.W[2].game.net.client.enemyMap.get(tank.netId);
+        return {
+            annShotsOnHost, annShotsOnBo,
+            damage: hp0 - (tank.isDying ? 0 : tank.health),
+            hostShotsOnAnn: ann.bulletManager.bullets.filter(b => b.ownerId === 0).length,
+            mirroredHp: mirrored ? mirrored.health : null,
+            hostHp: tank.isDying ? 0 : tank.health / tank.maxHealth * 100
+        };
+    });
+    assert.ok(r.annShotsOnHost > 0, 'the host fires Ann\'s gun');
+    assert.ok(r.annShotsOnBo > 0, 'Bo sees Ann\'s shots');
+    assert.ok(r.damage > 0, `Ann's shots hurt the tank on the host (${r.damage})`);
+    if (r.mirroredHp !== null) assert.ok(Math.abs(r.mirroredHp - r.hostHp) < 2, `peers show the tank's health (${r.mirroredHp} vs ${r.hostHp})`);
+    await noErrors();
+});
+
+// ---------------------------------------------------------------- judged where it happened (Last Stand's rule)
+// At high ping the host's copy of a peer, and the peer's copies of the
+// enemies, are somewhere else than the real ones. These put an enemy in
+// one place on the peer's screen and another on the host's, and check
+// that what the peer saw is what counts.
+
+test('a hit on the shooter\'s screen counts on the host, whatever the ping (canary: host-judged hits miss)', T, async () => {
+    await party(['Host', 'Ann'], 'ping=300&jitter=60');
+    const r = await run(async () => {
+        await H.noWaves();
+        H.godMode();
+        const [host, ann] = H.W.map(w => w.game);
+        H.W.forEach(w => { w.game.autoshootEnabled = false; });
+        const shoot = async (dropEvents) => {
+            const me = ann.player;
+            // On the host the tank stands well off to Ann's side; on Ann's screen, right in front of her
+            const tank = await H.still('tank', me.x + 40, me.y + 400);
+            tank.health = tank.maxHealth = 1e6;
+            const undo = H.holdCopy(H.W[1], tank.netId);
+            const copy = ann.net.client.enemyMap.get(tank.netId);
+            copy.x = me.x + 180;
+            copy.y = me.y;
+            ann.autoshootEnabled = true; // aims at the nearest enemy on her screen: the copy
+            const events = ann.net.client.events;
+            if (dropEvents) events.push = () => events.length; // her game reports nothing
+            await H.step(120);
+            ann.autoshootEnabled = false;
+            await H.step(60); // the last events arrive
+            delete events.push;
+            undo();
+            const dealt = tank.maxHealth - tank.health;
+            host.enemies.splice(host.enemies.indexOf(tank), 1); // out of the way of the next round
+            return dealt;
+        };
+        const judged = await shoot(false);
+        const canary = await shoot(true);
+        return { judged, canary, annDamage: host.players[1].damage };
+    });
+    assert.ok(r.judged >= r.annDamage * 3, `Ann's hits count on the host (${r.judged} damage, ${r.annDamage} a shot)`);
+    assert.equal(r.canary, 0, `without her reports the host sees only misses: its copy of her shots flies past (${r.canary} damage)`);
+    await noErrors();
+});
+
+test('a dodge on the victim\'s screen never hurts, and contact there always does (canary: host-judged contact)', T, async () => {
+    await party(['Host', 'Ann'], 'ping=300&jitter=60');
+    const r = await run(async () => {
+        await H.noWaves();
+        const [host, ann] = H.W.map(w => w.game);
+        H.W.forEach(w => { w.game.autoshootEnabled = false; });
+        host.players[0].takeDamage = () => false; // only Ann is under test
+        const annOnHost = host.players[1];
+        [annOnHost, ann.player].forEach(p => { p.shieldUnlocked = false; p.shieldActive = false; });
+        const out = {};
+
+        // 1. Dodged: on the host the enemy sits on Ann; on her screen it is far away
+        const e1 = await H.still('basic', annOnHost.x + 400, annOnHost.y);
+        const undo1 = H.holdCopy(H.W[1], e1.netId);
+        const hp1 = annOnHost.health;
+        await H.step(60, () => { e1.x = annOnHost.x; e1.y = annOnHost.y; });
+        out.dodgedHurt = hp1 - annOnHost.health;
+        out.dodgedAlive = !e1.isDying;
+        undo1();
+        host.enemies.splice(host.enemies.indexOf(e1), 1);
+
+        // 2. Struck: on her screen the enemy runs into her; on the host it is far away
+        const e2 = await H.still('basic', annOnHost.x + 500, annOnHost.y);
+        const undo2 = H.holdCopy(H.W[1], e2.netId);
+        const copy = ann.net.client.enemyMap.get(e2.netId);
+        const hp2 = annOnHost.health;
+        copy.x = ann.player.x;
+        copy.y = ann.player.y;
+        await H.step(1);
+        out.copyExpendedAtOnce = copy.isDying;
+        await H.step(60);
+        out.struckHurt = hp2 - annOnHost.health;
+        out.struckExpended = e2.isDying;
+        out.enemyDamage = e2.damage;
+        undo2();
+
+        // Canary: had the host judged her contact, the dodge would have hurt
+        annOnHost.netRemote = false;
+        const e3 = await H.still('basic', annOnHost.x + 400, annOnHost.y);
+        H.holdCopy(H.W[1], e3.netId);
+        const hp3 = annOnHost.health;
+        await H.step(10, () => { if (!e3.isDying) { e3.x = annOnHost.x; e3.y = annOnHost.y; } });
+        out.canaryHurt = hp3 - annOnHost.health;
+        annOnHost.netRemote = true;
+        await H.step(60); // the snapshot reaches her
+        out.annSeesHealth = Math.abs(ann.player.health - annOnHost.health) < 0.2;
+        return out;
+    });
+    assert.equal(r.dodgedHurt, 0, 'an enemy on the host\'s copy of Ann but nowhere near her on her screen does no harm');
+    assert.equal(r.dodgedAlive, true, 'and is not used up');
+    assert.equal(r.copyExpendedAtOnce, true, 'an enemy that runs into Ann on her screen is gone there at once');
+    assert.ok(Math.abs(r.struckHurt - r.enemyDamage) < 0.5, `it hurts her on the host (${r.struckHurt} of ${r.enemyDamage})`);
+    assert.equal(r.struckExpended, true, 'and is used up there too');
+    assert.ok(r.canaryHurt > 0, 'canary: with the host judging, the dodged blow hurts');
+    assert.equal(r.annSeesHealth, true, 'Ann\'s health bar shows the host\'s number');
+    await noErrors();
+});
+
+test('enemy shots are judged on the victim\'s screen: struck, slowed by ice, or deflected', T, async () => {
+    await party(['Host', 'Ann'], 'ping=200&jitter=40');
+    const r = await run(async () => {
+        await H.noWaves();
+        const [host, ann] = H.W.map(w => w.game);
+        H.W.forEach(w => { w.game.autoshootEnabled = false; });
+        host.players[0].takeDamage = () => false;
+        const annOnHost = host.players[1];
+        [annOnHost, ann.player].forEach(p => { p.shieldUnlocked = false; p.shieldActive = false; });
+        const out = {};
+        // A shot is fired from just beside Ann on the host; it flies on both screens
+        const fire = (type, fromAngle) => {
+            const src = { x: annOnHost.x + Math.cos(fromAngle) * 120, y: annOnHost.y + Math.sin(fromAngle) * 120 };
+            const fake = {
+                type, damage: 15, isDummy: false, isKneeling: false,
+                x: src.x - 16, y: src.y - 16, width: 32, height: 32,
+                angle: type === 'ice' ? fromAngle + Math.PI : undefined, // an ice shooter's muzzle faces her
+                getBounds: () => ({ centerX: src.x, centerY: src.y })
+            };
+            host.bulletManager.createEnemyBullet(fake, annOnHost.x + annOnHost.width / 2, annOnHost.y + annOnHost.height / 2);
+            return host.bulletManager.bullets[host.bulletManager.bullets.length - 1];
+        };
+        // The host stands well away, so no shot meant for Ann reaches it first
+        host.players[0].x += 700;
+        await H.step(30);
+        const hp0 = annOnHost.health;
+        const b1 = fire('basic', 0);
+        await H.step(90);
+        out.struck = hp0 - annOnHost.health;
+        out.goneOnHost = !host.bulletManager.bullets.includes(b1);
+        const slow0 = annOnHost.slowEffects.length;
+        fire('ice', Math.PI / 2);
+        await H.step(90);
+        out.iceSlows = annOnHost.slowEffects.length - slow0;
+        // Deflect: Ann faces the shot (her screen), with charges
+        [annOnHost, ann.player].forEach(p => { p.deflectUnlocked = true; p.deflectCharges = 3; });
+        const hp1 = annOnHost.health;
+        let deflected = 0;
+        const ons = host.bulletManager.onSpawn;
+        host.bulletManager.onSpawn = (b) => { if (b.isPlayer && b.ownerId === annOnHost.id) deflected++; ons(b); };
+        const aim = ann.rendering.getMouseWorldPosition;
+        ann.rendering.getMouseWorldPosition = () => ({ x: ann.player.x - 300, z: ann.player.y + ann.player.height / 2 });
+        await H.step(10); // she turns to face it
+        fire('basic', Math.PI);
+        await H.step(90);
+        ann.rendering.getMouseWorldPosition = aim;
+        host.bulletManager.onSpawn = ons;
+        out.deflectHurt = hp1 - annOnHost.health;
+        out.deflected = deflected;
+        out.charges = annOnHost.deflectCharges;
+        // Canary: with her reports dropped the same shot does nothing (the host never judges it)
+        [annOnHost, ann.player].forEach(p => { p.deflectUnlocked = false; });
+        const events = ann.net.client.events;
+        events.push = () => events.length;
+        const hp2 = annOnHost.health;
+        fire('basic', 0);
+        await H.step(90);
+        delete events.push;
+        out.unreportedHurt = hp2 - annOnHost.health;
+        return out;
+    });
+    assert.ok(r.struck >= 14.5, `a shot that strikes Ann on her screen hurts her (${r.struck})`);
+    assert.equal(r.goneOnHost, true, 'and is gone on the host');
+    assert.equal(r.iceSlows, 1, 'an ice shot slows her once');
+    assert.equal(r.deflectHurt, 0, 'a shot she deflects does not hurt');
+    assert.equal(r.deflected, 1, 'it comes back as her shot');
+    assert.equal(r.charges, 2, 'using a charge');
+    assert.equal(r.unreportedHurt, 0, 'canary: unreported, the shot through her copy on the host does nothing');
+    await noErrors();
+});
+
+
+// ---------------------------------------------------------------- slow and hidden tabs (Last Stand's steady steps)
+
+test('a hidden host tab keeps the world going for everyone (canary: without steady steps it stops)', T, async () => {
+    await party(['Host', 'Ann'], 'ping=100&jitter=20');
+    const r = await run(async () => {
+        H.godMode();
+        H.spawnEnemies(60);
+        await H.step(60);
+        const [host, ann] = H.W.map(w => w.game);
+        const out = { tickers: H.W.map(w => !!w.game.net.stopTicker) };
+        H.W.forEach(w => w.game.net.stopTicker()); // the test fires them on its own clock
+        // Hidden: the host draws nothing; its timer fires 30 times a second
+        const hidden = async (steady) => {
+            const seq0 = ann.net.client.lastSeq;
+            const gt0 = host.gameTime;
+            const steps0 = host.steadySteps || 0;
+            await H.stepEach(180, (i, idx) => idx === 0 ? (steady && i % 2 === 1 ? 'steady' : null) : 'frame');
+            return {
+                snapshots: ann.net.client.lastSeq - seq0,
+                hostTime: host.gameTime - gt0,
+                steps: (host.steadySteps || 0) - steps0
+            };
+        };
+        out.steady = await hidden(true);
+        out.canary = await hidden(false);
+        await H.step(30); // visible again
+        out.drift = H.enemyDrift();
+        return out;
+    });
+    assert.deepEqual(r.tickers, [true, true], 'every online game runs the steady step timer');
+    assert.ok(r.steady.steps >= 85, `the host stepped without drawing (${r.steady.steps} steps in 3 s)`);
+    assert.ok(r.steady.snapshots >= 25, `Ann kept getting the world: ${r.steady.snapshots} snapshots in 3 s`);
+    assert.ok(r.steady.hostTime > 300, `and the host's clock ran (${Math.round(r.steady.hostTime)})`);
+    assert.equal(r.canary.hostTime, 0, 'canary: with no steady steps a hidden host stands still');
+    assert.ok(r.canary.snapshots <= 1, `and sends nothing (${r.canary.snapshots} was already on the wire)`);
+    assert.ok(r.drift.median < 8, `enemies still agree afterwards (median ${r.drift.median.toFixed(1)})`);
+    await noErrors();
+});
+
+test('a peer drawing at 2 fps still reports on time: the host sees it move smoothly (canary: frames only)', T, async () => {
+    await party(['Host', 'Ann'], 'ping=100&jitter=20');
+    const r = await run(async () => {
+        H.godMode();
+        const [host, ann] = H.W.map(w => w.game);
+        const annOnHost = host.players[1];
+        H.W.forEach(w => w.game.net.stopTicker()); // the test fires them on its own clock
+        const press = (down) => H.W[1].dispatchEvent(new H.W[1].KeyboardEvent(down ? 'keydown' : 'keyup', { key: 'd', code: 'KeyD' }));
+        const walk = async (steady) => {
+            const reports = [];
+            const onState = host.net.host.onState.bind(host.net.host);
+            host.net.host.onState = (seat, msg) => { reports.push(H.now); onState(seat, msg); };
+            const x0 = annOnHost.x;
+            let worstJump = 0;
+            let last = annOnHost.x;
+            press(true);
+            // Ann draws a frame every 30 (2 fps); her steady timer fires at 30 Hz
+            await H.stepEach(180, (i, idx) => {
+                if (idx === 0) {
+                    worstJump = Math.max(worstJump, Math.abs(annOnHost.x - last));
+                    last = annOnHost.x;
+                    return 'frame';
+                }
+                if (i % 30 === 0) return 'frame';
+                return steady && i % 2 === 1 ? 'steady' : null;
+            });
+            press(false);
+            await H.step(30);
+            host.net.host.onState = onState;
+            const gaps = reports.slice(1).map((t, i) => t - reports[i]);
+            return { reports: reports.length, maxGap: Math.max(...gaps), moved: annOnHost.x - x0, worstJump };
+        };
+        return { steady: await walk(true), canary: await walk(false) };
+    });
+    assert.ok(r.steady.reports >= 35, `the host heard from Ann ${r.steady.reports} times in 3 s`);
+    assert.ok(r.steady.maxGap < 250, `never more than a quarter second apart (${Math.round(r.steady.maxGap)} ms)`);
+    assert.ok(r.steady.moved > 200, `and saw her walk (${Math.round(r.steady.moved)})`);
+    assert.ok(r.steady.worstJump < 9, `smoothly: at most ${r.steady.worstJump.toFixed(1)} units in a frame (she walks ~6)`);
+    assert.ok(r.canary.maxGap >= 450, `canary: on frames alone her reports come half a second apart (${Math.round(r.canary.maxGap)} ms)`);
+    await noErrors();
+});
+
+
+test('enemy shots and pickups: replayed on peers; a pickup goes to whoever walks over it', T, async () => {
+    await party(['Host', 'Ann']);
+    const r = await run(async () => {
+        H.godMode();
+        const host = H.W[0].game;
+        const ann = H.W[1].game;
+        // Nobody shoots back (autoshoot would kill it first)
+        H.W.forEach(w => { w.game.autoshootEnabled = false; });
+        // A shooter in range of Ann starts its burst
+        host.enemySpawner.createEnemy(ann.player.x + 250, ann.player.y, 'shooter', 1);
+        let enemyShotsOnAnn = 0, enemyShotsOnHost = 0, received = 0, sentKinds = [];
+        const cl = ann.net.client;
+        const ab = cl._applyBullets.bind(cl);
+        cl._applyBullets = (snap) => { received += snap.bulletSpawns.length; ab(snap); };
+        const ons = host.bulletManager.onSpawn;
+        host.bulletManager.onSpawn = (b) => { sentKinds.push(`${b.isPlayer}/${b.enemyType}/${b.maxDistance}`); ons(b); };
+        await H.step(260, () => {
+            enemyShotsOnAnn = Math.max(enemyShotsOnAnn, ann.bulletManager.bullets.filter(b => !b.isPlayer).length);
+            enemyShotsOnHost = Math.max(enemyShotsOnHost, host.bulletManager.bullets.filter(b => !b.isPlayer).length);
+        });
+        const shooter = host.enemies.find(e => e.type === 'shooter');
+        // An XP orb dropped near Ann (on her feet it is taken before any snapshot)
+        const xp0 = host.players[1].xp + host.players[1].level * 1000;
+        host.itemManager._spawn(ann.player.x + 60, ann.player.y, 'xp', 0, 0, 1); // inside the magnet
+        const id = host.itemManager.items[host.itemManager.items.length - 1].netId;
+        let seenOnAnn = false;
+        await H.step(120, () => { if (ann.net.client.itemMap.has(id)) seenOnAnn = true; });
+        return {
+            enemyShotsOnAnn, enemyShotsOnHost, received, sentKinds: sentKinds.slice(0, 5).join(','),
+            shooterInfo: shooter ? `state ${shooter.shooterState} dist ${Math.round(Math.hypot(shooter.x - host.players[1].x, shooter.y - host.players[1].y))} dying ${shooter.isDying}` : 'none',
+            seenOnAnn,
+            goneEverywhere: !host.itemManager.items.some(i => i.netId === id) && !ann.net.client.itemMap.has(id),
+            xpGained: host.players[1].xp + host.players[1].level * 1000 > xp0,
+            annSeesXp: Math.abs(ann.player.xp - host.players[1].xp) < 1e-6
+        };
+    });
+    assert.ok(r.enemyShotsOnHost > 0, `the shooter fires on the host (${r.shooterInfo})`);
+    assert.ok(r.enemyShotsOnAnn > 0, `the shooter's shots fly on Ann's screen (${r.received} received; ${r.sentKinds})`);
+    assert.ok(r.seenOnAnn, 'the orb appears for Ann');
+    assert.ok(r.goneEverywhere, 'and is gone for everyone once collected');
+    assert.ok(r.xpGained, 'XP is gained');
+    assert.ok(r.annSeesXp, 'Ann\'s XP bar shows the host\'s number');
+    await noErrors();
+});
+
+// ---------------------------------------------------------------- level-ups
+
+test('level-up: all pick at once, see each other\'s picks, 2 s summary, gradual unpause; same skill pool', T, async () => {
+    await party(['Host', 'Ann', 'Bo', 'Cy'], 'ping=120&jitter=30');
+    const r = await run(async () => {
+        H.godMode();
+        const host = H.W[0].game;
+        // Cy is down: forfeits this pick
+        const cy = host.players[3];
+        delete cy.takeDamage;
+        cy.takeDamage(99999);
+        await H.step(20);
+        host.players.forEach(p => { if (p.addXP(p.xpToLevel)) host.net.levelUp.hostOnLevelUp(p); });
+        await H.stepUntil(() => H.W.slice(0, 3).every(w => w.document.querySelectorAll('.skill-option').length >= 3), 'cards for the three standing players', 900);
+        const out = {
+            paused: H.W.map(w => w.game.state),
+            cyCards: H.W[3].document.querySelectorAll('.skill-option').length,
+            cyPanel: H.text(H.W[3], '#net-picks'),
+            offered: H.W.slice(0, 3).map(w => [...w.document.querySelectorAll('.skill-option h3')].map(h => h.innerText))
+        };
+        const t0 = H.now;
+        // Ann and Bo pick; the host is still choosing
+        H.W[1].document.querySelectorAll('.skill-option')[0].click();
+        H.W[2].document.querySelectorAll('.skill-option')[1].click();
+        await H.stepUntil(() => /Choosing/.test(H.text(H.W[1], '#net-picks') || '') && /Choosing/.test(H.text(H.W[2], '#net-picks') || ''), 'Ann and Bo to see who is choosing', 600);
+        out.annPanel = H.text(H.W[1], '#net-picks');
+        out.stillPaused = H.W.map(w => w.game.state);
+        H.W[0].document.querySelectorAll('.skill-option')[2].click();
+        const clickAt = H.now;
+        out.timeline = [];
+        let firstIn = 0; // the round completes: the first screen shows every pick
+        const seen = () => H.W.map(w => (/All picks in/i.test(H.text(w, '#net-picks') || '') ? 'A' : '-') + w.game.state[0]).join('');
+        await H.stepUntil(() => {
+            out.timeline.push(`${Math.round(H.now - clickAt)}:${seen()}`);
+            if (!firstIn && H.W.some(w => /All picks in/i.test(H.text(w, '#net-picks') || ''))) firstIn = H.now;
+            return H.W.every(w => /All picks in/i.test(H.text(w, '#net-picks') || ''));
+        }, 'everyone to see all picks', 600);
+        out.summary = H.W.map(w => H.text(w, '#net-picks'));
+        await H.stepUntil(() => {
+            out.timeline.push(`${Math.round(H.now - clickAt)}:${seen()}`);
+            return H.W.every(w => w.game.state === 'playing');
+        }, 'play to resume', 600);
+        out.heldMs = H.now - firstIn; // (a player's own card flight may hide it for them at first)
+        out.dilationAtResume = H.W.map(w => w.game.timeDilation);
+        await H.step(45);
+        out.dilationMid = H.W[1].game.timeDilation;
+        await H.step(90);
+        out.dilationEnd = H.W.map(w => w.game.timeDilation);
+        out.builds = H.W.map(w => JSON.stringify(H.players()[H.W.indexOf(w)].map(p => p.skills)));
+        out.roundMs = H.now - t0;
+        return out;
+    });
+    assert.deepEqual(r.paused, ['paused', 'paused', 'paused', 'paused'], 'the world pauses for everyone');
+    assert.equal(r.cyCards, 0, 'the downed player gets no cards');
+    assert.match(r.cyPanel, /Cy \(you\) Downed: no pick/);
+    for (const names of r.offered) {
+        assert.ok(names.length >= 3);
+        assert.ok(!names.includes('Personal Light'), 'the local-P2-only skill is never offered online');
+    }
+    assert.match(r.annPanel, /Waiting for picks/i);
+    assert.match(r.annPanel, /Host Choosing…/);
+    assert.match(r.annPanel, /Ann \(you\) \S/);
+    assert.deepEqual(r.stillPaused, ['paused', 'paused', 'paused', 'paused']);
+    for (const s of r.summary) assert.doesNotMatch(s, /Choosing/);
+    assert.ok(r.heldMs >= 1950 && r.heldMs <= 2300, `all picks shown for ~2 s (${Math.round(r.heldMs)} ms) ${r.timeline.filter((_, i) => i % 6 === 0).join(' ')}`);
+    r.dilationAtResume.forEach(d => assert.ok(d < 0.1, `resumes from a near stop (${d})`));
+    assert.ok(r.dilationMid > 0.1 && r.dilationMid < 0.95, `then speeds up (${r.dilationMid})`);
+    r.dilationEnd.forEach(d => assert.equal(d, 1));
+    assert.equal(new Set(r.builds).size, 1, 'every game agrees on every build');
+    const builds = JSON.parse(r.builds[0]);
+    assert.equal(builds.filter(b => Object.keys(b).length === 1).length, 3, 'three picks made');
+    assert.deepEqual(builds[3], {}, 'the downed player picked nothing');
+    await noErrors();
+});
+
+// ---------------------------------------------------------------- menu, revive, end
+
+test('ESC opens the menu for that player only: the world keeps running, no restart, no freeze', T, async () => {
+    await party(['Host', 'Ann']);
+    const r = await run(async () => {
+        H.godMode();
+        const ann = H.W[1];
+        const key = (w, k) => w.dispatchEvent(new w.KeyboardEvent('keydown', { key: k }));
+        const gt0 = H.W.map(w => w.game.gameTime);
+        key(ann, 'Escape');
+        await H.step(60);
+        const out = {
+            menu: H.W.map(w => H.visible(w, 'pause-modal')),
+            states: H.W.map(w => w.game.state),
+            advanced: H.W.map((w, i) => w.game.gameTime - gt0[i]),
+            restartShown: ann.getComputedStyle(ann.document.getElementById('restart-pause-btn')).display !== 'none',
+            exitText: H.text(ann, '#exit-pause-btn'),
+            resumeText: H.text(ann, '#resume-btn')
+        };
+        // Keys pressed under the menu do not move Ann
+        const x0 = ann.game.player.x;
+        ann.dispatchEvent(new ann.KeyboardEvent('keydown', { key: 'd' }));
+        await H.step(30);
+        ann.dispatchEvent(new ann.KeyboardEvent('keyup', { key: 'd' }));
+        out.movedUnderMenu = Math.abs(ann.game.player.x - x0);
+        key(ann, 'Escape');
+        await H.step(5);
+        out.menuAfter = H.visible(ann, 'pause-modal');
+        key(H.W[0], ' ');
+        await H.step(5);
+        out.afterSpace = H.W[0].game.state;
+        return out;
+    });
+    assert.deepEqual(r.menu, [false, true]);
+    assert.deepEqual(r.states, ['playing', 'playing']);
+    r.advanced.forEach(a => assert.ok(a > 30, `time runs on (${a})`));
+    assert.equal(r.restartShown, false);
+    assert.equal(r.exitText, 'Leave Room');
+    assert.equal(r.resumeText, 'Back to Game (ESC)');
+    assert.ok(r.movedUnderMenu < 0.5, 'no walking behind the menu');
+    assert.equal(r.menuAfter, false);
+    assert.equal(r.afterSpace, 'playing', 'Quick Freeze is off online');
+    await noErrors();
+});
+
+test('revive: a downed player is revived by a teammate holding E', T, async () => {
+    await party(['Host', 'Ann', 'Bo'], 'ping=100&jitter=20');
+    const r = await run(async () => {
+        const host = H.W[0].game;
+        const victim = host.players[0];
+        victim.shieldActive = false;
+        victim.takeDamage(99999);
+        H.W[0].game.players.slice(1).forEach(p => { p.takeDamage = () => false; });
+        await H.step(30);
+        const out = {
+            downedEverywhere: H.players().map(list => list[0].isDowned),
+            bannerHost: H.text(H.W[0], '#downed-banner') || H.text(H.W[0], '.downed-banner'),
+            bannerBo: H.text(H.W[2], '#downed-banner') || H.text(H.W[2], '.downed-banner')
+        };
+        const bo = H.W[2];
+        const press = (k, down) => bo.dispatchEvent(new bo.KeyboardEvent(down ? 'keydown' : 'keyup', { key: k }));
+        // Bo stands beside the host (placed after each frame's own movement)
+        out.prompt = false;
+        await H.step(4, () => {
+            bo.game.player.x = host.players[0].x + 40;
+            bo.game.player.y = host.players[0].y;
+            out.prompt = out.prompt || H.visible(bo, 'revive-prompt');
+        });
+        press('e', true);
+        await H.stepUntil(() => !host.players[0].isDowned, 'the host to be revived', 400);
+        press('e', false);
+        await H.step(30);
+        out.revivedEverywhere = H.players().map(list => !list[0].isDowned);
+        out.health = host.players[0].health;
+        return out;
+    });
+    assert.deepEqual(r.downedEverywhere, [true, true, true]);
+    assert.match(r.bannerHost, /Host is down/i);
+    assert.match(r.bannerHost, /Hang on/i);
+    assert.match(r.bannerBo, /Come revive — hold \[E\]/i);
+    assert.equal(r.prompt, true, 'Bo is offered the revive');
+    assert.deepEqual(r.revivedEverywhere, [true, true, true]);
+    assert.ok(r.health > 0);
+    await noErrors();
+});
+
+test('game over: when all are down every game ends together; souls are banked; back to the lobby; a second run starts clean', T, async () => {
+    await party(['Host', 'Ann', 'Bo']);
+    const r = await run(async () => {
+        const host = H.W[0].game;
+        host.kills = 23;
+        const souls0 = H.W.map(w => w.game.metaProgress.souls || 0);
+        await H.step(40);
+        host.players.forEach(p => { p.shieldActive = false; p.takeDamage(99999); });
+        await H.stepUntil(() => H.W.every(w => w.game.state === 'gameover'), 'game over everywhere', 400);
+        const out = {
+            modal: H.W.map(w => H.visible(w, 'gameover-modal')),
+            restart: H.W.map(w => H.text(w, '#restart-btn')),
+            exit: H.W.map(w => H.text(w, '#gameover-exit-btn')),
+            soulsGained: H.W.map((w, i) => (w.game.metaProgress.souls || 0) - souls0[i]),
+            kills: H.W.map(w => w.game.kills)
+        };
+        H.W.forEach(w => w.document.getElementById('restart-btn').click());
+        await H.step(5);
+        out.lobby = H.W.map(w => H.visible(w, 'online-modal'));
+        out.netAfter = H.W.map(w => !!w.game.net);
+        out.rosterAfter = H.text(H.W[2], '#online-roster');
+        H.W[0].document.getElementById('online-start-btn').click();
+        await H.stepUntil(() => H.W.every(w => w.game.state === 'playing'), 'the second run', 300);
+        await H.step(30);
+        out.second = H.W.map(w => ({
+            level: w.game.player.level, health: Math.round(w.game.player.health), kills: w.game.kills,
+            downed: w.game.players.some(p => p.isDowned)
+        }));
+        return out;
+    });
+    assert.deepEqual(r.modal, [true, true, true]);
+    assert.deepEqual(r.restart, ['Back to Lobby', 'Back to Lobby', 'Back to Lobby']);
+    assert.deepEqual(r.exit, ['Main Menu', 'Main Menu', 'Main Menu']);
+    assert.deepEqual(r.kills, [23, 23, 23], 'everyone ends on the host\'s numbers');
+    assert.equal(new Set(r.soulsGained).size, 1, `everyone banks the same souls (${r.soulsGained})`);
+    assert.ok(r.soulsGained[0] >= 4, 'souls from 23 kills');
+    assert.deepEqual(r.lobby, [true, true, true]);
+    assert.deepEqual(r.netAfter, [false, false, false]);
+    assert.match(r.rosterAfter, /Host.*Ann.*Bo/);
+    for (const s of r.second) assert.deepEqual(s, { level: 1, health: s.health, kills: 0, downed: false });
+    await noErrors();
+});
+
+test('leaving: a peer who leaves mid-run leaves a body; one who leaves mid-level-up is not waited for', T, async () => {
+    await party(['Host', 'Ann', 'Bo']);
+    const r = await run(async () => {
+        H.godMode();
+        const host = H.W[0].game;
+        host.players.forEach(p => { if (p.addXP(p.xpToLevel)) host.net.levelUp.hostOnLevelUp(p); });
+        await H.stepUntil(() => H.W.every(w => w.document.querySelectorAll('.skill-option').length >= 3), 'cards', 900);
+        H.W[0].document.querySelectorAll('.skill-option')[0].click();
+        H.W[1].document.querySelectorAll('.skill-option')[0].click();
+        await H.step(120);
+        // Bo leaves through the menu while everyone waits on Bo's pick
+        H.W[2].game.ui.online.leaveToMenu();
+        H.W = H.W.slice(0, 2); // Bo's game is out of the room; step only the others
+        await H.stepUntil(() => /All picks in/i.test(H.text(H.W[1], '#net-picks') || ''), 'the round to stop waiting for Bo', 300);
+        const summary = H.text(H.W[1], '#net-picks');
+        await H.stepUntil(() => H.W.every(w => w.game.state === 'playing'), 'play to resume without Bo', 600);
+        await H.step(30);
+        const bo = host.players[2];
+        return {
+            summary,
+            boBody: { downed: bo.isDowned, bledOut: bo.isBledOut, left: bo.netLeft, revivable: bo.canBeRevived },
+            annSeesBo: { left: H.W[1].game.players[2].netLeft },
+            stillRunning: H.W.map(w => w.game.state)
+        };
+    });
+    assert.match(r.summary, /Bo Left the game/);
+    assert.deepEqual(r.boBody, { downed: true, bledOut: true, left: true, revivable: false });
+    assert.deepEqual(r.annSeesBo, { left: true });
+    assert.deepEqual(r.stillRunning, ['playing', 'playing']);
+    await noErrors();
+});
+
+test('leaving: when the host leaves the run ends for everyone, saying why', T, async () => {
+    await party(['Host', 'Ann', 'Bo']);
+    const r = await run(async () => {
+        H.W[0].game.ui.online.leaveToMenu();
+        const peers = H.W.slice(1);
+        H.W = peers;
+        await H.stepUntil(() => peers.every(w => w.game.state === 'gameover'), 'game over for the peers', 300);
+        const out = {
+            reason: peers.map(w => H.text(w, '#gameover-modal .go-subtitle')),
+            restart: peers.map(w => H.text(w, '#restart-btn'))
+        };
+        peers.forEach(w => w.document.getElementById('restart-btn').click());
+        await H.step(5);
+        out.menu = peers.map(w => H.visible(w, 'start-screen'));
+        out.net = peers.map(w => !!w.game.net);
+        return out;
+    });
+    assert.deepEqual(r.reason, ['The host left the room', 'The host left the room']);
+    assert.deepEqual(r.menu, [true, true], 'the room is gone, so back to the main menu');
+    assert.deepEqual(r.net, [false, false]);
+    await noErrors();
+});
+
+// ---------------------------------------------------------------- bandwidth
+
+test('bandwidth: under 10 KB/s from the host and 3 KB/s from each peer, with 400 enemies and everyone firing', T, async () => {
+    await party(['Host', 'Ann', 'Bo', 'Cy']);
+    const r = await run(async () => {
+        H.godMode();
+        H.spawnEnemies(400);
+        H.W.forEach(w => { w.game.input.mouseDown = true; });
+        await H.step(60);
+        let t = 0;
+        const rates = await H.measureBandwidth(600, () => {
+            t++;
+            H.W.slice(1).forEach((w, i) => {
+                const me = w.game.player;
+                me.x += Math.cos(t / 25 + i) * 2;
+                me.y += Math.sin(t / 25 + i) * 2;
+            });
+        });
+        return { rates, enemies: H.W[0].game.enemies.filter(e => !e.isDying).length, drift: H.enemyDrift() };
+    });
+    assert.ok(r.enemies > 150, `a big wave the whole time (${r.enemies} left)`);
+    assert.ok(r.rates.host < 10 * 1024, `host sends ${r.rates.host} B/s`);
+    r.rates.peers.forEach(p => assert.ok(p < 3 * 1024, `a peer sends ${p} B/s`));
+    assert.ok(r.drift.p95 < 25, `and the peers still agree with the host (95th percentile ${r.drift.p95.toFixed(1)})`);
+    console.log(`  bandwidth: host ${r.rates.host} B/s, peers ${r.rates.peers.join('/')} B/s, ${r.enemies} enemies, drift median ${r.drift.median.toFixed(1)}`);
+    await noErrors();
+});
+
+// ---------------------------------------------------------------- offline is unchanged
+
+test('offline: single player and local 2P play as before (no net session, P1/P2 level-ups)', T, async () => {
+    const r = await run(async () => {
+        await H.open(['Solo', 'Couch']);
+        const [solo, couch] = H.W;
+        solo.document.getElementById('start-btn').click();
+        couch.document.getElementById('multiplayer-btn').click();
+        await H.wait(() => H.visible(couch, 'lobby-modal'), 'local co-op lobby');
+        couch.document.getElementById('start-coop-btn').click();
+        await H.wait(() => solo.game.state === 'playing' && couch.game.state === 'playing', 'both to start');
+        H.takeClock();
+        await H.step(60);
+        const out = {
+            net: H.W.map(w => w.game.net),
+            players: H.W.map(w => w.game.players.length),
+            multiplayer: H.W.map(w => w.game.isMultiplayer)
+        };
+        for (const w of H.W) {
+            const g = w.game;
+            g.players.forEach(p => { if (p.addXP(p.xpToLevel)) g.itemManager.callbacks.onLevelUp(p); });
+        }
+        await H.stepUntil(() => H.W.every(w => w.document.querySelectorAll('.skill-option').length >= 3), 'level-up cards', 900);
+        out.headers = H.W.map(w => H.text(w, '#levelup-modal h2'));
+        out.picksPanel = H.W.map(w => H.visible(w, 'net-picks'));
+        // ESC still pauses offline
+        solo.document.querySelectorAll('.skill-option')[0].click();
+        // (ESC is held off while the picked card flies to the HUD, as before)
+        await H.stepUntil(() => solo.game.state === 'playing' && !solo.game.skillCardEffect.isPlaying(), 'single player to resume', 900);
+        solo.dispatchEvent(new solo.KeyboardEvent('keydown', { key: 'Escape' }));
+        await H.step(5);
+        out.soloPaused = solo.game.state;
+        out.restartShown = solo.getComputedStyle(solo.document.getElementById('restart-pause-btn')).display !== 'none';
+        return out;
+    });
+    assert.deepEqual(r.net, [null, null]);
+    assert.deepEqual(r.players, [1, 2]);
+    assert.deepEqual(r.multiplayer, [false, true]);
+    assert.match(r.headers[0], /^LEVEL UP!$/);
+    assert.match(r.headers[1], /PLAYER 1 LEVEL UP!/);
+    assert.deepEqual(r.picksPanel, [false, false]);
+    assert.equal(r.soloPaused, 'paused');
+    assert.equal(r.restartShown, true);
+    await noErrors();
+});

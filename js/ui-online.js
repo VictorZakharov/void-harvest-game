@@ -1,0 +1,206 @@
+// ==================== ONLINE CO-OP LOBBY ====================
+// The Online button on the start screen (shown only where a rooms
+// service exists: the Cassette build, or LocalRooms on the dev server)
+// and the lobby modal: create / quick match / join by code, then the
+// room roster with the room code, an invite button and Start for the host.
+import { NetSession, MAX_ONLINE_PLAYERS } from './net/NetSession.js';
+import { getRoomsApi } from './net/rooms.js';
+import { escapeHtml, SEAT_COLORS } from './net/util.js';
+
+const ERRORS = {
+    not_found: 'No room with that code.',
+    full: 'That room is full.',
+    locked: 'That room is already playing.',
+    version_mismatch: 'That room runs a different version of the game.',
+    invalid_room: 'Room codes are 5 letters.',
+    rate: 'Too many tries. Wait a moment and try again.',
+    rooms_off: 'Online play is not available here.',
+    unavailable: 'Online play is unavailable right now. Try again soon.',
+    unsupported_browser: 'This browser cannot join online rooms.',
+    banned: 'You cannot join this room.',
+    purchase_required: 'You need to own the game to play online.',
+    seated: 'You are already in a room in another tab.',
+    signed_out: 'Sign in to Cassette to play online.',
+    closed: 'The room closed.'
+};
+
+export class OnlineUI {
+    constructor(game, ui) {
+        this.game = game;
+        this.dom = ui.dom;
+        this.session = null;
+        this.busy = false;
+        this.notice = '';
+        this.el = (id) => document.getElementById(id);
+    }
+
+    /** Wires the Online button if this build has a rooms service. */
+    setup() {
+        const rooms = getRoomsApi();
+        const btn = this.el('online-btn');
+        if (!rooms || rooms.available === false || !btn) return;
+        this.rooms = rooms;
+        btn.classList.remove('hidden');
+        btn.onclick = () => this.open();
+
+        this.el('online-create-btn').onclick = () => this.act('create');
+        this.el('online-quick-btn').onclick = () => this.act('quick');
+        this.el('online-join-btn').onclick = () => this.act('join', this.el('online-code-input').value);
+        this.el('online-code-input').onkeydown = (e) => {
+            e.stopPropagation(); // typing a code must not mute (M) or pause
+            if (e.key === 'Enter') this.act('join', e.target.value);
+        };
+        this.el('online-code-input').oninput = (e) => {
+            e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 5);
+        };
+        this.el('online-start-btn').onclick = () => {
+            if (this.session) this.session.hostStart();
+        };
+        this.el('online-leave-btn').onclick = () => this.leaveRoom();
+        this.el('online-invite-btn').onclick = () => this.invite();
+        this.el('close-online-modal').onclick = () => this.close();
+
+        // Opened from an invite link: go straight into that room
+        if (rooms.invited) {
+            this.open();
+            this.act('join', rooms.invited);
+        }
+    }
+
+    isOpen() {
+        const m = this.el('online-modal');
+        return !!m && !m.classList.contains('hidden');
+    }
+
+    open() {
+        this.dom.hide(this.dom.startScreen);
+        this.notice = '';
+        this.dom.show(this.el('online-modal'));
+        this.render();
+    }
+
+    /** Closing the lobby leaves the room (there is nowhere else to wait). */
+    close() {
+        if (this.session && this.session.room) this.session.leave();
+        this.dom.hide(this.el('online-modal'));
+        this.dom.show(this.dom.startScreen);
+    }
+
+    _ensureSession() {
+        if (!this.session) {
+            this.session = new NetSession(this.game, this.rooms);
+            this.session.onChange = () => this.render();
+            this.session.onNotice = (text) => { this.notice = text; this.render(); };
+        }
+        return this.session;
+    }
+
+    async act(kind, code) {
+        if (this.busy) return;
+        const session = this._ensureSession();
+        if (session.room) return;
+        this.busy = true;
+        this.notice = kind === 'join' ? 'Joining…' : kind === 'quick' ? 'Finding a room…' : 'Creating a room…';
+        this.render();
+        try {
+            await session.open(kind, code);
+            this.notice = '';
+        } catch (e) {
+            this.notice = ERRORS[e && e.code] || 'Could not connect. Try again.';
+            console.warn('[online]', e);
+        }
+        this.busy = false;
+        this.render();
+    }
+
+    async invite() {
+        const room = this.session && this.session.room;
+        if (!room) return;
+        let shared = false;
+        try { shared = await room.invite(); } catch (e) { shared = false; }
+        this.notice = shared ? 'Invite link shared.' : `Share the code ${room.code} with your friends.`;
+        this.render();
+    }
+
+    leaveRoom() {
+        if (this.session) this.session.leave();
+        this.notice = '';
+        this.render();
+    }
+
+    /** Game over -> back to this room's lobby (or the menu if it closed). */
+    backToLobby() {
+        const s = this.session;
+        this.dom.hide(this.dom.gameoverModal);
+        const inRoom = s ? s.returnToLobby() : false;
+        if (inRoom) {
+            this.dom.show(this.el('online-modal'));
+            this.render();
+        } else {
+            this.dom.show(this.dom.startScreen);
+        }
+        if (this.game.ui.updateMainMenuSouls) this.game.ui.updateMainMenuSouls();
+    }
+
+    /** Pause menu "Leave Room" / game over exit: out of the room to the menu. */
+    leaveToMenu() {
+        const s = this.session;
+        if (s) {
+            s.leave();
+            s._detachGame();
+        }
+        this.dom.hide(this.dom.pauseModal);
+        this.dom.hide(this.dom.gameoverModal);
+        this.game.reset();
+        this.game.state = 'start';
+        this.dom.show(this.dom.startScreen);
+        if (this.game.ui.updateMainMenuSouls) this.game.ui.updateMainMenuSouls();
+    }
+
+    render() {
+        const s = this.session;
+        const room = s && s.room;
+        const menu = this.el('online-menu');
+        const roomEl = this.el('online-room');
+        if (!menu || !roomEl) return;
+
+        menu.classList.toggle('hidden', !!room);
+        roomEl.classList.toggle('hidden', !room);
+        ['online-create-btn', 'online-quick-btn', 'online-join-btn'].forEach(id => {
+            this.el(id).disabled = this.busy;
+        });
+
+        if (room) {
+            this.el('online-code').textContent = room.code;
+            const players = s.lobbyPlayers;
+            const rows = [];
+            for (let i = 0; i < MAX_ONLINE_PLAYERS; i++) {
+                const p = players[i];
+                if (!p) {
+                    rows.push('<div class="online-slot empty"><span class="online-dot"></span><span class="online-name">Open slot</span></div>');
+                    continue;
+                }
+                const color = SEAT_COLORS[p.seat % SEAT_COLORS.length];
+                const tags = [];
+                if (p.host) tags.push('<span class="online-tag">Host</span>');
+                if (p.id === room.self.id) tags.push('<span class="online-tag you">You</span>');
+                if (p.away) tags.push('<span class="online-tag away">Reconnecting</span>');
+                rows.push(`
+                    <div class="online-slot" style="--seat-color:${color}">
+                        <span class="online-dot"></span>
+                        <span class="online-name">${escapeHtml(p.username || `Player ${p.seat + 1}`)}</span>
+                        ${tags.join('')}
+                    </div>`);
+            }
+            this.el('online-roster').innerHTML = rows.join('');
+            const isHost = s.isHost;
+            this.el('online-start-btn').classList.toggle('hidden', !isHost);
+            this.el('online-start-btn').disabled = !s.canStart();
+            this.el('online-wait').classList.toggle('hidden', isHost);
+        }
+
+        const status = this.el('online-status');
+        status.textContent = this.notice || '';
+        status.classList.toggle('hidden', !this.notice);
+    }
+}

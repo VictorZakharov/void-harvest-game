@@ -29,6 +29,17 @@ js/
 │   ├── Player.js                  - Player movement, logic, and skill application
 │   ├── PlayerMeshFactory.js       - Procedural mesh generation for player
 │   └── PlayerVisuals.js           - Three.js rendering component for the player
+├── net/                       - Online co-op (Cassette build only; see CASSETTE.md)
+│   ├── rooms.js                   - Picks the rooms service: Cassette, LocalRooms (dev) or none
+│   ├── LocalRooms.js              - Dev stand-in for Cassette rooms (BroadcastChannel, ?ping=&jitter=)
+│   ├── NetSession.js              - Room lifetime: lobby, run start/end, message routing, PROTOCOL_VERSION
+│   ├── NetHost.js                 - Host: world snapshots under a byte budget, applies peers' judged events
+│   ├── NetClient.js               - Peer: mirrors the world, runs enemy AI, judges its own hits/contacts/shots
+│   ├── NetLevelUp.js              - Simultaneous level-up rounds (pause, live picks, 2 s summary, ramp)
+│   ├── protocol.js                - Binary wire format (snapshots, peer reports + events)
+│   ├── timeline.js                - Teammate playout: Timeline/Track/Smoother (from Last Stand)
+│   ├── steadySteps.js             - Worker ticker: logic-only steps when frames are late or hidden
+│   └── util.js                    - escapeHtml, seat colours
 ├── systems/
 │   ├── CameraSystem.js            - Camera follow, smoothing, and shake logic
 │   ├── GameInputSystem.js         - Global state toggles (Pause, Freeze, Training)
@@ -65,6 +76,7 @@ js/
 ├── ui-hud.js                - In-game overlay (health, XP bar, mini-map)
 ├── ui-levelup.js            - Level-up choice modal logic
 ├── ui-meta.js               - Meta-progression and upgrade menu logic
+├── ui-online.js             - Online lobby modal (create/join/quick match, roster, start)
 ├── ui-modals.js             - Shared modal system (e.g., In-game Guide)
 ├── ui-pause.js              - High-level orchestrator for the pause menu
 ├── ui-templates.js          - HTML template strings for UI components
@@ -73,6 +85,8 @@ js/
 ```
 
 ---
+
+Tests live in `tests/`: `unit/` (node:test, no browser), `e2e/` (headless Edge driving several real games in iframes on one fake clock; `harness.browser.js` is the in-page helper) and `build/` (both production builds). See CASSETTE.md → *Automated tests*.
 
 ## Core Design Principles
 

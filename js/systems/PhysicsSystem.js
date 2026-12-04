@@ -13,6 +13,8 @@ export class PhysicsSystem {
 
         for (const player of players) {
             if (player.health <= 0 || player.isDowned) continue;
+            // Online host: a teammate's own game judges what touches them
+            if (player.netRemote) continue;
 
             const potentialCollisions = this.game.spatialHash.query(player.x, player.y, player.width, player.height);
 
@@ -29,7 +31,8 @@ export class PhysicsSystem {
         }
     }
 
-    handlePlayerCollision(enemy, player) {
+    /** `shake`: false when it happened on a teammate's screen (online host). */
+    handlePlayerCollision(enemy, player, shake = true) {
         const { stats, particleManager, cameraSystem } = this.game;
 
         const blocked = player.shieldActive;
@@ -60,10 +63,10 @@ export class PhysicsSystem {
 
         if (!blocked) {
             particleManager.create(enemy.x, enemy.y, '#ff0000', PARTICLE_COUNT_HIT);
-            if (cameraSystem) cameraSystem.addShake(10);
+            if (cameraSystem && shake) cameraSystem.addShake(10);
         } else {
             particleManager.create(enemy.x, enemy.y, '#00ffff', 10);
-            if (cameraSystem) cameraSystem.addShake(5);
+            if (cameraSystem && shake) cameraSystem.addShake(5);
         }
 
         // Enemy expends itself on impact: topple and fade (no loot)

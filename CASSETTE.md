@@ -1,0 +1,105 @@
+# Void Harvest on Cassette (online co-op)
+
+[Cassette](https://cassette.gg) hosts browser games and gives them rooms for online multiplayer. The Cassette build of Void Harvest adds **online co-op for up to 4 players**. The Netlify build (`npm run build`) is unchanged: it has local 2-player co-op and no Online button.
+
+## Builds
+
+| Command | Output | What it is |
+| --- | --- | --- |
+| `npm run build` | `dist/` | Netlify build. No Cassette SDK, no online play. |
+| `npm run build:cassette` | `dist-cassette/` | Cassette build. The SDK script is the first script in `<head>`, `cassette.json` sits next to `index.html`, and the **Online** button uses Cassette rooms. |
+| `npm run dev` | memory | Dev server. The **Online** button uses `LocalRooms`, which links browser tabs on the same machine, so online co-op can be tested without Cassette. |
+| `npm run dev:cassette` | memory | Dev server with the Cassette build flags. Only useful inside Cassette's own player. |
+
+The build flags are webpack `DefinePlugin` constants: `__CASSETTE__` (from `--env cassette`) and `__LOCAL_ROOMS__` (dev server, non-Cassette). `js/net/rooms.js` picks the rooms service from them.
+
+## Testing online co-op locally
+
+1. `npm run dev`
+2. Open `http://localhost:3000/?name=Host` in one tab and `http://localhost:3000/?name=Guest` in another (up to 4 tabs). `?name=` sets the player name.
+3. In one tab: **Online** (globe button on the start screen) → **Create Room**. In the others: type the 5-letter code → **Join**, or open the invite link (it carries `?room=`).
+4. The host presses **Start Run**.
+
+A hidden or slow tab keeps playing (see *Steady steps* below), but side-by-side windows are easier to watch.
+
+To try a bad connection, add `&ping=200&jitter=60` to every tab's URL (`&seed=` makes the jitter repeatable). The local rooms then hold each message back by half the ping plus up to the jitter, in order, as a real relay would.
+
+### Automated tests
+
+- `npm test`: unit tests (wire format, local rooms and the slow link, level-up rounds, the playout timeline).
+- `npm run test:e2e`: real games in headless Edge (`playwright-core`, `channel: 'msedge'`; set `E2E_BROWSER=chrome` for Chrome). Each player's game runs in an iframe on the dev server; one fake clock steps them all, so runs are repeatable and never wait on real frames. Covers the lobby, version mismatch, movement, enemy agreement and drift at 200 ms ping, hits/dodges/contact/enemy shots judged on each player's screen, hidden and 2 fps tabs, level-up rounds, ESC, revive, game over and a second run, leaving, bandwidth, and single player / local 2P unchanged. Most checks have a canary: the same test with the fix taken away must fail.
+- `npm run test:build`: both production builds (Netlify has no SDK and no rooms; Cassette loads the SDK first and ships its manifest).
+- `npm run test:all`: all three.
+
+## Deploying to Cassette
+
+You need a Cassette developer account. Publishing goes through Cassette's publishing API: the MCP server at `https://cassette.gg/mcp/publish` (an agent can drive it), or plain HTTPS at `https://cassette.gg/v1`.
+
+### First release
+
+1. **Build and zip.**
+   ```powershell
+   npm run build:cassette
+   Compress-Archive -Path dist-cassette\* -DestinationPath void-harvest-cassette.zip -Force
+   ```
+   The zip must have `index.html` and `cassette.json` at its root (zip the folder's contents, not the folder). Source maps can be left out to save space.
+
+2. **Pair and get a token.** Pair an agent link from your Cassette developer dashboard, then exchange it for an API token (`POST /v1/auth/token`). Keep the token out of the repo.
+
+3. **Write the game metadata** and validate it against `https://cassette.gg/v1/schema/game.json`. The important fields:
+   - title `Void Harvest`, a short description, genre/tags (twin-stick shooter, roguelite)
+   - players: 1-4, and `players.modes` must include **`online-coop`** (this is what turns on rooms for the game)
+   - controls: keyboard and mouse
+   - content rating answers
+
+4. **Create the game:** `POST /v1/games` with the metadata. The response gives the game's slug.
+
+5. **Upload the build:** `POST /v1/games/{slug}/builds` with the zip. Cassette runs a malware scan first; poll the build until the scan passes.
+
+6. **Check it in the browser** at `https://cassette.gg/play/{slug}`:
+   - the game loads with no console errors
+   - **Online** → **Create Room** works, and a second account (or a friend) can join with the code or invite link
+   - a run starts for both, level-up picks show for everyone, and game over returns to the room
+
+7. **Add store media** with `PUT /v1/games/{slug}/metadata`:
+   - box art, 2:3, at least 600×900
+   - icon, square, at least 512×512
+   - at least 3 screenshots, at least 1280×720 (the README screenshots in `screenshots/` are a start)
+
+8. **Share** the `shareUrl` from the game record (`https://cassette.gg/g/{slug}`).
+
+### Updates
+
+Run `npm run build:cassette`, zip again, and upload a new build (step 5). It goes live once its scan passes. To roll back, promote an earlier build: `POST /v1/games/{slug}/builds/{n}/promote`.
+
+When the snapshot format or message set changes in a way old clients can't read, raise `PROTOCOL_VERSION` in `js/net/NetSession.js`. Players on different versions then see "That room runs a different version of the game" instead of a broken run.
+
+## How online play works
+
+Code: `js/net/`, the lobby in `js/ui-online.js`, styles in `styles/_online.scss`.
+
+- **Host-authoritative world.** The room's host simulates everything, exactly as in single player: enemies, bullets, damage, XP, pickups, waves. Each other player (a peer) moves and aims only their own character and reports it 15 times a second.
+- **What touches you is judged on your screen** (ported from Last Stand). Your game decides which of your shots hit which enemy (and whether they froze it), which enemy ran into you, and which enemy shot struck you or was deflected. It shows them at once and sends them to the host on your next report (`EV_*` in `js/net/protocol.js`); the host applies them. So a hit that landed on your screen always counts, and a dodge that worked on your screen never hurts, at any ping. The host fires teammates' guns only as pictures and skips its own collision checks for them.
+- **Bandwidth.** The host sends about 7.5 KB/s even with hundreds of enemies, and each peer about 2.5 KB/s while firing (Cassette's relay allows ~57 KB/s per player and drops a connection after 5 seconds over it). To get there (`js/net/protocol.js`):
+  - Peers run the enemies' movement AI themselves; it only depends on player positions. The host sends each enemy once when it spawns, then small corrections (7 bytes each) as its byte budget allows: enemies just hit or frozen first, then the stalest, with enemies near a player refreshed 4 times as often.
+  - Nobody sends player bullets. Every game fires each player's gun from their aim and trigger state; only the shooter's own game judges its hits.
+  - A peer's report is 15 bytes plus 3 per event (a hit, a contact, a shot taken).
+  - Snapshots go out 10 times a second, with positions quantized to 1/8 unit. A 2 Hz JSON heartbeat carries the clock, wave, kills and weather.
+- **Peers** replay enemy shots and pickups from spawn events and blend enemy corrections in smoothly, placing them ahead by half the measured round trip. Deaths and health come from the host.
+- **Teammates move smoothly** (`js/net/timeline.js`, from Last Stand). Every report carries its sender's clock; each teammate's reports form a track read between them along their velocities, carried on briefly past the last one, and eased (never jumped) onto a late report. Unlike Last Stand, the copy is read at the freshest report's time rather than a little behind it, because here the enemies' AI chases player positions on every screen: a teammate shown 100-150 ms late pulled nearby enemies 20-30 units apart between screens.
+- **Steady steps** (`js/net/steadySteps.js`, from Last Stand). While a run is online a worker timer ticks 30 times a second; when no frame has been drawn for 50 ms (a hidden tab, a very slow machine), the game steps its logic without drawing. So a hidden host keeps the world going, and a peer drawing at 2 fps still reports 15 times a second. (A worker, because browsers slow a hidden page's own timers to once a second.)
+- **Teammates' torches** light your world but cast no shadows: four shadow-mapped spot lights would be four extra scene passes every frame.
+- **Level-ups.** XP is shared, so everyone levels together. The host opens a round: the world pauses for everyone, everyone picks at the same time, and a panel shows who picked what and who is still choosing. When the last pick is in, all picks show for 2 seconds and the game eases back to full speed. Downed players skip their pick (as in local 2P).
+- **Skills** are the same for every online player: the local-2P-only skills (P2's personal light) are not offered, and everyone can pick Light Radius.
+- **Pause.** ESC opens the menu for you only; the world keeps running.
+- **Revive.** Stand by a downed teammate and hold **E**.
+- **Leaving.** A peer who leaves mid-run leaves a body that can't be revived. If the host leaves, the run ends for everyone (the world lived in the host's browser), with "The host left the room" on the game over screen.
+- **Souls** are banked by every player from the run's kills, as in single player. Each player's permanent upgrades apply to their own character.
+
+## Known limits
+
+- **No host migration.** Cassette can hand the host role to another player, but the world state is only in the old host's browser, so the run ends.
+- **Latency.** Hit sparks and sounds show at once on your screen; the enemy's death and the numbers (health, XP) come back from the host one round trip later. At 200 ms ping with ±60 ms jitter, each screen's enemies sit a median of about 5 units (95th percentile about 15) from the host's; the corrections keep pulling them back.
+- **One shot, one victim.** An enemy shot that struck you on your screen may already have struck a teammate standing behind you on the host's (it sees you a little late). Then it counts for them, not you.
+- **A busy main thread** (not a slow GPU) still delays reports: steady steps run on the page's own thread.
+- **Untested on real Cassette rooms before the first publish.** Locally, `LocalRooms` follows the same API, but the first deploy should be checked by hand (step 6).

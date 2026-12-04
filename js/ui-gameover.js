@@ -72,7 +72,13 @@ export function showGameOverStats(game, dom, souls, isVictory = false) {
 
         const restartBtn = container.querySelector('#restart-btn');
         if (restartBtn) {
+            // Online: "Play Again" goes back to the room's lobby
+            if (game.net) restartBtn.textContent = 'Back to Lobby';
             restartBtn.onclick = () => {
+                if (game.net) {
+                    game.ui.online.backToLobby();
+                    return;
+                }
                 dom.hide(dom.gameoverModal);
                 game.sessionManager.start();
             };
@@ -91,6 +97,10 @@ export function showGameOverStats(game, dom, souls, isVictory = false) {
         const exitBtn = container.querySelector('#gameover-exit-btn');
         if (exitBtn) {
             exitBtn.onclick = () => {
+                if (game.net) {
+                    game.ui.online.leaveToMenu();
+                    return;
+                }
                 dom.hide(dom.gameoverModal);
                 game.reset();
                 game.state = 'start';
@@ -136,7 +146,9 @@ function renderSummaryView(game, souls, isVictory) {
                 <h2 class="${isVictory ? 'victory' : ''}">${isVictory ? 'Victory' : 'Game Over'}</h2>
                 ${isVictory ?
             '<p class="go-subtitle victory">You survived the void!</p>' :
-            `<p class="go-subtitle">Killed by: <strong>${causeLabel}</strong></p>`
+            (game.net && game.net.endReason
+                ? `<p class="go-subtitle">${game.net.endReason}</p>`
+                : `<p class="go-subtitle">Killed by: <strong>${causeLabel}</strong></p>`)
         }
             </div>
 

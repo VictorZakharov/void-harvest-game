@@ -122,6 +122,14 @@ export class Player extends Entity {
     this.spreadRecovery = 0.005;
 
     this.killedBy = null; // Track cause of death
+
+    // Online co-op (js/net). controls: 'wasd' | 'arrows' | 'none'; null
+    // keeps the local 2P scheme (P1 WASD, P2 arrows). netMirror: this
+    // peer is not the host, so health, XP, timers and debuffs come from
+    // the host's snapshots and update() only moves and aims.
+    this.controls = null;
+    this.netMirror = false;
+    this.netSlow = 0; // host-reported debuff slow (client local player)
   }
 
   /**
@@ -163,6 +171,7 @@ export class Player extends Entity {
   update(input, mouseX, mouseY, camYaw = 0, timeScale = 1.0) {
     // Downed State logic
     if (this.isDowned) {
+      if (this.netMirror) return; // host runs the bleed-out clock
       // Bleed-out countdown: when it expires the player can no longer
       // be revived — the revive ring, HUD badge and rescue banner all
       // gate on canBeRevived and disappear with it. MP game over still
@@ -188,7 +197,7 @@ export class Player extends Entity {
       }
     }
 
-    const totalSlowAmount = this.slowEffects.reduce((sum, effect) => sum + effect.amount, 0);
+    const totalSlowAmount = this.slowEffects.reduce((sum, effect) => sum + effect.amount, 0) + this.netSlow;
     const cappedSlowAmount = Math.min(1, totalSlowAmount);
     const effectiveSpeed = this.speed * (1 - cappedSlowAmount);
 
@@ -196,15 +205,17 @@ export class Player extends Entity {
     let ivx = 0;
     let ivy = 0;
 
+    const scheme = this.controls || (this.id === 0 ? 'wasd' : this.id === 1 ? 'arrows' : 'none');
+
     // Player 1 (WASD)
-    if (this.id === 0) {
+    if (scheme === 'wasd') {
       if (input.keys['w']) ivy = -effectiveSpeed;
       if (input.keys['s']) ivy = effectiveSpeed;
       if (input.keys['a']) ivx = -effectiveSpeed;
       if (input.keys['d']) ivx = effectiveSpeed;
     }
     // Player 2 (Arrow Keys)
-    else if (this.id === 1) {
+    else if (scheme === 'arrows') {
       if (input.keys['arrowup']) ivy = -effectiveSpeed;
       if (input.keys['arrowdown']) ivy = effectiveSpeed;
       if (input.keys['arrowleft']) ivx = -effectiveSpeed;
@@ -238,6 +249,14 @@ export class Player extends Entity {
     // Timers
     if (this.fireTimer > 0) this.fireTimer -= timeScale;
     if (this.fireTimer < 0) this.fireTimer = 0;
+
+    // Online client: everything below (regen, shield, deflect, freeze
+    // DoT) is the host's to decide; spread still recovers locally so
+    // predicted shots match the host's cadence
+    if (this.netMirror) {
+      this.currentSpread = Math.max(this.minSpread, this.currentSpread - (this.spreadRecovery * timeScale));
+      return;
+    }
 
     if (this.healthRegen > 0) {
       this.regenTimer += timeScale;
