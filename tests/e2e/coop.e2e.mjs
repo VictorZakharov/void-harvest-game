@@ -364,6 +364,7 @@ test('canary: the drift judge catches a peer that ignores the host\'s correction
     await party(['Host', 'Ann']);
     const r = await run(async () => {
         H.godMode();
+        H.noLevelUps(); // a level-up mid-heal froze the drift wherever it was (1 run in 5)
         H.spawnEnemies(120);
         await H.step(60);
         // Break Ann: corrections are dropped
@@ -377,8 +378,9 @@ test('canary: the drift judge catches a peer that ignores the host\'s correction
         client._applyEnemies = apply;
         H.W[0].game.enemies.forEach((e, i) => { if (!e.isDying) { e.y += (i % 2 ? 90 : -90); } });
         await H.step(240);
-        return { broken, fixed: H.enemyDrift() };
+        return { broken, fixed: H.enemyDrift(), paused: H.W.map(w => w.game.state) };
     });
+    assert.deepEqual(r.paused, ['playing', 'playing'], 'the world ran the whole time');
     assert.ok(r.broken.median > 50, `without corrections the drift shows (${r.broken.median.toFixed(1)})`);
     assert.ok(r.fixed.median < 4, `with them it heals (${r.fixed.median.toFixed(1)})`);
 });

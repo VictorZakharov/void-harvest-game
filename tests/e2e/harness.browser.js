@@ -165,6 +165,13 @@
     H.godMode = () => H.W[0].game.players.forEach(p => { p.takeDamage = () => false; });
 
     /**
+     * No level-ups: a level-up pauses every game's world, which freezes a
+     * measure taken over the following seconds wherever it happened to be.
+     * (Enemies running into god-moded players die and drop XP.)
+     */
+    H.noLevelUps = () => H.W.forEach(w => w.game.players.forEach(p => { p.xpToLevel = Infinity; }));
+
+    /**
      * Makes game `w`'s copy of enemy `id` stand still where it is put:
      * the host's corrections for it are dropped. Returns the undo.
      */
