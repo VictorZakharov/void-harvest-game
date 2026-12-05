@@ -15,6 +15,9 @@ export class EnemyManager {
         const game = this.game;
         const enemies = game.enemies;
         const players = game.players;
+        // Online peer: enemies move here too (from the host's spawns and
+        // corrections), but only the host's enemies shoot
+        const mirror = !!(game.net && !game.net.isHost);
 
         for (let i = enemies.length - 1; i >= 0; i--) {
             const enemy = enemies[i];
@@ -43,24 +46,30 @@ export class EnemyManager {
 
             let currentSpeedMod = speedMod;
 
-            // Stasis / Polar Vortex Logic
-            if (game.player.stasisUnlocked) {
-                const dx = (enemy.x + enemy.width / 2) - (game.player.x + game.player.width / 2);
-                const dy = (enemy.y + enemy.height / 2) - (game.player.y + game.player.height / 2);
+            // Stasis / Polar Vortex Logic (online: every player's vortex counts,
+            // the first one an enemy stands in applies)
+            const vortexPlayers = game.net ? players : [game.player];
+            for (const vp of vortexPlayers) {
+                if (!vp.stasisUnlocked) continue;
+                if (game.net && (vp.isDowned || vp.health <= 0)) continue;
+                const dx = (enemy.x + enemy.width / 2) - (vp.x + vp.width / 2);
+                const dy = (enemy.y + enemy.height / 2) - (vp.y + vp.height / 2);
                 const dist = Math.sqrt(dx * dx + dy * dy);
 
                 // Use defined radius or fallback constant. 
-                const effectiveRadius = (game.player.stasisRadius || POLAR_VORTEX_RADIUS) + (enemy.width / 2);
+                const effectiveRadius = (vp.stasisRadius || POLAR_VORTEX_RADIUS) + (enemy.width / 2);
 
                 if (dist < effectiveRadius) {
-                    currentSpeedMod *= (1 - game.player.stasisSlow);
+                    currentSpeedMod *= (1 - vp.stasisSlow);
+                    break;
                 }
             }
 
             // Update Enemy Entity (Logic + Animation State)
             enemy.update(players, currentSpeedMod, effectiveScale);
 
-            if (enemy.canShoot()) {
+            // canShoot() also advances the shooter's burst, so call it on peers too
+            if (enemy.canShoot() && !mirror) {
                 // Find nearest valid target (ignoring downed players)
                 // Defaults to playerBounds (Primary Player) if no better target found to keep logic safe
                 let targetX = playerBounds.centerX;

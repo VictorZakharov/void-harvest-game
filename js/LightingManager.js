@@ -1,5 +1,11 @@
 import * as THREE from 'three';
 
+/** Share of the way a teammate's light moves toward their latest report each tick (144 a second). */
+const TEAMMATE_LIGHT_EASE = 0.12;
+/** Online: how far each player's cursor light leans from white toward their colour. */
+export const LIGHT_TINT = 0.45;
+const WHITE = new THREE.Color(0xffffff);
+
 /**
  * Manages game lighting, including the cursor spotlight, 
  * ambient light, and the interactive aiming reticle.
@@ -13,6 +19,8 @@ export class LightingManager {
         this.cursorLight = null;
         this.cursorGlow = null;
         this.p2Light = null; // New P2 Light
+        /** Online: a cursor light per teammate, where theirs shines ({ player, light }[]). */
+        this.teammateLights = [];
         this.reticle = null;
         this.reticleShadow = null;
         this.dirLight = null;
@@ -205,47 +213,83 @@ export class LightingManager {
     }
 
     /**
+     * Online: one cursor light per teammate, like ours, without a shadow
+     * (each shadow-mapped light is one more scene pass). Called when a run's
+     * players are made, before its shaders are compiled: the number of
+     * lights is part of every program, so it doesn't change mid-run (a
+     * light no one needs goes dark, it isn't removed).
+     * Every cursor light, ours too, takes on a tint of its player's colour.
+     * @param {object[]} players the teammates (not this screen's player)
+     * @param {object} [local] this screen's player (online); none: our light is white
+     */
+    setTeammates(players, local = null) {
+        if (this.cursorLight) tintLight(this.cursorLight, local && local.color);
+        while (this.teammateLights.length > players.length) {
+            const { light } = this.teammateLights.pop();
+            this.scene.remove(light, light.target);
+            light.dispose();
+        }
+        while (this.teammateLights.length < players.length) {
+            const light = new THREE.SpotLight(0xffffff, 0);
+            light.angle = Math.PI / 3;
+            light.penumbra = 0.5;
+            light.decay = 1.0;
+            light.castShadow = false;
+            this.scene.add(light, light.target);
+            this.teammateLights.push({ player: null, light });
+        }
+        players.forEach((p, i) => {
+            const t = this.teammateLights[i];
+            t.player = p;
+            t.light.intensity = 0;
+            tintLight(t.light, p.color);
+            p.netLightAt = null;
+        });
+    }
+
+    /**
+     * Online: moves each teammate's light to where theirs shines (their
+     * report: an offset from them, laid on their copy here), eased so it
+     * glides between reports, sized by their own Light Radius picks.
+     * Sets player.netLightAt { x, z }: where enemies show for them too
+     * (visibility.js).
+     */
+    updateTeammates(players, local) {
+        for (const t of this.teammateLights) {
+            const p = t.player;
+            const lit = p && players.includes(p) && p !== local && !p.netLeft && !p.isBledOut && p.health > 0 && p.netLightOffset;
+            if (!lit) {
+                t.light.intensity = 0;
+                if (p) p.netLightAt = null;
+                continue;
+            }
+            const x = p.x + p.netLightOffset.x;
+            const z = p.y + p.netLightOffset.y;
+            const at = p.netLightAt;
+            if (!at) p.netLightAt = { x, z };
+            else {
+                at.x += (x - at.x) * TEAMMATE_LIGHT_EASE;
+                at.z += (z - at.z) * TEAMMATE_LIGHT_EASE;
+            }
+            const mult = 1 + (p.lightRadiusBonus || 0);
+            t.light.position.set(p.netLightAt.x, 300 * mult, p.netLightAt.z);
+            t.light.target.position.set(p.netLightAt.x, 0, p.netLightAt.z);
+            t.light.intensity = 800 * mult;
+            t.light.distance = 3000 * mult;
+        }
+    }
+
+    /**
      * Gets the current 3D position of the cursor light target.
      * @returns {THREE.Vector3|null}
      */
     getCursorTarget() {
         return this.cursorLight ? this.cursorLight.target.position : null;
     }
+}
 
-    /**
-     * Checks if a point in the world (Ground plane) is illuminated.
-     * @param {number} x - World X
-     * @param {number} z - World Z (Game Y)
-     * @returns {boolean}
-     */
-    isPointLit(x, z) {
-        // 1. Check P1/Cursor Light
-        if (this.cursorLight) {
-            const tx = this.cursorLight.target.position.x;
-            const tz = this.cursorLight.target.position.z;
-            const dx = x - tx;
-            const dz = z - tz;
-            // Calculate effective light radius including penumbra.
-            // Angle is PI/3 (60 deg), tan(60) ~ 1.73. 
-            // Using factor 1.8 to ensure coverage of the spotlight cone and penumbra falloff.
-            const lightY = this.cursorLight.position.y;
-            const radius = lightY * 1.8;
-
-            if ((dx * dx + dz * dz) < (radius * radius)) return true;
-        }
-
-        // 2. Check P2 Personal Light
-        if (this.p2Light && this.p2Light.visible) {
-            const tx = this.p2Light.target.position.x;
-            const tz = this.p2Light.target.position.z;
-            const dx = x - tx;
-            const dz = z - tz;
-            const lightY = this.p2Light.position.y;
-            const radius = lightY * 1.8;
-
-            if ((dx * dx + dz * dz) < (radius * radius)) return true;
-        }
-
-        return false;
-    }
+/** White, leaning LIGHT_TINT of the way toward this colour (none: white). */
+export function tintLight(light, color) {
+    light.color.copy(WHITE);
+    if (color) light.color.lerp(new THREE.Color(color), LIGHT_TINT);
 }

@@ -29,6 +29,20 @@ js/
 │   ├── Player.js                  - Player movement, logic, and skill application
 │   ├── PlayerMeshFactory.js       - Procedural mesh generation for player
 │   └── PlayerVisuals.js           - Three.js rendering component for the player
+├── net/                       - Online co-op (Cassette and online builds only; see CASSETTE.md)
+│   ├── rooms.js                   - Picks the rooms service: Cassette, RelayRooms (online), LocalRooms (dev) or none
+│   ├── LocalRooms.js              - Dev stand-in for Cassette rooms (BroadcastChannel, ?ping=&jitter=)
+│   ├── RelayRooms.js              - LocalRooms over a WebSocket to the game's own relay (server/, Dokci)
+│   ├── relayFrame.mjs             - Relay frame: JSON header + raw payload (shared with server/)
+│   ├── NetSession.js              - Room lifetime: lobby, run start/end, message routing, PROTOCOL_VERSION
+│   ├── NetHost.js                 - Host: world snapshots under a byte budget, applies peers' judged events
+│   ├── NetClient.js               - Peer: mirrors the world, runs enemy AI, judges its own hits/contacts/shots
+│   ├── NetLevelUp.js              - Simultaneous level-up rounds (pause, live picks, 2 s summary, ramp)
+│   ├── nickname.js                - Lobby nickname: cleaned, kept for the tab's session
+│   ├── protocol.js                - Binary wire format (snapshots, peer reports + events)
+│   ├── timeline.js                - Teammate playout: Timeline/Track/Smoother (from Last Stand)
+│   ├── steadySteps.js             - Worker ticker: logic-only steps when frames are late or hidden
+│   └── util.js                    - escapeHtml, seat colours
 ├── systems/
 │   ├── CameraSystem.js            - Camera follow, smoothing, and shake logic
 │   ├── GameInputSystem.js         - Global state toggles (Pause, Freeze, Training)
@@ -41,8 +55,12 @@ js/
 │   ├── UIStatItem.js        - Component for interactive stat rows/tooltips
 │   ├── UIUtils.js           - Shared UI formatting and helper functions
 │   ├── UI3DRenderer.js      - 3D rendering context for UI elements (cards)
-│   └── HealthBarSystem.js   - Optimized planar HTML overlay for health bars
+│   ├── HealthBarSystem.js   - Optimized planar HTML overlay for health bars
+│   ├── RunLoading.js        - The loading screen while a run gets ready: the biome's ground in the dark with a light wandering over it (drawn once, moved by transform), its name, a tip, and a bar that glides over the warm-up's time-weighted progress (speed-capped, no CSS animation) and the stage with its count; warmed in the menu so its first showing builds no GPU programs
+│   └── canvasRect.js        - The game canvas's page rect, cached until resize/scroll (reading it each frame forced a layout)
 ├── biomes.js                - Environment configuration (fog, ground, weather)
+├── ShaderWarmup.js          - Readies a run before its first drawn frame, a slice (2 ms) a frame: compiles its shader programs, uploads its textures, reads each program's uniforms and draws each object once offscreen (no first-enemy/pickup stalls, a 5 ms first frame); in the menu it makes the warm-up's samples in idle time and plays the level badge's pop and the level-up dust unseen (no first level-up stall: the browser compiles its own GPU programs for CSS filters and 2D canvases on first draw); reports its stage, counts and time-weighted progress (WARMUP_STAGES, game.warmupStatus/warmupProgress/warmupTimings) for the loading screen; in the online lobby compiles the run's programs for its teammates' lights (prewarmTeammates)
+├── visibility.js            - Fog of war: where enemies show (cursor light + teammates' lights)
 ├── constants.js             - Global game constants and balancing parameters
 ├── entities.js              - Centralized export point for entity classes
 
@@ -65,6 +83,7 @@ js/
 ├── ui-hud.js                - In-game overlay (health, XP bar, mini-map)
 ├── ui-levelup.js            - Level-up choice modal logic
 ├── ui-meta.js               - Meta-progression and upgrade menu logic
+├── ui-online.js             - Online lobby modal (create/join/quick match, roster, start)
 ├── ui-modals.js             - Shared modal system (e.g., In-game Guide)
 ├── ui-pause.js              - High-level orchestrator for the pause menu
 ├── ui-templates.js          - HTML template strings for UI components
@@ -73,6 +92,10 @@ js/
 ```
 
 ---
+
+Tests live in `tests/`: `unit/` (node:test, no browser), `e2e/` (headless Edge driving several real games in iframes on one fake clock; `harness.browser.js` is the in-page helper) and `build/` (the production builds); the relay's own tests are in `server/test/`. See CASSETTE.md → *Automated tests*.
+
+`server/` is the game's online server for Dokci (`.dokci/project.yaml`): `relay.mjs` serves the online build and relays rooms at `/rooms`, `rooms.mjs` holds the room rules, `site.mjs` serves the files and answers `/health` for the plain build, plus `Dockerfile` and `compose.yaml`. See CASSETTE.md → *The online build on Dokci*.
 
 ## Core Design Principles
 

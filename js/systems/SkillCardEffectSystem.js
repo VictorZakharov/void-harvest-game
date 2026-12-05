@@ -173,7 +173,7 @@ export class SkillCardEffectSystem {
     /** Landing spot: the newest badge in the player's active-skills HUD. */
     _computeTarget() {
         const dom = this.game.ui.dom;
-        const prefix = this.player.id === 1 ? 'p2' : 'p1';
+        const prefix = (!this.game.net && this.player.id === 1) ? 'p2' : 'p1'; // online: local HUD is always p1
         const container = dom[prefix + 'ActiveSkills'];
         let rect = null;
         if (container) {
@@ -272,8 +272,10 @@ export class SkillCardEffectSystem {
 
         // Slow-motion resume only applies when no other player's level-up
         // is queued — otherwise the game stays frozen for the next animation
+        // Online co-op never ramps here: the round resumes for everyone
+        // at once (js/net/NetLevelUp.js)
         const queue = this.game.ui.levelUpQueue;
-        this.ramping = !queue || queue.length === 0;
+        this.ramping = !this.game.net && (!queue || queue.length === 0);
         if (this.ramping) this.game.timeDilation = 0;
 
         // The modal chrome has finished fading; remove it for real.

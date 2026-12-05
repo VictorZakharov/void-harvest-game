@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { visibilityAt } from '../visibility.js';
 import { ENEMY_SPRITE_COLORS } from '../constants.js';
 
 import { EnemyInstancedGeometry } from './EnemyInstancedGeometry.js';
@@ -52,6 +53,12 @@ export class EnemyInstancedRenderer {
         this.meshes.eyes = createMesh(this.eyeGeo, this.eyeMat, maxEnemies);
         this.meshes.limbs = createMesh(this.limbGeo, this.bodyMat, maxEnemies * 4);
         this.meshes.guns = createMesh(this.gunGeo, this.gunMat, maxEnemies);
+
+        // Per-instance colour from the start: three makes instanceColor on the
+        // first setColorAt, and that changes the shader program, so the first
+        // enemy to appear would compile a new one mid-run (ShaderWarmup.js)
+        const white = new THREE.Color(1, 1, 1);
+        [this.meshes.body, this.meshes.limbs, this.meshes.guns].forEach(m => m.setColorAt(0, white));
 
         // Add to scene
         this.scene.add(this.meshes.body);
@@ -132,7 +139,8 @@ export class EnemyInstancedRenderer {
         return mat;
     }
 
-    update(enemies, dt, player, cursorTarget) {
+    /** @param {{x:number,z:number,r:number}[]|null} lights where enemies show (visibility.js); null shows all */
+    update(enemies, dt, lights) {
         let bodyIdx = 0;
         let limbIdx = 0;
         let gunIdx = 0;
@@ -149,32 +157,10 @@ export class EnemyInstancedRenderer {
             let alpha = 1.0;
             let isVisible = true;
 
-            if (cursorTarget) {
-                const dCursor = Math.sqrt((enemy.x - cursorTarget.x) ** 2 + (enemy.y - cursorTarget.z) ** 2);
-                const radiusMultiplier = player ? (1 + player.lightRadiusBonus) : 1;
-                const lightHeight = 300 * radiusMultiplier;
-
-                // Matches LightingManager logic: radius = height * 1.8
-                const lightRadius = lightHeight * 1.8;
-                const fadeDistance = 150; // Distance over which to fade from 0 to 1
-
-                // Dist > lightRadius -> Alpha 0
-                // Dist < lightRadius - fadeDistance -> Alpha 1
-
-                if (dCursor > lightRadius) {
-                    alpha = 0.0;
-                    isVisible = false;
-                } else if (dCursor > (lightRadius - fadeDistance)) {
-                    // In fade zone
-                    // Normalize: 0 at outer edge, 1 at inner edge
-                    const distInFade = lightRadius - dCursor;
-                    alpha = Math.min(1.0, Math.max(0.0, distInFade / fadeDistance));
-
-                    // Optimization: If alpha is very low, treat as invisible cull?
-                    if (alpha < 0.05) isVisible = false;
-                } else {
-                    alpha = 1.0;
-                }
+            if (lights) {
+                // 1 inside a light, fading over its edge band, 0 outside every light
+                alpha = visibilityAt(lights, enemy.x, enemy.y);
+                if (alpha < 0.05) isVisible = false;
             }
 
             // If completely hidden, scale to 0 and skip math
@@ -304,26 +290,37 @@ export class EnemyInstancedRenderer {
             // Note: Health Bars are handled by a separate system/layer.
         }
 
-        // Finalize
+        // Finalize: upload only the slots in use. Marking a whole attribute
+        // sent its full capacity every frame (6.5 MB of matrices, 1.4 MB of
+        // colours and opacities, with 8 enemies alive), ~0.7 ms a frame.
         this.meshes.body.count = bodyIdx;
-        this.meshes.body.instanceMatrix.needsUpdate = true;
-        if (this.meshes.body.instanceColor) this.meshes.body.instanceColor.needsUpdate = true;
-        opacityAttr.needsUpdate = true;
-
         this.meshes.eyes.count = bodyIdx;
-        this.meshes.eyes.instanceMatrix.needsUpdate = true;
-        if (this.meshes.eyes.instanceColor) this.meshes.eyes.instanceColor.needsUpdate = true;
-        // Eyes share opacityAttr with body, so it is already marked for update
-
         this.meshes.limbs.count = limbIdx;
-        this.meshes.limbs.instanceMatrix.needsUpdate = true;
-        if (this.meshes.limbs.instanceColor) this.meshes.limbs.instanceColor.needsUpdate = true;
-        limbOpacityAttr.needsUpdate = true;
-
         this.meshes.guns.count = gunIdx;
-        this.meshes.guns.instanceMatrix.needsUpdate = true;
-        if (this.meshes.guns.instanceColor) this.meshes.guns.instanceColor.needsUpdate = true;
-        this.gunGeo.getAttribute('instanceOpacity').needsUpdate = true;
+        uploadInstances(this.meshes.body, bodyIdx);
+        uploadInstances(this.meshes.eyes, bodyIdx);
+        uploadInstances(this.meshes.limbs, limbIdx);
+        uploadInstances(this.meshes.guns, gunIdx);
+        uploadUsed(opacityAttr, bodyIdx); // shared by body and eyes
+        uploadUsed(limbOpacityAttr, limbIdx);
+        uploadUsed(this.gunGeo.getAttribute('instanceOpacity'), gunIdx);
     }
 }
 
+/**
+ * Sends the first `used` instances of an attribute to the GPU this frame.
+ * None used: nothing is sent (three sends the whole buffer when an
+ * attribute is marked with no range, and draws nothing at count 0).
+ */
+function uploadUsed(attr, used) {
+    if (used <= 0) return;
+    attr.clearUpdateRanges();
+    attr.addUpdateRange(0, used * attr.itemSize);
+    attr.needsUpdate = true;
+}
+
+/** A mesh's matrices and colours, first `used` instances. */
+function uploadInstances(mesh, used) {
+    uploadUsed(mesh.instanceMatrix, used);
+    if (mesh.instanceColor) uploadUsed(mesh.instanceColor, used);
+}

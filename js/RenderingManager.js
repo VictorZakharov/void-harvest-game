@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { warmPostProcessing } from './ShaderWarmup.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -84,6 +85,10 @@ export class RenderingManager {
         this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true });
         this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
         this.renderer.setSize(this.canvas.clientWidth, this.canvas.clientHeight, false);
+        // Checking each new shader program for errors (getProgramInfoLog) waits
+        // for the driver to finish it: a frame stall per program. Dev builds only.
+        /* global __DEV__ */
+        this.renderer.debug.checkShaderErrors = typeof __DEV__ === 'undefined' || __DEV__;
         this.renderer.shadowMap.enabled = true;
         this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -120,6 +125,8 @@ export class RenderingManager {
         this.composer.addPass(this.cinematicPass);
 
         this.composer.addPass(new OutputPass());
+        // Their programs compile in the background now, not on the first run's first frame
+        warmPostProcessing(this);
     }
 
     /**

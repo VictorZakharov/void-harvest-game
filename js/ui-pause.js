@@ -64,7 +64,7 @@ export function showPauseScreen(game, dom) {
         </div>
     `;
 
-    if (game.isMultiplayer) {
+    if (game.isMultiplayer && !game.net) {
         // Multi-Column Layout
         html += `<div class="pause-columns">`;
 
@@ -87,6 +87,14 @@ export function showPauseScreen(game, dom) {
     }
 
     dom.setHTML(dom.pauseStats, html);
+    // Online: the world keeps running behind this menu, so no restart,
+    // and leaving the run means leaving the room
+    dom.pauseModal.classList.toggle('online', !!game.net);
+    const exitBtn = dom.pauseModal.querySelector('#exit-pause-btn');
+    if (exitBtn) exitBtn.textContent = game.net ? 'Leave Room' : 'Exit to Main Menu';
+    const resumeBtn = dom.pauseModal.querySelector('#resume-btn');
+    if (resumeBtn) resumeBtn.textContent = game.net ? 'Back to Game (ESC)' : 'Resume (ESC)';
+
     // Sound popover starts closed each time the menu opens
     dom.pauseModal.querySelectorAll('.sound-menu.open').forEach(m => {
         m.classList.remove('open');
@@ -219,6 +227,7 @@ function renderSkillsBlock(game, player, accent = false) {
  */
 export function resumeGame(game, dom) {
     dom.hide(dom.pauseModal);
+    if (game.net) return; // online: the menu never paused anything
     game.state = 'playing';
     game.lastTime = performance.now();
 }

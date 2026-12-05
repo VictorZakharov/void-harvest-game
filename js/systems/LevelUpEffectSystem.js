@@ -3,6 +3,8 @@ import {
     LEVELUP_ANIM_SURGE_MS, LEVELUP_ANIM_BURST_MS, LEVELUP_ANIM_SWEEP_HEIGHT
 } from '../constants.js';
 import { audio } from '../audio/index.js';
+import { warmBadgePop, warmDustCanvas, endDustWarm } from '../ShaderWarmup.js';
+import { canvasRect as readCanvasRect } from '../ui/canvasRect.js';
 
 const DUST_COUNT = 46;
 // Two mote systems: lots of fine particles + fewer chunky ones
@@ -46,6 +48,10 @@ export class LevelUpEffectSystem {
 
         this._buildMeshes();
         this._buildOverlay();
+        // The badge pop's filter is compiled on first draw: get that done while the menu shows
+        warmBadgePop();
+        // So are the dust overlay's gradients and blend
+        warmDustCanvas(this.overlay);
     }
 
     _buildMeshes() {
@@ -267,7 +273,7 @@ export class LevelUpEffectSystem {
 
     /** Holds the HUD badge at the previous level until the pop moment. */
     _setupBadge(player) {
-        const prefix = player.id === 1 ? 'p2' : 'p1';
+        const prefix = (!this.game.net && player.id === 1) ? 'p2' : 'p1'; // online: local HUD is always p1
         this._badgeEl = this.game.ui.dom[prefix + 'LevelText'] || null;
         this._prevLevel = Math.max(1, player.level - 1);
         this._badgeSwapped = false;
@@ -280,13 +286,14 @@ export class LevelUpEffectSystem {
         this._ripples.length = 0;
         this._absorb = 0;
 
+        endDustWarm(this.overlay);
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         this.overlay.width = window.innerWidth * dpr;
         this.overlay.height = window.innerHeight * dpr;
         this._overlayDpr = dpr;
         this.overlay.style.display = 'block';
 
-        const prefix = player.id === 1 ? 'p2' : 'p1';
+        const prefix = (!this.game.net && player.id === 1) ? 'p2' : 'p1'; // online: local HUD is always p1
         const barEl = this.game.ui.dom[prefix + 'XpBar'];
         const rect = barEl ? barEl.parentElement.getBoundingClientRect()
             : { left: 100, top: window.innerHeight - 40, width: 300, height: 14 };
@@ -317,7 +324,7 @@ export class LevelUpEffectSystem {
         const cam = this.game.rendering.camera3D;
         const v = new THREE.Vector3(p.x + p.width / 2, 30, p.y + p.height / 2);
         v.project(cam);
-        const canvasRect = this.game.canvas.getBoundingClientRect();
+        const canvasRect = readCanvasRect(this.game.canvas);
         return {
             x: canvasRect.left + (v.x * 0.5 + 0.5) * canvasRect.width,
             y: canvasRect.top + (-v.y * 0.5 + 0.5) * canvasRect.height

@@ -1,5 +1,5 @@
 import { Bullet } from './Bullet.js';
-import { PARTICLE_COUNT_HIT, POLAR_VORTEX_RADIUS } from '../constants.js';
+import { PARTICLE_COUNT_HIT, POLAR_VORTEX_RADIUS, PLAYER_GUN_OFFSET } from '../constants.js';
 import { EnemyInstancedAnimation } from './EnemyInstancedAnimation.js';
 import { audio } from '../audio/index.js';
 
@@ -26,6 +26,24 @@ export class BulletManager {
         this.spatialHash = spatialHash;
         this.callbacks = callbacks;
         this.bullets = [];
+
+        // Online co-op host: js/net records spawns/removals so peers can
+        // replay bullets without a per-frame position stream
+        this.onSpawn = null;
+        this.onRemove = null;
+    }
+
+    _add(bullet) {
+        this.bullets.push(bullet);
+        this.scene.add(bullet.mesh);
+        if (this.onSpawn) this.onSpawn(bullet);
+    }
+
+    _removeAt(i) {
+        const bullet = this.bullets[i];
+        this.scene.remove(bullet.mesh);
+        this.bullets.splice(i, 1);
+        if (this.onRemove) this.onRemove(bullet);
     }
 
     /**
@@ -35,7 +53,7 @@ export class BulletManager {
      */
     createPlayerBullets(player) {
         const bounds = player.getBounds();
-        const gunOffsetX = 25;
+        const gunOffsetX = PLAYER_GUN_OFFSET;
         const rightGunY = 10;
         const leftGunY = -10; // Mirror for left hand
 
@@ -61,8 +79,8 @@ export class BulletManager {
                 },
                 player.color // Apply player's unique color to projectile
             );
-            this.bullets.push(bullet);
-            this.scene.add(bullet.mesh);
+            bullet.ownerId = player.id;
+            this._add(bullet);
             this.stats.shotsFired++;
         };
 
@@ -145,9 +163,190 @@ export class BulletManager {
             bullet.y = muzzle.z - bullet.height / 2;
         }
 
-        this.bullets.push(bullet);
-        this.scene.add(bullet.mesh);
+        this._add(bullet);
         audio.sfx.enemyShot(enemy.type, startX, startY);
+    }
+
+    /**
+     * A player's shot strikes `enemy`: damage, freeze, splash, stats.
+     * `hit` is the bullet, or (online) a hit a teammate's game judged,
+     * carrying their damage, splash and the freeze they rolled.
+     * @param {Enemy} enemy
+     * @param {{damage:number, x:number, y:number, splashRadius?:number, splashDamageRatio?:number,
+     *   forceFreeze?:boolean, freezeChance?:number, freeze?:boolean}} hit
+     */
+    applyPlayerHit(enemy, hit) {
+        this.stats.shotsHit++;
+        this.stats.damageDealt += hit.damage;
+        if (enemy.takeDamage(hit.damage)) {
+            if (this.callbacks.onEnemyDeath) this.callbacks.onEnemyDeath(enemy);
+        } else {
+            // Freeze: standard chance OR forced (a deflected ice shot)
+            const freeze = hit.freeze !== undefined
+                ? hit.freeze
+                : (hit.forceFreeze || (hit.freezeChance > 0 && Math.random() < hit.freezeChance));
+            if (freeze) {
+                enemy.freeze(120); // 2 seconds at 60fps
+                audio.sfx.freeze(enemy.x, enemy.y);
+                this.callbacks.createParticles(enemy.x, enemy.y, '#00ffff', 15);
+            } else {
+                this.callbacks.createParticles(enemy.x, enemy.y, '#ffff00', PARTICLE_COUNT_HIT);
+                audio.sfx.hit(enemy.x, enemy.y);
+            }
+        }
+
+        // Splash Damage
+        if (hit.splashRadius > 0) {
+            const rangeSq = hit.splashRadius * hit.splashRadius;
+            const splashDmg = hit.damage * hit.splashDamageRatio;
+
+            // Visuals for explosion at impact point
+            // Add slight jitter to separate simultaneous hits visually
+            const ex = hit.x + (Math.random() - 0.5) * 15;
+            const ey = hit.y + (Math.random() - 0.5) * 15;
+
+            this.callbacks.createParticles(ex, ey, '#ff5500', 8);
+            audio.sfx.explosion(ex, ey);
+            if (this.callbacks.createExplosion) {
+                this.callbacks.createExplosion(ex, ey, '#ff5500', hit.splashRadius);
+            }
+
+            // Optimize: Query enemies in splash radius
+            const splashEnemies = this.spatialHash.query(
+                ex - hit.splashRadius,
+                ey - hit.splashRadius,
+                hit.splashRadius * 2,
+                hit.splashRadius * 2
+            );
+
+            for (const other of splashEnemies) {
+                if (other === enemy || other.health <= 0) continue;
+
+                const dx = other.x - enemy.x;
+                const dy = other.y - enemy.y;
+                if (dx * dx + dy * dy <= rangeSq) {
+                    this.stats.damageDealt += splashDmg;
+                    if (other.takeDamage(splashDmg) && this.callbacks.onEnemyDeath) {
+                        this.callbacks.onEnemyDeath(other);
+                    }
+                    this.callbacks.createParticles(other.x, other.y, '#ff8800', 3);
+                }
+            }
+        }
+
+        if (this.callbacks.onEnemyHit) this.callbacks.onEnemyHit(enemy, hit.damage);
+    }
+
+    /** Whether an enemy shot strikes `player` from the front (the Deflect arc, 120°). */
+    static isFrontalHit(player, bullet) {
+        const incomingAngle = Math.atan2(bullet.vy, bullet.vx) + Math.PI;
+        let diff = incomingAngle - player.angle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        return Math.abs(diff) <= Math.PI / 3;
+    }
+
+    /** Whether `player` deflects this enemy shot (Deflect skill, charges, frontal arc). */
+    static canDeflect(player, bullet) {
+        return !!(player.deflectUnlocked && player.deflectCharges > 0 && BulletManager.isFrontalHit(player, bullet));
+    }
+
+    /**
+     * Deflect: turns the enemy shot into `player`'s own shot, aimed at the
+     * nearest enemy in the 120° arc toward where it came from.
+     */
+    deflectBullet(bullet, player) {
+        player.deflectCharges--;
+
+        const checkAngle = Math.atan2(bullet.vy, bullet.vx);
+        const sourceAngle = checkAngle + Math.PI;
+        const halfArc = (120 * Math.PI / 180) / 2;
+        const deflectRange = 800;
+        const nearby = this.spatialHash.query(
+            player.x - deflectRange,
+            player.y - deflectRange,
+            deflectRange * 2,
+            deflectRange * 2
+        );
+
+        let nearest = null;
+        let minDst = Infinity;
+        for (const e of nearby) {
+            if (e.health <= 0) continue;
+            const dx = (e.x + 0.5 * e.width) - bullet.x;
+            const dy = (e.y + 0.5 * e.height) - bullet.y;
+            let angleDiff = Math.atan2(dy, dx) - sourceAngle;
+            while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+            while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+            if (Math.abs(angleDiff) > halfArc) continue;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < minDst) {
+                minDst = d2;
+                nearest = e;
+            }
+        }
+
+        // Default: reflect straight back
+        let targetAngle = sourceAngle;
+        if (nearest) {
+            const bx = bullet.x + bullet.width / 2;
+            const by = bullet.y + bullet.height / 2;
+            const ex = nearest.x + nearest.width / 2;
+            const ey = nearest.y + nearest.height / 2;
+            targetAngle = Math.atan2(ey - by, ex - bx);
+        }
+
+        // Convert to a player bullet
+        bullet.isPlayer = true;
+        bullet.angle = targetAngle;
+        bullet.speed *= 1.5;
+        bullet.vx = Math.cos(targetAngle) * bullet.speed;
+        bullet.vy = Math.sin(targetAngle) * bullet.speed;
+        if (bullet.enemyType === 'ice') {
+            bullet.damage = 0;
+            bullet.forceFreeze = true;
+        } else {
+            bullet.damage = player.damage;
+        }
+        bullet.piercing = player.piercing;
+        bullet.freezeChance = player.freezeChance;
+        bullet.splashRadius = player.splashRadius;
+        bullet.splashDamageRatio = player.splashDamageRatio;
+        // Flies a full new range (maxDistance stays the enemy's)
+        bullet.distanceTraveled = 0;
+
+        // Online: peers drop the enemy shot and replay it as a player shot
+        if (this.onRemove) this.onRemove(bullet);
+        bullet.ownerId = player.id;
+        bullet.color = player.color;
+        if (this.onSpawn) this.onSpawn(bullet);
+
+        this.callbacks.createParticles(bullet.x, bullet.y, '#00ffff', 5);
+        audio.sfx.deflect(bullet.x, bullet.y);
+    }
+
+    /** An enemy shot strikes `player`: ice slows, others deal damage. */
+    applyEnemyShot(bullet, player) {
+        if (bullet.enemyType === 'ice') {
+            // Ice bullets deal no damage, only slow stacks (DoT in Player.js)
+            if (!bullet.fromDummy) {
+                player.slowEffects.push({ amount: 0.25, timer: 120 });
+                audio.sfx.playerHurt('ice');
+            }
+            this.callbacks.createParticles(player.x, player.y, '#66ccff', 8);
+        } else {
+            this.stats.damageReceived.bullet += bullet.damage;
+            if (player.takeDamage(bullet.damage, bullet.enemyType || 'bullet')) {
+                this.callbacks.onGameOver();
+            }
+            this.callbacks.createParticles(player.x, player.y, '#ff0000', PARTICLE_COUNT_HIT);
+        }
+    }
+
+    /** Removes `bullet` (found by identity), telling the online host's listeners. */
+    remove(bullet) {
+        const i = this.bullets.indexOf(bullet);
+        if (i >= 0) this._removeAt(i);
     }
 
     /**
@@ -186,8 +385,7 @@ export class BulletManager {
             bullet.update(currentScale);
 
             if (bullet.isOutOfBounds()) {
-                this.scene.remove(bullet.mesh);
-                this.bullets.splice(i, 1);
+                this._removeAt(i);
                 continue;
             }
 
@@ -216,8 +414,7 @@ export class BulletManager {
                                 this.callbacks.createParticles(p.x + p.width / 2, p.y + p.height / 2, '#ff0000', 5);
 
                                 // Destroy Bullet
-                                this.scene.remove(bullet.mesh);
-                                this.bullets.splice(i, 1);
+                                this._removeAt(i);
                                 continue; // Proceed to next bullet
                             }
                         }
@@ -232,79 +429,12 @@ export class BulletManager {
                     if (enemy.health > 0 && !bullet.hitEnemies.has(enemy) && bullet.collidesWith(enemy)) {
                         bullet.hitEnemies.add(enemy);
 
-                        if (enemy.takeDamage(bullet.damage)) {
-                            // Update Stats
-                            this.stats.shotsHit++;
-                            this.stats.damageDealt += bullet.damage;
-
-                            // Trigger callback for enemy death
-                            if (this.callbacks.onEnemyDeath) {
-                                this.callbacks.onEnemyDeath(enemy);
-                            }
-                        } else {
-                            // Update Stats for non-lethal hit
-                            this.stats.shotsHit++;
-                            this.stats.damageDealt += bullet.damage;
-
-                            // Check for freeze chance: Standard OR Forced (Ice bullet deflection)
-                            // Use BULLET stats, not player (since we don't know which player here easily)
-                            if (bullet.forceFreeze || (bullet.freezeChance > 0 && Math.random() < bullet.freezeChance)) {
-                                enemy.freeze(120); // 2 seconds at 60fps
-                                audio.sfx.freeze(enemy.x, enemy.y);
-                                this.callbacks.createParticles(enemy.x, enemy.y, '#00ffff', 15);
-                            } else {
-                                this.callbacks.createParticles(enemy.x, enemy.y, '#ffff00', PARTICLE_COUNT_HIT);
-                                audio.sfx.hit(enemy.x, enemy.y);
-                            }
-                        }
-
-                        // Splash Damage
-                        if (bullet.splashRadius > 0) {
-                            const rangeSq = bullet.splashRadius * bullet.splashRadius;
-                            const splashDmg = bullet.damage * bullet.splashDamageRatio;
-
-                            // Visuals for explosion at impact point
-                            // Add slight jitter to separate simultaneous hits visually
-                            const ex = bullet.x + (Math.random() - 0.5) * 15;
-                            const ey = bullet.y + (Math.random() - 0.5) * 15;
-
-                            this.callbacks.createParticles(ex, ey, '#ff5500', 8);
-                            audio.sfx.explosion(ex, ey);
-                            if (this.callbacks.createExplosion) {
-                                this.callbacks.createExplosion(ex, ey, '#ff5500', bullet.splashRadius);
-                            }
-
-                            // Optimize: Query enemies in splash radius
-                            // Radius * 2 for width/height box
-                            const splashEnemies = this.spatialHash.query(
-                                ex - bullet.splashRadius,
-                                ey - bullet.splashRadius,
-                                bullet.splashRadius * 2,
-                                bullet.splashRadius * 2
-                            );
-
-                            for (const other of splashEnemies) {
-                                if (other === enemy || other.health <= 0) continue;
-
-                                const dx = other.x - enemy.x;
-                                const dy = other.y - enemy.y;
-                                if (dx * dx + dy * dy <= rangeSq) {
-                                    if (other.takeDamage(splashDmg)) {
-                                        this.stats.damageDealt += splashDmg;
-                                        if (this.callbacks.onEnemyDeath) this.callbacks.onEnemyDeath(other);
-                                    } else {
-                                        this.stats.damageDealt += splashDmg;
-                                    }
-                                    this.callbacks.createParticles(other.x, other.y, '#ff8800', 3);
-                                }
-                            }
-                        }
-
-                        this.callbacks.onEnemyHit && this.callbacks.onEnemyHit(enemy, bullet.damage); // For stats maybe?
+                        // Online host: a teammate's shot is only a picture
+                        // here; their own game judges it and sends the hit
+                        if (!bullet.cosmetic) this.applyPlayerHit(enemy, bullet);
 
                         if (bullet.onHit()) {
-                            this.scene.remove(bullet.mesh);
-                            this.bullets.splice(i, 1);
+                            this._removeAt(i);
                             break; // Stop checking enemies for this bullet
                         }
                     }
@@ -314,141 +444,19 @@ export class BulletManager {
                 for (const player of playerList) {
                     // Skip downed or dead players - bullets pass through them
                     if (player.isDowned || player.health <= 0) continue;
+                    // Online host: a teammate's own game judges the shots at them
+                    if (player.netRemote) continue;
 
                     if (bullet.collidesWith(player)) {
-
-                        // Deflect Skill Logic
-                        // Redirects bullet back to nearest enemy if charges available AND Hit is from Front (120 deg arc)
-                        if (player.deflectUnlocked && player.deflectCharges > 0) {
-
-                            // Check Directionality
-                            const playerFacing = player.angle;
-
-                            // Robust angle calculation using velocity
-                            const checkAngle = Math.atan2(bullet.vy, bullet.vx);
-                            const incomingAngle = checkAngle + Math.PI;
-
-                            let hitAngleDiff = incomingAngle - playerFacing;
-                            while (hitAngleDiff > Math.PI) hitAngleDiff -= Math.PI * 2;
-                            while (hitAngleDiff < -Math.PI) hitAngleDiff += Math.PI * 2;
-
-                            // 120 degree arc = +/- 60 degrees (PI/3)
-                            const arcRad = (120 * Math.PI / 180) / 2; // 60 degrees
-
-                            if (Math.abs(hitAngleDiff) <= arcRad) {
-                                // Valid Frontal Deflect
-                                player.deflectCharges--;
-
-                                // Find Target in Frontal Arc (Recalculate sourceAngle based on checkAngle)
-                                const sourceAngle = checkAngle + Math.PI;
-                                const arc = 120 * (Math.PI / 180);
-                                const halfArc = arc / 2;
-
-                                const deflectRange = 800;
-                                // Fix: Query box must be centered on player (x-range, y-range)
-                                const nearby = this.spatialHash.query(
-                                    player.x - deflectRange,
-                                    player.y - deflectRange,
-                                    deflectRange * 2,
-                                    deflectRange * 2
-                                );
-
-                                let nearest = null;
-                                let minDst = Infinity;
-
-                                for (const e of nearby) {
-                                    if (e.health <= 0 || e.isDummy) {
-                                        if (!e.isDummy && e.health <= 0) continue;
-                                        if (e.health <= 0) continue;
-                                    }
-
-                                    const dx = (e.x + 0.5 * e.width) - bullet.x;
-                                    const dy = (e.y + 0.5 * e.height) - bullet.y;
-
-                                    // Check Angle Constraint (120 degree arc towards shooter/source)
-                                    const angleToEnemy = Math.atan2(dy, dx);
-                                    let angleDiff = angleToEnemy - sourceAngle;
-
-                                    while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
-                                    while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
-
-                                    if (Math.abs(angleDiff) > halfArc) continue;
-
-                                    const d2 = dx * dx + dy * dy;
-                                    if (d2 < minDst) {
-                                        minDst = d2;
-                                        nearest = e;
-                                    }
-                                }
-
-                                // Default: Reflect back 180 degrees
-                                let targetAngle = sourceAngle;
-
-                                if (nearest) {
-                                    // Aim at center of enemy from center of bullet
-                                    const bx = bullet.x + bullet.width / 2;
-                                    const by = bullet.y + bullet.height / 2;
-                                    const ex = nearest.x + nearest.width / 2;
-                                    const ey = nearest.y + nearest.height / 2;
-
-                                    targetAngle = Math.atan2(ey - by, ex - bx);
-                                }
-
-                                // Convert Bullet to Player Bullet
-                                bullet.isPlayer = true;
-                                bullet.angle = targetAngle;
-                                bullet.speed *= 1.5;
-                                bullet.vx = Math.cos(targetAngle) * bullet.speed;
-                                bullet.vy = Math.sin(targetAngle) * bullet.speed;
-
-                                // Apply Stats
-                                if (bullet.enemyType === 'ice') {
-                                    bullet.damage = 0;
-                                    bullet.forceFreeze = true;
-                                } else {
-                                    bullet.damage = player.damage;
-                                }
-                                bullet.piercing = player.piercing;
-                                bullet.freezeChance = player.freezeChance;
-                                bullet.splashRadius = player.splashRadius;
-                                bullet.splashDamageRatio = player.splashDamageRatio;
-
-                                // range: "Same as original"
-                                // We reset distanceTraveled so it flies a full new cycle
-                                bullet.distanceTraveled = 0;
-                                // We do NOT overwrite maxDistance with player.range
-                                // bullet.maxDistance remains whatever the enemy set it to (e.g. 600)
-
-                                // Visuals
-                                this.callbacks.createParticles(bullet.x, bullet.y, '#00ffff', 5);
-                                audio.sfx.deflect(bullet.x, bullet.y);
-
-                                continue; // Block damage
-                            }
-                            // Else: Hit from behind -> Fall through to normal damage logic
+                        // Deflect: frontal hits with charges left come back as player shots
+                        if (BulletManager.canDeflect(player, bullet)) {
+                            this.deflectBullet(bullet, player);
+                            break;
                         }
-
-                        if (bullet.enemyType === 'ice') {
-                            // Skip slow effect for dummy bullets
-                            if (!bullet.fromDummy) {
-                                player.slowEffects.push({
-                                    amount: 0.25,
-                                    timer: 120
-                                });
-                            }
-                            this.callbacks.createParticles(player.x, player.y, '#66ccff', 8);
-                            if (!bullet.fromDummy) audio.sfx.playerHurt('ice');
-                            // Ice bullets deal NO initial damage, only DoT via stacks (handled in Player.js)
-                        } else {
-                            this.stats.damageReceived.bullet += bullet.damage;
-                            if (player.takeDamage(bullet.damage, bullet.enemyType || 'bullet')) {
-                                this.callbacks.onGameOver();
-                            }
-                            this.callbacks.createParticles(player.x, player.y, '#ff0000', PARTICLE_COUNT_HIT);
-                        }
-                        this.scene.remove(bullet.mesh);
-                        this.bullets.splice(i, 1);
+                        this.applyEnemyShot(bullet, player);
+                        this._removeAt(i);
                         this.callbacks.onCameraShake(8);
+                        break;
                     }
                 }
             }

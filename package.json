@@ -12,18 +12,27 @@
     "dev": "webpack serve --mode development",
     "build": "webpack --mode production",
     "serve": "node server/site.mjs --port 8787 --public dist",
-    "test": "node --test server/test/*.test.mjs"
+    "build:cassette": "webpack --mode production --env cassette",
+    "dev:cassette": "webpack serve --mode development --env cassette",
+    "build:online": "webpack --mode production --env online",
+    "serve:online": "npm run build:online && node server/relay.mjs --port 8787 --public dist-online",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"tests/unit/*.test.mjs\" \"server/test/*.test.mjs\"",
+    "test:e2e": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test --test-concurrency=1 \"tests/e2e/*.e2e.mjs\"",
+    "test:build": "node --test \"tests/build/*.test.mjs\"",
+    "test:all": "npm test && npm run test:build && npm run test:e2e"
   },
   "devDependencies": {
     "css-loader": "^7.1.2",
     "html-webpack-plugin": "^5.6.4",
     "mini-css-extract-plugin": "^2.9.4",
+    "playwright-core": "^1.65.2",
     "sass": "^1.94.2",
     "sass-loader": "^16.0.6",
     "style-loader": "^4.0.0",
     "webpack": "^5.102.1",
     "webpack-cli": "^6.0.1",
-    "webpack-dev-server": "^5.2.2"
+    "webpack-dev-server": "^5.2.2",
+    "ws": "^8.18.3"
   },
   "dependencies": {
     "three": "^0.182.0"

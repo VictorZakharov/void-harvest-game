@@ -5,6 +5,8 @@ import { CANVAS_WIDTH, CANVAS_HEIGHT, INITIAL_SPAWN_RATE, WEATHER_INTERVAL_MIN, 
 import { TextureGenerator } from './texture-generator.js';
 import { META_UPGRADES, SKILLS } from './skills.js';
 import { audio } from './audio/index.js';
+import { warmUpShaders, prepareWarmupSamples } from './ShaderWarmup.js';
+import { canvasRect } from './ui/canvasRect.js';
 
 export class GameSessionManager {
     constructor(game) {
@@ -53,6 +55,18 @@ export class GameSessionManager {
         );
 
         this.applyBiomeVisuals();
+        // The loading screen's backdrop: this biome's ground, its name, a tip
+        if (game.runLoading && game.currentBiome) {
+            const maps = TextureGenerator.generateGroundMaps(game.currentBiome.id);
+            game.runLoading.prepare({
+                ground: maps.map.image,
+                name: game.currentBiome.name,
+                coop: !!(game.net || game.isMultiplayer)
+            });
+        }
+        // Compile the run's shaders before its first frame is drawn (no stalls
+        // at the first enemy or pickup); the run's logic starts meanwhile
+        game.shaderWarmup = warmUpShaders(game);
         game.state = 'playing';
         audio.sfx.runStart();
         game.lastTime = performance.now();
@@ -66,18 +80,45 @@ export class GameSessionManager {
         }
         game.autoshootOverrideTimer = 0;
 
-        // Show Hint at start (Always, unless training mode)
+        // Show Hint at start (Always, unless training mode), once the run
+        // shows: not over its loading bar
         if (game.ui.showStatusMessage && !game.trainingMode) {
-            const status = game.autoshootEnabled ? "[Q] Autoshoot: ON" : "[Q] Autoshoot: OFF";
-            game.ui.showStatusMessage(status, 3000);
+            const warmup = game.shaderWarmup;
+            const hint = () => {
+                if (game.shaderWarmup !== warmup || game.state !== 'playing') return; // another run, or over
+                const status = game.autoshootEnabled ? "[Q] Autoshoot: ON" : "[Q] Autoshoot: OFF";
+                game.ui.showStatusMessage(status, 3000);
+            };
+            Promise.resolve(warmup).then(hint, hint);
         }
 
         if (!game.gameLoopRunning) {
             game.gameLoopRunning = true;
             // Initial Input State
             game.lastQ = false;
-            game.gameLoop();
+            // From the next frame: run in the click, the run's first frame made it ~13 ms longer
+            requestAnimationFrame(() => game.gameLoop());
         }
+    }
+
+    /**
+     * Readies, in idle time while the menu shows, what a run start would
+     * otherwise make on the click: every biome's ground maps (uploaded to
+     * the GPU too), the shader warm-up's samples, and the canvas's place
+     * on the page (the HUD's first read of it forced a layout).
+     */
+    prepareRunAssets() {
+        const game = this.game;
+        const renderer = game.rendering && game.rendering.renderer;
+        const inMenu = () => game.state === 'start';
+        TextureGenerator.prepareGroundMaps(Object.values(BIOMES).map(b => b.id), inMenu, (maps) => {
+            if (!renderer) return;
+            setGroundAnisotropy(maps, renderer);
+            [maps.map, maps.normalMap, maps.roughnessMap].forEach(t => renderer.initTexture(t));
+        });
+        prepareWarmupSamples(inMenu);
+        // Once the page has settled (the cache is dropped on resize and scroll)
+        if (game.canvas) setTimeout(() => canvasRect(game.canvas), 1000);
     }
 
     reset(commitHistory = false) {
@@ -115,8 +156,10 @@ export class GameSessionManager {
         // Reset players array
         game.players = [];
 
-        // Select Biome
-        if (game.customBiome) {
+        // Select Biome (online: the host picked it for the room)
+        if (game.net && game.net.runBiome && BIOMES[game.net.runBiome]) {
+            game.currentBiome = BIOMES[game.net.runBiome];
+        } else if (game.customBiome) {
             game.currentBiome = BIOMES[game.customBiome.toUpperCase()] || BIOMES.NEUTRAL;
         } else {
             let keys = Object.keys(BIOMES);
@@ -150,7 +193,16 @@ export class GameSessionManager {
         }
 
         // Create players
-        if (game.isMultiplayer) {
+        let netLocal = null;
+        if (!game.net) game.lighting.setTeammates([]);
+        if (game.net) {
+            const made = game.net.createPlayers(game.scene);
+            game.players = made.players;
+            netLocal = made.local;
+            // Teammates' cursor lights, made now: the lights in the scene are
+            // part of every shader program, compiled before the first frame
+            game.lighting.setTeammates(game.players.filter(p => p !== netLocal), netLocal);
+        } else if (game.isMultiplayer) {
             const c1 = game.playerColors ? game.playerColors[0] : '#00ffff';
             const c2 = game.playerColors ? game.playerColors[1] : '#0088ff';
             const p1 = new Player(CANVAS_WIDTH / 2 - 60, CANVAS_HEIGHT / 2, game.scene, 0, c1);
@@ -172,8 +224,8 @@ export class GameSessionManager {
             game.players.forEach(p => game.overheadUI.register(p));
         }
 
-        // Legacy / Primary Ref
-        game.player = game.players[0];
+        // Legacy / Primary Ref (online: our own character)
+        game.player = netLocal || game.players[0];
 
         // Update managers
         if (game.itemManager) {
@@ -232,11 +284,7 @@ export class GameSessionManager {
         const maps = TextureGenerator.generateGroundMaps(game.currentBiome.id);
         if (game.groundMaterial) {
             // Sharp textures at grazing angles (top-down camera looks across the plane)
-            const maxAniso = game.rendering && game.rendering.renderer
-                ? game.rendering.renderer.capabilities.getMaxAnisotropy()
-                : 1;
-            maps.map.anisotropy = maxAniso;
-            maps.normalMap.anisotropy = maxAniso;
+            if (game.rendering && game.rendering.renderer) setGroundAnisotropy(maps, game.rendering.renderer);
 
             game.groundMaterial.map = maps.map;
             game.groundMaterial.normalMap = maps.normalMap;
@@ -261,6 +309,16 @@ export class GameSessionManager {
 
     applyMetaUpgrades() {
         const game = this.game;
+        // Online: everyone brings their own permanent upgrades
+        if (game.net) {
+            for (const p of game.players) {
+                for (const upgrade of META_UPGRADES) {
+                    const level = (p.netMeta && p.netMeta[upgrade.id]) || 0;
+                    if (level > 0) upgrade.apply(p, level);
+                }
+            }
+            return;
+        }
         for (let upgrade of META_UPGRADES) {
             const level = game.metaProgress.upgrades[upgrade.id] || 0;
             if (level > 0) {
@@ -296,6 +354,7 @@ export class GameSessionManager {
 
         game.state = 'gameover';
         if (game.cameraSystem) game.cameraSystem.reset();
+        if (game.net) game.net.onRunEnded(false);
 
         audio.sfx.gameOver();
 
@@ -322,6 +381,7 @@ export class GameSessionManager {
 
         game.state = 'gameover';
         if (game.cameraSystem) game.cameraSystem.reset();
+        if (game.net) game.net.onRunEnded(true);
 
         audio.sfx.revive();
 
@@ -338,4 +398,11 @@ export class GameSessionManager {
         game.stats.survived = true;
         game.ui.showGameOverStats(earned, true);
     }
+}
+
+/** Sharp ground at grazing angles; set before the maps' upload (it's part of it). */
+function setGroundAnisotropy(maps, renderer) {
+    const maxAniso = renderer.capabilities.getMaxAnisotropy();
+    maps.map.anisotropy = maxAniso;
+    maps.normalMap.anisotropy = maxAniso;
 }

@@ -24,6 +24,21 @@ export class ItemManager {
         this.metaProgress = metaProgress;
         this.callbacks = callbacks;
         this.items = [];
+
+        // Online co-op host: js/net replays spawns/pickups on peers
+        this.onSpawn = null;
+        this.onRemove = null;
+    }
+
+    /** Adds a tossed item (the toss args are kept so peers can replay it). */
+    _spawn(x, y, type, angle, speed, duration) {
+        const item = new Item(x, y, type);
+        item.toss(angle, speed, duration);
+        item.tossArgs = [angle, speed, duration];
+        this.items.push(item);
+        this.scene.add(item.mesh);
+        if (this.onSpawn) this.onSpawn(item);
+        return item;
     }
 
     /**
@@ -35,10 +50,7 @@ export class ItemManager {
     spawnXP(x, y, amount) {
         for (let i = 0; i < amount; i++) {
             // Fly out of the corpse to a random side, then settle
-            const item = new Item(x, y, 'xp');
-            item.toss(Math.random() * Math.PI * 2, 2.5 + Math.random() * 2.5, 20 + Math.random() * 14);
-            this.items.push(item);
-            this.scene.add(item.mesh);
+            this._spawn(x, y, 'xp', Math.random() * Math.PI * 2, 2.5 + Math.random() * 2.5, 20 + Math.random() * 14);
         }
 
         // Chance for health drop (Use P1 stats/highest drop bonus?)
@@ -46,10 +58,7 @@ export class ItemManager {
         const healthDropRate = HEALTH_DROP_BASE_RATE + maxDropBonus;
 
         if (Math.random() < healthDropRate) {
-            const item = new Item(x, y, 'health');
-            item.toss(Math.random() * Math.PI * 2, 3 + Math.random() * 2.5, 24 + Math.random() * 12);
-            this.items.push(item);
-            this.scene.add(item.mesh);
+            this._spawn(x, y, 'health', Math.random() * Math.PI * 2, 3 + Math.random() * 2.5, 24 + Math.random() * 12);
         }
     }
 
@@ -110,7 +119,9 @@ export class ItemManager {
                 if (canPickup && item.collidesWith(closest.p)) {
                     this.collect(item, closest.p);
                     this.scene.remove(item.mesh);
+                    item.dispose();
                     this.items.splice(i, 1);
+                    if (this.onRemove) this.onRemove(item, closest.p);
                 }
             }
         }
@@ -165,7 +176,7 @@ export class ItemManager {
      * Clears all items from the scene.
      */
     clear() {
-        this.items.forEach(i => this.scene.remove(i.mesh));
+        this.items.forEach(i => { this.scene.remove(i.mesh); i.dispose(); });
         this.items.length = 0;
     }
 }

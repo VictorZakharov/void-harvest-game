@@ -5,7 +5,7 @@ Welcome to Void Harvest, a fast-paced twin-stick roguelite where you fight waves
 ## Table of Contents
 - [Getting Started](#getting-started)
 - [Game Objective](#game-objective)
-- [Game Modes](#game-modes)
+- [Game Modes](#game-modes) (including [Online Co-op](#online-co-op-up-to-4-players))
 - [Controls](#controls)
 - [Game Mechanics](#game-mechanics)
 - [Enemy Types](#enemy-types)
@@ -76,6 +76,19 @@ Welcome to Void Harvest, a fast-paced twin-stick roguelite where you fight waves
   - **Revive System:** If a player loses all health, they are "Downed". The other player can revive them by standing close and holding the interaction key (E for P1, Right Ctrl for P2).
   - **Game Over:** Game only ends when BOTH players are downed/dead.
   - **XP & Leveling:** XP is shared evenly; both players level up simultaneously and choose skills from their own menus.
+
+### Online Co-op (up to 4 players)
+- **Where:** the globe button, "Online Co-op", on the start screen, in every version of the game (Netlify, vh.wellscoped.dev and Cassette). It shows only while the co-op server is up.
+- **Joining:** one player presses **Create Room** and shares the 5-letter code or invite link; the others type the code and press **Join** (or use **Quick Match**). The host presses **Start Run** once everyone is in.
+- **Gameplay:**
+  - Everyone has their own camera and moves with WASD and the mouse as in single player.
+  - **Same skills for everyone:** Light Radius is offered to every player; the local-2P-only Personal Light is not.
+  - **Level-ups:** XP is shared, so everyone levels together. The world pauses for everyone and all players pick at the same time; once you have picked, a panel shows who is still choosing and what the others took. When the last pick is in, all picks show for 2 seconds, then the game eases back to full speed. A downed player skips the pick.
+  - **Pause:** ESC opens the menu for you only; the world keeps running. Quick Freeze (Space) is off online.
+  - **Revive:** stand by a downed teammate and hold **E**.
+  - **Your hits are yours:** a shot that hits on your screen counts, and an enemy you dodged on your screen never hurts you, whatever the connection.
+  - **Leaving:** if you leave, your character stays behind, downed. If the host leaves, the run ends for everyone.
+  - **Souls:** everyone banks souls from the run, and your permanent upgrades apply to your own character.
 
 ## Controls
 

@@ -157,6 +157,16 @@ export class Item extends Entity {
         // Replaced by 3D
     }
 
+    /** Frees the pickup's own materials and geometry (the shared heart and core shapes stay). */
+    dispose() {
+        if (!this.mesh) return;
+        const shared = [getHeartGeometry(), getEssenceCoreGeometry()];
+        this.mesh.traverse(o => {
+            if (o.material) o.material.dispose();
+            if (o.geometry && !shared.includes(o.geometry)) o.geometry.dispose();
+        });
+    }
+
     createMesh() {
         switch (this.type) {
             case 'health': return this.createHeartMesh();

@@ -1,12 +1,17 @@
 // ==================== SPRITE GENERATOR ====================
 import { ENEMY_SPRITE_COLORS } from './constants.js';
 
+// Canvases drawn here only feed WebGL textures: on the CPU (willReadFrequently)
+// the browser never puts them on the GPU, whose page-drawing pipelines took
+// 110-140 ms each to compile and stalled the run's start (the readback waited).
+const CPU_CANVAS = { willReadFrequently: true };
+
 export class SpriteGenerator {
     static createPlayerSprite(size = 32, color = '#00ffff') {
         const canvas = document.createElement('canvas');
         canvas.width = size;
         canvas.height = size;
-        const ctx = canvas.getContext('2d');
+        const ctx = canvas.getContext('2d', CPU_CANVAS);
 
         const scale = size / 16; // Scale factor
 
@@ -34,7 +39,7 @@ export class SpriteGenerator {
         const canvas = document.createElement('canvas');
         canvas.width = size;
         canvas.height = size;
-        const ctx = canvas.getContext('2d');
+        const ctx = canvas.getContext('2d', CPU_CANVAS);
 
         const scale = size / 16; // Scale factor
 
@@ -100,7 +105,7 @@ export class SpriteGenerator {
         const canvas = document.createElement('canvas');
         canvas.width = size;
         canvas.height = size;
-        const ctx = canvas.getContext('2d');
+        const ctx = canvas.getContext('2d', CPU_CANVAS);
 
         if (type === 'player') {
             ctx.fillStyle = '#ffff00';
@@ -123,7 +128,7 @@ export class SpriteGenerator {
         const canvas = document.createElement('canvas');
         canvas.width = size;
         canvas.height = size;
-        const ctx = canvas.getContext('2d');
+        const ctx = canvas.getContext('2d', CPU_CANVAS);
 
         switch (type) {
             case 'xp':
@@ -153,7 +158,7 @@ export class SpriteGenerator {
         const canvas = document.createElement('canvas');
         canvas.width = size;
         canvas.height = size;
-        const ctx = canvas.getContext('2d');
+        const ctx = canvas.getContext('2d', CPU_CANVAS);
 
         const gradient = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
         gradient.addColorStop(0, color); // Center color

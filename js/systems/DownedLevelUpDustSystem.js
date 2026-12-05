@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { audio } from '../audio/index.js';
+import { canvasRect as readCanvasRect } from '../ui/canvasRect.js';
+import { warmDustCanvas, endDustWarm } from '../ShaderWarmup.js';
 
 const MOTE_COUNT = 34;
 // Slow-motion resume length (matches the skill-card descent feel)
@@ -26,6 +28,7 @@ export class DownedLevelUpDustSystem {
         this._motes = [];
         this._endTime = 0;
         this._buildOverlay();
+        warmDustCanvas(this.overlay); // its draws compile on first use: do that in the menu
     }
 
     _buildOverlay() {
@@ -66,13 +69,14 @@ export class DownedLevelUpDustSystem {
         if (this.game.resurrectionSystem) this.game.resurrectionSystem.hidePrompt();
 
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        endDustWarm(this.overlay);
         this.overlay.width = window.innerWidth * dpr;
         this.overlay.height = window.innerHeight * dpr;
         this._overlayDpr = dpr;
         this.overlay.style.display = 'block';
 
         // Motes depart from that player's XP bar, like the invigoration dust
-        const prefix = player.id === 1 ? 'p2' : 'p1';
+        const prefix = (!this.game.net && player.id === 1) ? 'p2' : 'p1'; // online: local HUD is always p1
         const barEl = this.game.ui.dom[prefix + 'XpBar'];
         const rect = barEl ? barEl.parentElement.getBoundingClientRect()
             : { left: 100, top: window.innerHeight - 40, width: 300, height: 14 };
@@ -123,7 +127,7 @@ export class DownedLevelUpDustSystem {
         const cam = this.game.rendering.camera3D;
         const v = new THREE.Vector3(p.x + p.width / 2, 8, p.y + p.height / 2);
         v.project(cam);
-        const canvasRect = this.game.canvas.getBoundingClientRect();
+        const canvasRect = readCanvasRect(this.game.canvas);
         return {
             x: canvasRect.left + (v.x * 0.5 + 0.5) * canvasRect.width,
             y: canvasRect.top + (-v.y * 0.5 + 0.5) * canvasRect.height

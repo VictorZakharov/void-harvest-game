@@ -751,16 +751,24 @@
 // noise (they also z-index above the modal backdrop). Visibility is
 // driven purely by the .hidden class, so :has() stays in sync with
 // every show/hide call site without JS plumbing.
+//
+// Faded out rather than display: none: the browser compiles GPU
+// pipelines for the HUD's look (gradients, blurs) the first time it
+// draws it, and drawing it first at the run's start held up a frame by
+// 70-100 ms. At 1% it is drawn, so they're ready, but can't be seen.
+// It takes no clicks meanwhile.
 #ui-overlay:has(#start-screen:not(.hidden)),
 #ui-overlay:has(#guide-modal:not(.hidden)),
 #ui-overlay:has(#lobby-modal:not(.hidden)),
+#ui-overlay:has(#online-modal:not(.hidden)),
 #ui-overlay:has(#custom-modal:not(.hidden)),
 #ui-overlay:has(#meta-modal:not(.hidden)) {
 
     .hud-panel,
     #game-stats-content,
     #fps-counter {
-        display: none;
+        opacity: 0.01;
+        pointer-events: none;
     }
 }
 

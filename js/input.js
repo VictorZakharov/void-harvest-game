@@ -1,5 +1,6 @@
 // ==================== INPUT HANDLER ====================
 import { CANVAS_WIDTH, CANVAS_HEIGHT } from './constants.js';
+import { canvasRect as readCanvasRect } from './ui/canvasRect.js';
 
 export class InputHandler {
     constructor(canvas) {
@@ -22,6 +23,15 @@ export class InputHandler {
 
         this.escapePressed = false;
         this.spacePressed = false;
+
+        // Focus going elsewhere (another window, alt-tab, a hidden tab) takes
+        // the key-ups with it: a key held as the window lost focus stayed
+        // down here, and the player walked on by itself (with two game
+        // windows open, the one you'd left kept moving while you played the other)
+        window.addEventListener('blur', () => this.releaseAll());
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) this.releaseAll();
+        });
 
         window.addEventListener('keydown', (e) => {
             this.keys[e.key.toLowerCase()] = true;
@@ -89,8 +99,16 @@ export class InputHandler {
         });
     }
 
+    /** Every key and button up (the same objects: callers may hold them). */
+    releaseAll() {
+        for (const k of Object.keys(this.keys)) this.keys[k] = false;
+        for (const c of Object.keys(this.codes)) this.codes[c] = false;
+        this.mouseDown = false;
+        this.rightMouseDown = false;
+    }
+
     updateMousePosition(e, canvas) {
-        const rect = canvas.getBoundingClientRect();
+        const rect = readCanvasRect(canvas);
         const scaleX = CANVAS_WIDTH / rect.width;
         const scaleY = CANVAS_HEIGHT / rect.height;
         this.mouseX = (e.clientX - rect.left) * scaleX;
