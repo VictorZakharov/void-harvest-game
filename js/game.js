@@ -168,7 +168,9 @@ export class Game {
     this.minimap = new MinimapSystem(this, this.ui.dom.minimapContainer, this.ui.dom.minimapCanvas);
 
     this.enemySpawner = new EnemySpawner(this.scene, this.enemies, this.healthBarSystem);
-    this.targetingSystem = new TargetingSystem(this.spatialHash, this.lighting);
+    // Autoshoot fires at what this screen shows: the lights enemies are drawn in
+    this.targetingSystem = new TargetingSystem(this.spatialHash,
+      () => lightSources(this.players, this.player, this.lighting.getCursorTarget()));
     this.resurrectionSystem = new ResurrectionSystem(this.particleManager);
     this.cameraSystem = new CameraSystem(this.rendering, this.input);
     this.gameInputSystem = new GameInputSystem(this);

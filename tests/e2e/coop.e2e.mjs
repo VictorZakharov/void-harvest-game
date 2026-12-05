@@ -844,6 +844,39 @@ test('autoshoot fires on every screen after a level-up round, as before it', T, 
     await noErrors();
 });
 
+test('a key held as a game\'s window loses focus is let go: the player stops (two windows on one PC)', T, async () => {
+    await party(['Host', 'Ann']);
+    const r = await run(async () => {
+        await H.noWaves();
+        H.godMode();
+        H.noLevelUps();
+        const annWin = H.W[1];
+        const ann = annWin.game.player;
+        const walked = async (n) => {
+            const x = ann.x, y = ann.y;
+            await H.step(n);
+            return Math.round(Math.hypot(ann.x - x, ann.y - y));
+        };
+        annWin.dispatchEvent(new annWin.KeyboardEvent('keydown', { key: 'd', code: 'KeyD' }));
+        const holding = await walked(60);
+        // Focus goes to the other window: its key-up never reaches this one
+        const stillHeld = await walked(30); // canary: until then it walks on
+        annWin.dispatchEvent(new annWin.Event('blur'));
+        await H.step(10); // slowing to a stop
+        const afterBlur = await walked(60);
+        // And the host's own keys never move her
+        H.W[0].dispatchEvent(new H.W[0].KeyboardEvent('keydown', { key: 'w', code: 'KeyW' }));
+        const hostKeys = await walked(60);
+        H.W[0].dispatchEvent(new H.W[0].KeyboardEvent('keyup', { key: 'w', code: 'KeyW' }));
+        return { holding, stillHeld, afterBlur, hostKeys };
+    });
+    assert.ok(r.holding > 50, `holding D walks (${r.holding})`);
+    assert.ok(r.stillHeld > 20, `canary: with no blur it keeps walking (${r.stillHeld})`);
+    assert.ok(r.afterBlur <= 2, `after the window loses focus she stands still (${r.afterBlur})`);
+    assert.ok(r.hostKeys <= 2, `the host's keys don't move her (${r.hostKeys})`);
+    await noErrors();
+});
+
 // ---------------------------------------------------------------- menu, revive, end
 
 test('ESC opens the menu for that player only: the world keeps running, no restart, no freeze', T, async () => {

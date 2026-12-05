@@ -1,12 +1,20 @@
 import { PLAYER_GUN_OFFSET } from '../constants.js';
+import { visibilityAt } from '../visibility.js';
 
 /** How far past the range the candidate search reaches: half the largest enemy, with room to spare. */
 const REACH_PAD = 64;
 
 export class TargetingSystem {
-    constructor(spatialHash, lightingManager) {
+    /**
+     * @param {SpatialHash} spatialHash the enemies, by place
+     * @param {() => {x: number, z: number, r: number}[]} lights the lights
+     *   enemies show in on this screen (visibility.js lightSources): your
+     *   cursor light and every teammate's. Autoshoot fires at what you see,
+     *   so it must ask the same lights the enemies are drawn by.
+     */
+    constructor(spatialHash, lights) {
         this.spatialHash = spatialHash;
-        this.lightingManager = lightingManager;
+        this.lights = lights;
     }
 
     /**
@@ -34,6 +42,7 @@ export class TargetingSystem {
 
         let nearest = null;
         let minDst = Infinity;
+        let lights = null; // asked once, for the first enemy in reach
 
         for (const e of candidates) {
             if (e.health <= 0 || e.isDummy) continue;
@@ -51,8 +60,12 @@ export class TargetingSystem {
 
             if (edge > shot) continue;
 
-            // 2. Check Light Visibility (Must be lit by any source)
-            if (!this.lightingManager.isPointLit(e.x + e.width / 2, e.y + e.height / 2)) continue;
+            // 2. Check Light Visibility: shown on this screen, in any light.
+            // (Only your own cursor light counted before: online, an enemy
+            // lit by a teammate beside you was drawn but never fired at,
+            // while autoshoot went for a farther one in your own light.)
+            if (!lights) lights = this.lights();
+            if (visibilityAt(lights, e.x + e.width / 2, e.y + e.height / 2) <= 0) continue;
 
             // Sort by distance (nearest priority)
             if (pDistSq < minDst) {

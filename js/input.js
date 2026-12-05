@@ -24,6 +24,15 @@ export class InputHandler {
         this.escapePressed = false;
         this.spacePressed = false;
 
+        // Focus going elsewhere (another window, alt-tab, a hidden tab) takes
+        // the key-ups with it: a key held as the window lost focus stayed
+        // down here, and the player walked on by itself (with two game
+        // windows open, the one you'd left kept moving while you played the other)
+        window.addEventListener('blur', () => this.releaseAll());
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) this.releaseAll();
+        });
+
         window.addEventListener('keydown', (e) => {
             this.keys[e.key.toLowerCase()] = true;
             this.codes[e.code] = true;
@@ -88,6 +97,14 @@ export class InputHandler {
             e.preventDefault();
             this.zoomDelta += Math.sign(e.deltaY);
         });
+    }
+
+    /** Every key and button up (the same objects: callers may hold them). */
+    releaseAll() {
+        for (const k of Object.keys(this.keys)) this.keys[k] = false;
+        for (const c of Object.keys(this.codes)) this.codes[c] = false;
+        this.mouseDown = false;
+        this.rightMouseDown = false;
     }
 
     updateMousePosition(e, canvas) {
