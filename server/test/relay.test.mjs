@@ -3,11 +3,12 @@
 // joined and left as the game does it, and the page served.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, mkdirSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { startRelay, originAllowed } from '../relay.mjs';
-import { RelayRooms } from '../../js/net/RelayRooms.js';
+import { RelayRooms, healthUrl } from '../../js/net/RelayRooms.js';
 
 const ORIGIN = 'http://game.test';
 let server;
@@ -160,6 +161,50 @@ test('the server serves the game, its health, and nothing outside it', async () 
     // A malformed address is refused, and the server lives on
     assert.equal((await fetch(`${base}/%E0%A4%A`)).status, 400);
     assert.equal((await fetch(`${base}/health`)).status, 200);
+});
+
+test('the Netlify site and its deploy previews are the origins Dokci lists, and nothing like them', () => {
+    const compose = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'compose.yaml'), 'utf8');
+    const listed = compose.match(/ORIGINS:\s*"([^"]+)"/);
+    assert.ok(listed, 'compose.yaml sets ORIGINS');
+    const origins = listed[1].split(',');
+    assert.equal(originAllowed('https://vhgame.netlify.app', 'vh.wellscoped.dev', origins), true);
+    assert.equal(originAllowed('https://deploy-preview-21--vhgame.netlify.app', 'vh.wellscoped.dev', origins), true);
+    assert.equal(originAllowed('https://evil.netlify.app', 'vh.wellscoped.dev', origins), false);
+    assert.equal(originAllowed('https://vhgame.netlify.app.evil.example', 'vh.wellscoped.dev', origins), false);
+    assert.equal(originAllowed('http://vhgame.netlify.app', 'vh.wellscoped.dev', origins), false, 'https only');
+});
+
+test('healthUrl is the relay\'s /health over http(s)', () => {
+    assert.equal(healthUrl('wss://vh.wellscoped.dev/rooms'), 'https://vh.wellscoped.dev/health');
+    assert.equal(healthUrl('wss://pr-21.vh.wellscoped.dev/rooms'), 'https://pr-21.vh.wellscoped.dev/health');
+    assert.equal(healthUrl('ws://localhost:8787/rooms?x=1'), 'http://localhost:8787/health');
+    assert.equal(healthUrl('not a url'), null);
+});
+
+/** fetch as a browser page at `origin` does it: the answer is unreadable without CORS for that origin */
+const pageFetch = (origin) => async (url, opts = {}) => {
+    const res = await fetch(url, { ...opts, headers: { origin } });
+    if (res.headers.get('access-control-allow-origin') !== origin) throw new TypeError('Failed to fetch (CORS)');
+    return res;
+};
+
+test('the Online button\'s probe: up for a listed page, down for others and for a stopped relay', async () => {
+    const base = `http://127.0.0.1:${server.port}`;
+    const cors = await fetch(`${base}/health`, { headers: { origin: ORIGIN } });
+    assert.equal(cors.headers.get('access-control-allow-origin'), ORIGIN);
+    const other = await fetch(`${base}/health`, { headers: { origin: 'https://evil.example' } });
+    assert.equal(other.headers.get('access-control-allow-origin'), null, 'no CORS for a page the rooms refuse');
+
+    const probe = (origin, u = url) => new RelayRooms({ search: '', url: u, WebSocket: PageSocket(origin), fetch: pageFetch(origin) }).probe();
+    assert.equal(await probe(ORIGIN), true);
+    assert.equal(await probe('https://evil.example'), false);
+
+    const gone = await startRelay({ port: 0, origins: [ORIGIN] });
+    const goneUrl = `ws://127.0.0.1:${gone.port}/rooms`;
+    assert.equal(await probe(ORIGIN, goneUrl), true, 'canary: up while running');
+    await gone.close();
+    assert.equal(await probe(ORIGIN, goneUrl), false, 'down once stopped');
 });
 
 test('a connection over the frame rate has the excess dropped and counted; the others are untouched', async () => {

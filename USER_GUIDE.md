@@ -78,7 +78,7 @@ Welcome to Void Harvest, a fast-paced twin-stick roguelite where you fight waves
   - **XP & Leveling:** XP is shared evenly; both players level up simultaneously and choose skills from their own menus.
 
 ### Online Co-op (up to 4 players)
-- **Where:** the Cassette version of the game (the globe button, "Online Co-op", on the start screen). The Netlify version is single player and local co-op only.
+- **Where:** the globe button, "Online Co-op", on the start screen, in every version of the game (Netlify, vh.wellscoped.dev and Cassette). It shows only while the co-op server is up.
 - **Joining:** one player presses **Create Room** and shares the 5-letter code or invite link; the others type the code and press **Join** (or use **Quick Match**). The host presses **Start Run** once everyone is in.
 - **Gameplay:**
   - Everyone has their own camera and moves with WASD and the mouse as in single player.

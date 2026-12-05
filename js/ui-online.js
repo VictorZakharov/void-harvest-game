@@ -1,12 +1,19 @@
 // ==================== ONLINE CO-OP LOBBY ====================
 // The Online button on the start screen (shown only where a rooms
-// service exists: the Cassette build, or LocalRooms on the dev server)
+// service exists: Cassette's rooms, LocalRooms on the dev server, or a
+// relay, and then only while the relay answers: Netlify's build plays
+// online through Dokci's relay, and hides the button while it is down)
 // and the lobby modal: create / quick match / join by code, then the
 // room roster with the room code, an invite button and Start for the host.
 import { NetSession, MAX_ONLINE_PLAYERS } from './net/NetSession.js';
 import { getRoomsApi } from './net/rooms.js';
 import { escapeHtml, SEAT_COLORS, cleanColor } from './net/util.js';
 import { loadNickname, NICKNAME_MAX } from './net/nickname.js';
+
+/** while the relay is up, how often the menu asks again, ms */
+const PROBE_UP_MS = 30000;
+/** while it is down: the first retry, doubling up to the last, ms */
+const PROBE_DOWN_MS = [10000, 60000];
 
 const ERRORS = {
     not_found: 'No room with that code.',
@@ -41,7 +48,6 @@ export class OnlineUI {
         const btn = this.el('online-btn');
         if (!rooms || rooms.available === false || !btn) return;
         this.rooms = rooms;
-        btn.classList.remove('hidden');
         btn.onclick = () => this.open();
 
         this.el('online-create-btn').onclick = () => this.act('create');
@@ -85,11 +91,49 @@ export class OnlineUI {
         this.el('online-invite-btn').onclick = () => this.invite();
         this.el('close-online-modal').onclick = () => this.close();
 
-        // Opened from an invite link: go straight into that room
+        // A relay may be down: the button shows once it answers (watchRelay)
+        const first = typeof rooms.probe === 'function' ? this.watchRelay() : Promise.resolve(true);
+        if (typeof rooms.probe !== 'function') btn.classList.remove('hidden');
+
+        // Opened from an invite link: go straight into that room (if the
+        // relay is down, the lobby says so rather than the link doing nothing)
         if (rooms.invited) {
-            this.open();
-            this.act('join', rooms.invited);
+            first.then(() => {
+                if (this.game.state !== 'start') return;
+                this.open();
+                this.act('join', rooms.invited);
+            });
         }
+    }
+
+    /**
+     * Asks the relay whether it is up, shows or hides the Online button to
+     * match, and asks again later: every PROBE_UP_MS while up, sooner and
+     * backing off while down. Only on the menu: a run or an open lobby
+     * leaves the button as it is. Resolves after the first answer.
+     */
+    watchRelay() {
+        const btn = this.el('online-btn');
+        let downMs = PROBE_DOWN_MS[0];
+        let first = true; // asked at once: the menu is still setting up (state isn't 'start' yet)
+        const ask = async () => {
+            const idle = first || (this.game.state === 'start' && !this.isOpen() && !document.hidden);
+            first = false;
+            let wait = PROBE_UP_MS;
+            if (idle) {
+                const up = await this.rooms.probe();
+                btn.classList.toggle('hidden', !up);
+                if (up) {
+                    downMs = PROBE_DOWN_MS[0];
+                } else {
+                    wait = downMs;
+                    downMs = Math.min(downMs * 2, PROBE_DOWN_MS[1]);
+                }
+            }
+            clearTimeout(this._probeTimer);
+            this._probeTimer = setTimeout(ask, wait);
+        };
+        return ask();
     }
 
     isOpen() {

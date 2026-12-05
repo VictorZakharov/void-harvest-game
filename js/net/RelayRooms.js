@@ -9,45 +9,92 @@
 // rosters, answers quick-match probes itself, and leaves a dropped
 // connection's rooms for it (server/rooms.mjs). Frames: relayFrame.mjs.
 //
-// The relay is the page's own host at /rooms (`?server=wss://host/rooms`
-// picks another). The connection opens on the first create/join, and
+// The relay is the page's own host at /rooms, or the one the build names
+// (the Netlify build: Dokci's relay, see rooms.js); `?server=wss://host/rooms`
+// picks another. The connection opens on the first create/join, and
 // closing it (a relay restart, a lost network) ends the rooms in it.
+// probe() asks the relay's /health whether it is up, so the Online button
+// shows only while online play works.
 import { LocalRooms, RoomError, randomCode } from './LocalRooms.js';
 import { encodeFrame, decodeFrame } from './relayFrame.mjs';
 
 /** how long a connection or a relay's answer may take, ms */
 const CONNECT_MS = 8000;
 const ANSWER_MS = 5000;
+/** how long the relay's /health may take to answer, ms */
+const PROBE_MS = 5000;
 
-/** The relay's address: `?server=`, else the page's own host at /rooms. */
-export function relayUrl(search) {
+/** The relay's address: `?server=`, else `fallback` (the build's), else the page's own host at /rooms. */
+export function relayUrl(search, fallback) {
     const asked = search.get('server');
     if (asked) return asked;
+    if (fallback) return fallback;
     if (typeof location === 'undefined') return null;
     return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/rooms`;
 }
 
+/** The relay's health address: its WebSocket address with http(s) and /health. */
+export function healthUrl(url) {
+    try {
+        const u = new URL(url);
+        u.protocol = u.protocol === 'wss:' ? 'https:' : 'http:';
+        u.pathname = u.pathname.replace(/\/rooms\/?$/, '') + '/health';
+        u.pathname = u.pathname.replace(/\/\/+/g, '/');
+        u.search = '';
+        return u.href;
+    } catch (e) {
+        return null;
+    }
+}
+
 export class RelayRooms extends LocalRooms {
-    static instance() {
-        if (!RelayRooms._instance) RelayRooms._instance = new RelayRooms();
+    /** @param {Object} [opts] used by the first call only (rooms.js passes the build's relay) */
+    static instance(opts) {
+        if (!RelayRooms._instance) RelayRooms._instance = new RelayRooms(opts);
         return RelayRooms._instance;
     }
 
     /**
      * @param {Object} [opts] LocalRooms' options, and `url` (the relay's
-     *   WebSocket address; else relayUrl()), `WebSocket` (tests in Node)
+     *   WebSocket address, unless `?server=` names one; else the page's
+     *   own host), `WebSocket` and `fetch` (tests in Node)
      */
     constructor(opts = {}) {
         super(opts);
         const search = new URLSearchParams(opts.search !== undefined ? opts.search
             : (typeof location !== 'undefined' ? location.search : ''));
         this.WS = opts.WebSocket || (typeof WebSocket !== 'undefined' ? WebSocket : null);
-        this.url = opts.url || relayUrl(search);
+        this.url = relayUrl(search, opts.url);
         this.available = !!(this.WS && this.url);
+        this.fetch = opts.fetch || (typeof fetch !== 'undefined' ? fetch.bind(globalThis) : null);
         this.ws = null;
         this._connecting = null;
         /** a host's roster may take a round trip over the internet */
         this.joinWaitMs = ANSWER_MS;
+    }
+
+    /**
+     * Whether the relay is up and lets this page open rooms: its /health
+     * answers, as a relay (it counts rooms), to this page. A relay that
+     * doesn't list the page's origin gives it no CORS header, so the fetch
+     * fails and the answer is no, as the WebSocket would be refused.
+     */
+    async probe() {
+        if (!this.available || !this.fetch) return false;
+        const url = healthUrl(this.url);
+        if (!url) return false;
+        const abort = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = abort ? setTimeout(() => abort.abort(), PROBE_MS) : null;
+        try {
+            const res = await this.fetch(url, { cache: 'no-store', signal: abort ? abort.signal : undefined });
+            if (!res.ok) return false;
+            const health = await res.json();
+            return !!health && health.ok === true && typeof health.rooms === 'number';
+        } catch (e) {
+            return false;
+        } finally {
+            if (timer) clearTimeout(timer);
+        }
     }
 
     /** No link until a room is opened (_connect). */

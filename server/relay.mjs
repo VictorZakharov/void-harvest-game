@@ -64,7 +64,12 @@ export function startRelay(opts = {}) {
             return;
         }
         if (path === '/health') {
-            res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+            // A page another host serves (ORIGINS: the Netlify build) asks here whether to show
+            // its Online button, so it may read the answer: the same pages the rooms admit.
+            const origin = req.headers.origin;
+            const cors = origin && originAllowed(origin, req.headers.host, origins)
+                ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : { Vary: 'Origin' };
+            res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...cors });
             res.end(JSON.stringify({ ok: true, ...relay.stats(), dropped }));
             return;
         }
