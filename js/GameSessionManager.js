@@ -71,10 +71,16 @@ export class GameSessionManager {
         }
         game.autoshootOverrideTimer = 0;
 
-        // Show Hint at start (Always, unless training mode)
+        // Show Hint at start (Always, unless training mode), once the run
+        // shows: not over its loading bar
         if (game.ui.showStatusMessage && !game.trainingMode) {
-            const status = game.autoshootEnabled ? "[Q] Autoshoot: ON" : "[Q] Autoshoot: OFF";
-            game.ui.showStatusMessage(status, 3000);
+            const warmup = game.shaderWarmup;
+            const hint = () => {
+                if (game.shaderWarmup !== warmup || game.state !== 'playing') return; // another run, or over
+                const status = game.autoshootEnabled ? "[Q] Autoshoot: ON" : "[Q] Autoshoot: OFF";
+                game.ui.showStatusMessage(status, 3000);
+            };
+            Promise.resolve(warmup).then(hint, hint);
         }
 
         if (!game.gameLoopRunning) {

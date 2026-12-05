@@ -45,6 +45,7 @@ import { LevelUpEffectSystem } from './systems/LevelUpEffectSystem.js';
 import { SkillCardEffectSystem } from './systems/SkillCardEffectSystem.js';
 import { DownedLevelUpDustSystem } from './systems/DownedLevelUpDustSystem.js';
 import { GameSessionManager } from './GameSessionManager.js';
+import { RunLoading } from './ui/RunLoading.js';
 import { EnemyManager } from './entities/EnemyManager.js';
 import { audio } from './audio/index.js';
 
@@ -155,6 +156,7 @@ export class Game {
     this.instancedRenderer = new EnemyInstancedRenderer(this.scene, 15000); // Support up to 3000 enemies
     this.healthBarSystem = new HealthBarSystem(this.scene);
     this.overheadUI = new PlayerOverheadUI(this.scene);
+    this.runLoading = new RunLoading();
     this.minimap = new MinimapSystem(this, this.ui.dom.minimapContainer, this.ui.dom.minimapCanvas);
 
     this.enemySpawner = new EnemySpawner(this.scene, this.enemies, this.healthBarSystem);
@@ -759,8 +761,13 @@ export class Game {
     // Shake applied in CameraSystem update() now, but needs to be called per frame? 
     // Wait, update() does logic. render3D does interpolate.
     // The cameraSystem.update() includes applyShake().
-    // While the run's shaders compile (ShaderWarmup.js), drawing would wait on them
-    if (this.warmingShaders) return;
+    // While the run's shaders compile (ShaderWarmup.js), drawing would wait
+    // on them: the loading bar shows instead
+    if (this.warmingShaders) {
+      this.runLoading.show(this.warmupProgress || 0);
+      return;
+    }
+    this.runLoading.hide();
     this.rendering.render();
   }
 

@@ -419,7 +419,8 @@ export function prewarmTeammates(game, teammates) {
 
 /**
  * Compiles the run's shaders; resolves when they're ready (or after WARMUP_MAX_MS).
- * Sets game.warmingShaders while it runs: render3D draws nothing meanwhile.
+ * Sets game.warmingShaders while it runs: render3D draws nothing meanwhile,
+ * and shows the loading bar instead, from game.warmupProgress (0..1).
  * @returns {Promise<{programs: number, ms: number}>}
  */
 export async function warmUpShaders(game) {
@@ -430,6 +431,9 @@ export async function warmUpShaders(game) {
     const t0 = performance.now();
     const token = {};
     game.warmingShaders = token;
+    game.warmupProgress = 0;
+    // The loading bar's share of each stage (each stage reports 0..1 of its own)
+    const stage = (from, to) => (f) => { game.warmupProgress = from + (to - from) * Math.min(1, Math.max(0, f)); };
     try {
         makeSamples();
         rendering.scene.add(samples);
@@ -456,6 +460,7 @@ export async function warmUpShaders(game) {
         // run's setup and first step to do (and the page its switch to the HUD)
         for (let i = 0; i < 2; i++) await new Promise(r => requestAnimationFrame(r));
         let slice = performance.now();
+        const building = stage(0.02, 0.35);
         for (let i = 0; i < drawables.length; i += WARMUP_BATCH) {
             if (game.warmingShaders !== token) break; // a reset or another start
             if (performance.now() - slice > WARMUP_SLICE_MS) {
@@ -463,6 +468,7 @@ export async function warmUpShaders(game) {
                 slice = performance.now();
             }
             compile(() => renderer.compileAsync(drawablesOnly(drawables.slice(i, i + WARMUP_BATCH)), camera, scene));
+            building(i / drawables.length);
         }
         compile(() => compileShadowDepth(renderer, scene, camera));
         const ready = Promise.all(jobs);
@@ -473,28 +479,39 @@ export async function warmUpShaders(game) {
         // of it, measured), a slice a frame: the textures' upload while the
         // programs compile, then each program's uniform and attribute lists
         // (asking for them waits on the program, so only once it's ready)
-        const slices = async (items, fn) => {
-            for (const item of items) {
+        const slices = async (items, fn, report) => {
+            const list = [...items];
+            for (let k = 0; k < list.length; k++) {
                 if (game.warmingShaders !== token) return;
                 if (performance.now() - slice > WARMUP_SLICE_MS) {
                     await new Promise(r => requestAnimationFrame(r));
                     slice = performance.now();
                 }
-                fn(item);
+                fn(list[k]);
+                if (report) report((k + 1) / list.length);
             }
         };
-        await slices(texturesOf(drawables), (t) => renderer.initTexture(t));
-        await Promise.race([ready, new Promise(r => { timer = setTimeout(r, WARMUP_MAX_MS); })]);
+        await slices(texturesOf(drawables), (t) => renderer.initTexture(t), stage(0.35, 0.45));
+        // The driver compiling: the bar follows how many programs are ready
+        // (three's own readiness check, which compileAsync polls as well)
+        const waiting = stage(0.45, 0.8);
+        let timedOut = false;
+        timer = setTimeout(() => { timedOut = true; }, WARMUP_MAX_MS);
+        while (!compiled && !timedOut && game.warmingShaders === token) {
+            const programs = renderer.info.programs || [];
+            if (programs.length) waiting(programs.filter(p => p.isReady()).length / programs.length);
+            await Promise.race([ready, new Promise(r => requestAnimationFrame(r))]);
+        }
         clearTimeout(timer);
         if (compiled) {
-            await slices(renderer.info.programs || [], (p) => { p.getUniforms(); p.getAttributes(); });
+            await slices(renderer.info.programs || [], (p) => { p.getUniforms(); p.getAttributes(); }, stage(0.8, 0.85));
             // Then each object drawn once, a few a frame, into the buffer the
             // scene is drawn into (the first real frame draws over it): its
             // buffers, vertex setup and the shadow maps are made here, not in
             // the first drawn frame (12-14 ms of it, measured)
             const batches = [];
             for (let i = 0; i < drawables.length; i += PREDRAW_BATCH) batches.push(drawables.slice(i, i + PREDRAW_BATCH));
-            await slices(batches, (batch) => drawOnly(renderer, scene, camera, target, drawables, batch));
+            await slices(batches, (batch) => drawOnly(renderer, scene, camera, target, drawables, batch), stage(0.85, 1));
         }
     } catch (e) {
         console.warn('[warmup] shaders compile on first use instead', e);

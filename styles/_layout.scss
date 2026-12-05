@@ -34,3 +34,45 @@
 #stats-panel {
     display: contents;
 }
+
+// The run's loading bar (js/ui/RunLoading.js): over the HUD, under the
+// modals. Flat on purpose: no glow or shadow (the browser compiles a GPU
+// program for each blur it first draws, and this hides as the run appears).
+.run-loading {
+    position: absolute;
+    inset: 0;
+    z-index: v.$z-modal - 5;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: v.$spacing-md;
+    background: v.$color-black;
+    pointer-events: none;
+}
+
+.run-loading-label {
+    font-family: v.$font-display;
+    font-size: v.$font-size-lg;
+    font-weight: 700;
+    letter-spacing: 6px;
+    text-transform: uppercase;
+    color: rgba(v.$color-primary, 0.8);
+}
+
+.run-loading-track {
+    width: 280px;
+    height: 4px;
+    background: rgba(v.$color-primary, 0.15);
+    overflow: hidden;
+}
+
+.run-loading-fill {
+    width: 100%;
+    height: 100%;
+    background: v.$color-primary;
+    transform: scaleX(0);
+    transform-origin: left center;
+    // No transition: it moves every frame anyway, and a transform
+    // transition's first run cost a 50-60 ms frame (measured)
+}
