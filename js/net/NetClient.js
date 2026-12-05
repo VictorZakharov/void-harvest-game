@@ -101,6 +101,7 @@ export class NetClient {
         const me = this._me();
         if (!me) return;
         const ev = this.events.splice(0, MAX_EVENTS);
+        const light = this.game.lighting.getCursorTarget();
         this.session.sendToHost(encodeState({
             t: Math.round(performance.now()),
             x: me.x, y: me.y,
@@ -109,6 +110,8 @@ export class NetClient {
             vx: (me.vx || 0) / this.lastDtFactor, vy: (me.vy || 0) / this.lastDtFactor,
             f: this.firing,
             rv: this.reviveTarget !== undefined ? this.reviveTarget : -1,
+            // where our cursor light shines, from us: every screen draws it
+            lx: light ? light.x - me.x : 0, ly: light ? light.z - me.y : 0,
             ev
         }));
         this.bytesSent += STATE_BYTES + ev.length * EVENT_BYTES + 96;
@@ -212,6 +215,7 @@ export class NetClient {
                 if (!pl) this.playouts.set(sp.seat, pl = new Playout());
                 pl.feed(snap.time, sp.x, sp.y, sp.vx, sp.vy, sp.angle);
                 p.netAngle = sp.angle;
+                p.netLightOffset = { x: sp.lx, y: sp.ly };
                 p.vx = p.isDowned ? 0 : sp.vx;
                 p.vy = p.isDowned ? 0 : sp.vy;
                 p.netFiring = (sp.flags & PF_FIRING) !== 0;
@@ -453,6 +457,7 @@ export class NetClient {
             }
         }
         g.lighting.update(target, me, null);
+        g.lighting.updateTeammates(g.players, me);
 
         const menuOpen = this.session.menuOpen();
         me.update(menuOpen ? NULL_INPUT : g.input, aimX, aimZ, g.rendering.camYaw || 0, effectiveScale);

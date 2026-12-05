@@ -150,6 +150,7 @@ export class NetHost {
         if (!p || p === this.game.player) return;
         for (const [kind, id] of msg.ev) this.events.push([seat, kind, id]);
         this.remote.set(seat, msg);
+        p.netLightOffset = { x: msg.lx, y: msg.ly };
         const pl = this._playout(seat);
         pl.timeline.heard(msg.t, performance.now());
         pl.playout.feed(msg.t, msg.x, msg.y, msg.vx, msg.vy, msg.a);
@@ -355,7 +356,9 @@ export class NetHost {
                 flags,
                 downedTimer: p.downedTimer, reviveProgress: p.reviveProgress,
                 slow: p.slowEffects.reduce((s, e) => s + e.amount, 0),
-                deflectCharges: p.deflectCharges || 0
+                deflectCharges: p.deflectCharges || 0,
+                // where their cursor light shines, from them (ours from our cursor)
+                ...lightOffset(p, g)
             };
         });
 
@@ -475,4 +478,14 @@ export class NetHost {
             stats: g.stats
         });
     }
+}
+
+/** A player's cursor light, from their position: { lx, ly } for the snapshot. */
+function lightOffset(p, g) {
+    if (p === g.player) {
+        const t = g.lighting.getCursorTarget();
+        return t ? { lx: t.x - p.x, ly: t.z - p.y } : { lx: 0, ly: 0 };
+    }
+    const o = p.netLightOffset;
+    return o ? { lx: o.x, ly: o.y } : { lx: 0, ly: 0 };
 }

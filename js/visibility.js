@@ -1,9 +1,12 @@
 // ==================== FOG OF WAR: WHERE ENEMIES SHOW ====================
 // Enemies (their 3D bodies, health bars and minimap dots) show only inside
 // a light. Your own light is the cursor light; in co-op each teammate's
-// light counts too, so whatever a teammate lights, you see. A teammate's
-// light is a circle of their own size (their Light Radius picks) around
-// them, pushed ahead along their aim, where their torch shines.
+// light counts too, so whatever a teammate lights, you see. Online, a
+// teammate's light is their cursor light, drawn on your screen where it
+// shines on theirs (LightingManager.updateTeammates), of their own size
+// (their Light Radius picks). Until their first report says where, and
+// for local 2P's Personal Light, it is a circle around them, pushed ahead
+// along their aim, where their torch shines.
 
 /** Width of the band where an enemy fades in at a light's edge. */
 export const VIS_FADE = 150;
@@ -20,7 +23,7 @@ export function visibilityRadius(player) {
 function teammateLit(p, local) {
     if (!p || p === local || p.isBledOut || p.health <= 0) return false;
     // Online, everyone carries a torch; local 2P's second player needs Personal Light
-    return !!(p.netRemote || p.hasPersonalLight);
+    return !p.netLeft && !!(p.netRemote || p.hasPersonalLight);
 }
 
 /**
@@ -35,6 +38,7 @@ export function lightSources(players, local, cursor) {
     for (const p of players || []) {
         if (!teammateLit(p, local)) continue;
         const r = visibilityRadius(p);
+        if (p.netLightAt) { out.push({ x: p.netLightAt.x, z: p.netLightAt.z, r }); continue; }
         const cx = p.x + (p.width || 0) / 2;
         const cz = p.y + (p.height || 0) / 2;
         const a = p.angle || 0;

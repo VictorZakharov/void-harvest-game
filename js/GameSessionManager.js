@@ -179,10 +179,14 @@ export class GameSessionManager {
 
         // Create players
         let netLocal = null;
+        if (!game.net) game.lighting.setTeammates([]);
         if (game.net) {
             const made = game.net.createPlayers(game.scene);
             game.players = made.players;
             netLocal = made.local;
+            // Teammates' cursor lights, made now: the lights in the scene are
+            // part of every shader program, compiled before the first frame
+            game.lighting.setTeammates(game.players.filter(p => p !== netLocal));
         } else if (game.isMultiplayer) {
             const c1 = game.playerColors ? game.playerColors[0] : '#00ffff';
             const c2 = game.playerColors ? game.playerColors[1] : '#0088ff';

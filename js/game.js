@@ -567,6 +567,7 @@ export class Game {
     const p1 = this.net ? this.player : (this.players[0] || this.player);
     const p2 = this.net ? null : this.players[1];
     this.lighting.update(targetForLighting, p1, p2);
+    if (this.net) this.lighting.updateTeammates(this.players, this.player);
 
     // Player Updates
     // Online host: own character on keyboard/mouse, remote ones as reported

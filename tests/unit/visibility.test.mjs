@@ -43,3 +43,14 @@ test('a bled-out or dead teammate lights nothing; local P2 needs Personal Light'
     assert.equal(lightSources([me, player({ ...far, netRemote: true, isDowned: true })], me, null).length, 1,
         'a downed teammate still holds their torch');
 });
+
+test("online, a teammate's light is where their cursor light shines once they have said where", () => {
+    const me = player({});
+    const mate = player({ x: 3000, y: 3000, angle: 0, netRemote: true, netLightAt: { x: 2400, z: 3600 } });
+    const lights = lightSources([me, mate], me, { x: 0, z: 0 });
+    assert.deepEqual(lights[1], { x: 2400, z: 3600, r: 540 });
+    assert.equal(visibilityAt(lights, 2400, 3600), 1, 'under their cursor light');
+    assert.equal(visibilityAt(lights, 3010 + 540 * TEAMMATE_AHEAD, 3010), 0, 'not ahead of their body any more');
+    // A teammate who left lights nothing
+    assert.equal(lightSources([me, { ...mate, netLeft: true }], me, null).length, 0);
+});

@@ -18,7 +18,7 @@ import { BIOMES } from '../biomes.js';
 import { Player } from '../entities/Player.js';
 import { CANVAS_WIDTH, CANVAS_HEIGHT } from '../constants.js';
 
-export const PROTOCOL_VERSION = 2; // 2: peers judge their own hits, contacts and shots taken
+export const PROTOCOL_VERSION = 3; // 2: peers judge their own hits, contacts and shots taken; 3: players' cursor lights
 export const MAX_ONLINE_PLAYERS = 4;
 const REVIVE_RANGE = 100;
 const REVIVE_TIME = 2 * 60;

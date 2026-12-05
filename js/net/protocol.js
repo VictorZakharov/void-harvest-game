@@ -27,7 +27,8 @@
 //
 // State (peer -> host, MSG_STATE), 15-20 times a second:
 //   u8 type, u32 sender clock (ms), own position, aim, velocity, trigger,
-//   revive target, u8 nEvents, events[] EVENT_BYTES (u8 kind, u16 id).
+//   revive target, light (i16 x, y from its position: where its cursor
+//   light shines, drawn on every screen), u8 nEvents, events[] EVENT_BYTES (u8 kind, u16 id).
 // Events are what the peer's own game judged since its last report, as
 // its screen showed them (the host applies them as they come):
 //   EV_HIT / EV_HIT_FREEZE  its shot struck enemy `id` (and froze it)
@@ -54,12 +55,12 @@ export const BK_ICE = 2;
 export const BK_DEFLECT = 3; // an enemy shot a player deflected back
 
 export const HEADER_BYTES = 1 + 4 + 4 + 1 + 2 * 7;
-export const PLAYER_BYTES = 1 + 2 + 2 + 1 + 1 + 1 + 2 + 2 + 4 + 4 + 2 + 1 + 2 + 1 + 1 + 1;
+export const PLAYER_BYTES = 1 + 2 + 2 + 1 + 1 + 1 + 2 + 2 + 4 + 4 + 2 + 1 + 2 + 1 + 1 + 1 + 2 + 2;
 export const ENEMY_SPAWN_BYTES = 2 + 1 + 2 + 2 + 2 + 1 + 1;
 export const ENEMY_UPDATE_BYTES = 2 + 2 + 2 + 1;
 export const BULLET_BYTES = 2 + 1 + 1 + 2 + 2 + 2 + 2 + 2 + 1;
 export const ITEM_BYTES = 2 + 1 + 2 + 2 + 1 + 1 + 1;
-export const STATE_BYTES = 1 + 4 + 2 + 2 + 1 + 1 + 1 + 1 + 1 + 1;
+export const STATE_BYTES = 1 + 4 + 2 + 2 + 1 + 1 + 1 + 1 + 1 + 1 + 2 + 2;
 export const EVENT_BYTES = 1 + 2;
 export const MAX_EVENTS = 255;
 
@@ -104,6 +105,7 @@ class Writer {
     }
     u8(x) { this.v.setUint8(this.o, x); this.o += 1; }
     i8(x) { this.v.setInt8(this.o, clamp(Math.round(x), -128, 127)); this.o += 1; }
+    i16(x) { this.v.setInt16(this.o, clamp(Math.round(x), -32768, 32767), true); this.o += 2; }
     u16(x) { this.v.setUint16(this.o, clamp(Math.round(x), 0, 65535), true); this.o += 2; }
     u32(x) { this.v.setUint32(this.o, x >>> 0, true); this.o += 4; }
     f32(x) { this.v.setFloat32(this.o, x, true); this.o += 4; }
@@ -117,6 +119,7 @@ class Reader {
     }
     u8() { const x = this.v.getUint8(this.o); this.o += 1; return x; }
     i8() { const x = this.v.getInt8(this.o); this.o += 1; return x; }
+    i16() { const x = this.v.getInt16(this.o, true); this.o += 2; return x; }
     u16() { const x = this.v.getUint16(this.o, true); this.o += 2; return x; }
     u32() { const x = this.v.getUint32(this.o, true); this.o += 4; return x; }
     f32() { const x = this.v.getFloat32(this.o, true); this.o += 4; return x; }
@@ -166,6 +169,7 @@ export function encodeSnapshot(snap) {
         w.u8(clamp(Math.round(p.reviveProgress), 0, 255));
         w.u8(clamp(Math.round(p.slow * 100), 0, 255));
         w.u8(Math.min(255, p.deflectCharges | 0));
+        w.i16(p.lx || 0); w.i16(p.ly || 0);
     }
     for (const e of snap.enemySpawns) {
         w.u16(e.id);
@@ -233,7 +237,8 @@ export function decodeSnapshot(bytes) {
             downedTimer: r.u16(),
             reviveProgress: r.u8(),
             slow: r.u8() / 100,
-            deflectCharges: r.u8()
+            deflectCharges: r.u8(),
+            lx: r.i16(), ly: r.i16()
         });
     }
     for (let i = 0; i < nES; i++) {
@@ -288,6 +293,7 @@ export function encodeState(s) {
     w.i8(s.vx * VEL_SCALE); w.i8(s.vy * VEL_SCALE);
     w.u8(s.f ? 1 : 0);
     w.u8(s.rv >= 0 ? s.rv : 255);
+    w.i16(s.lx || 0); w.i16(s.ly || 0);
     w.u8(n);
     for (let i = 0; i < n; i++) {
         w.u8(ev[i][0]);
@@ -305,8 +311,9 @@ export function decodeState(bytes) {
     const vx = r.i8() / VEL_SCALE, vy = r.i8() / VEL_SCALE;
     const f = r.u8() === 1;
     const rv = r.u8();
+    const lx = r.i16(), ly = r.i16();
     const n = r.u8();
     const ev = [];
     for (let i = 0; i < n; i++) ev.push([r.u8(), r.u16()]);
-    return { t, x, y, a, vx, vy, f, rv: rv === 255 ? -1 : rv, ev };
+    return { t, x, y, a, vx, vy, f, rv: rv === 255 ? -1 : rv, lx, ly, ev };
 }

@@ -28,6 +28,7 @@ const player = (fields = {}) => ({
     seat: 2, x: 1234.56, y: 4321.12, angle: -2.5, vx: 3.1, vy: -1.7,
     health: 87.3, maxHealth: 160, xp: 12.5, xpToLevel: 33.75, level: 7,
     flags: PF_DOWNED | PF_FIRING, downedTimer: 1500, reviveProgress: 64, slow: 0.45, deflectCharges: 3,
+    lx: -640, ly: 355,
     ...fields
 });
 
@@ -118,8 +119,8 @@ test('record sizes are what the byte budget counts', () => {
     assert.equal(snapshotFixedBytes(snap), expected - 2 * ENEMY_UPDATE_BYTES);
     // The numbers the bandwidth design rests on
     assert.equal(ENEMY_UPDATE_BYTES, 7);
-    assert.equal(PLAYER_BYTES, 28);
-    assert.equal(STATE_BYTES, 15);
+    assert.equal(PLAYER_BYTES, 32);
+    assert.equal(STATE_BYTES, 19);
     assert.equal(EVENT_BYTES, 3);
 });
 
@@ -161,7 +162,7 @@ test('player fields clamp: huge health, velocity, slow and charges stay in range
 });
 
 test('a peer state report round-trips, with no revive target as -1', () => {
-    const s = { t: 4000000123, x: 2222.2, y: 1111.1, a: 2.9, vx: -2, vy: 0.5, f: true, rv: 3 };
+    const s = { t: 4000000123, x: 2222.2, y: 1111.1, a: 2.9, vx: -2, vy: 0.5, f: true, rv: 3, lx: 812.4, ly: -97.6 };
     const bytes = encodeState(s);
     assert.equal(bytes.length, STATE_BYTES);
     assert.deepEqual(decodeState(bytes).ev, [], 'no events');
@@ -174,6 +175,8 @@ test('a peer state report round-trips, with no revive target as -1', () => {
     near(d.vx, -2, 1 / 16, 'vx');
     assert.equal(d.f, true);
     assert.equal(d.rv, 3);
+    assert.equal(d.lx, 812, 'where its cursor light shines, from it (whole units)');
+    assert.equal(d.ly, -98);
     assert.equal(decodeState(encodeState({ ...s, f: false, rv: -1 })).rv, -1);
 });
 
@@ -192,4 +195,12 @@ test('a state report carries the hits, contacts and shots its game judged', () =
 test('the wrong message type is refused, not misread', () => {
     assert.equal(decodeSnapshot(encodeState({ x: 0, y: 0, a: 0, vx: 0, vy: 0, f: false, rv: -1 })), null);
     assert.equal(decodeState(encodeSnapshot(emptySnap())), null);
+});
+
+test('each player row carries where their cursor light shines, from them; far offsets clamp', () => {
+    const d = decodeSnapshot(encodeSnapshot(emptySnap({ players: [player(), player({ seat: 1, lx: 99999, ly: -99999 })] }))).players;
+    assert.equal(d[0].lx, -640);
+    assert.equal(d[0].ly, 355);
+    assert.equal(d[1].lx, 32767);
+    assert.equal(d[1].ly, -32768);
 });

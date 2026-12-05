@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 
+/** Share of the way a teammate's light moves toward their latest report each tick (144 a second). */
+const TEAMMATE_LIGHT_EASE = 0.12;
+
 /**
  * Manages game lighting, including the cursor spotlight, 
  * ambient light, and the interactive aiming reticle.
@@ -13,6 +16,8 @@ export class LightingManager {
         this.cursorLight = null;
         this.cursorGlow = null;
         this.p2Light = null; // New P2 Light
+        /** Online: a cursor light per teammate, where theirs shines ({ player, light }[]). */
+        this.teammateLights = [];
         this.reticle = null;
         this.reticleShadow = null;
         this.dirLight = null;
@@ -201,6 +206,69 @@ export class LightingManager {
 
         if (this.cursorGlow) {
             this.cursorGlow.distance = 900 * radiusMultiplier;
+        }
+    }
+
+    /**
+     * Online: one cursor light per teammate, like ours, without a shadow
+     * (each shadow-mapped light is one more scene pass). Called when a run's
+     * players are made, before its shaders are compiled: the number of
+     * lights is part of every program, so it doesn't change mid-run (a
+     * light no one needs goes dark, it isn't removed).
+     * @param {object[]} players the teammates (not this screen's player)
+     */
+    setTeammates(players) {
+        while (this.teammateLights.length > players.length) {
+            const { light } = this.teammateLights.pop();
+            this.scene.remove(light, light.target);
+            light.dispose();
+        }
+        while (this.teammateLights.length < players.length) {
+            const light = new THREE.SpotLight(0xffffff, 0);
+            light.angle = Math.PI / 3;
+            light.penumbra = 0.5;
+            light.decay = 1.0;
+            light.castShadow = false;
+            this.scene.add(light, light.target);
+            this.teammateLights.push({ player: null, light });
+        }
+        players.forEach((p, i) => {
+            const t = this.teammateLights[i];
+            t.player = p;
+            t.light.intensity = 0;
+            p.netLightAt = null;
+        });
+    }
+
+    /**
+     * Online: moves each teammate's light to where theirs shines (their
+     * report: an offset from them, laid on their copy here), eased so it
+     * glides between reports, sized by their own Light Radius picks.
+     * Sets player.netLightAt { x, z }: where enemies show for them too
+     * (visibility.js).
+     */
+    updateTeammates(players, local) {
+        for (const t of this.teammateLights) {
+            const p = t.player;
+            const lit = p && players.includes(p) && p !== local && !p.netLeft && !p.isBledOut && p.health > 0 && p.netLightOffset;
+            if (!lit) {
+                t.light.intensity = 0;
+                if (p) p.netLightAt = null;
+                continue;
+            }
+            const x = p.x + p.netLightOffset.x;
+            const z = p.y + p.netLightOffset.y;
+            const at = p.netLightAt;
+            if (!at) p.netLightAt = { x, z };
+            else {
+                at.x += (x - at.x) * TEAMMATE_LIGHT_EASE;
+                at.z += (z - at.z) * TEAMMATE_LIGHT_EASE;
+            }
+            const mult = 1 + (p.lightRadiusBonus || 0);
+            t.light.position.set(p.netLightAt.x, 300 * mult, p.netLightAt.z);
+            t.light.target.position.set(p.netLightAt.x, 0, p.netLightAt.z);
+            t.light.intensity = 800 * mult;
+            t.light.distance = 3000 * mult;
         }
     }
 
