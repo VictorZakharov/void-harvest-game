@@ -53,10 +53,27 @@ test('the Cassette build loads the SDK first and ships its manifest', { timeout:
     assert.ok(tag > 0);
     assert.ok(!/<script/.test(head.slice(0, tag)), 'with no script before it');
     const manifest = JSON.parse(readFileSync(join(b.dir, 'cassette.json'), 'utf8'));
-    assert.deepEqual(manifest, { entry: 'index.html' });
+    assert.deepEqual(manifest, { entry: 'index.html', player: { handle: 'top-left' } }, 'Cassette\'s controls tab is off the minimap');
     assert.ok(existsSync(join(b.dir, 'index.html')));
     assert.ok(!b.bundle.includes('void-harvest-local-rooms'), 'LocalRooms is not bundled');
     assert.ok(b.bundle.includes('__cassetteClient'), 'online play uses the Cassette client');
+});
+
+test('the Cassette build ships its own fonts and asks no other host for anything', { timeout: 180000 }, () => {
+    const b = build(['--env', 'cassette'], 'dist-cassette');
+    // The frame's CSP allows only Cassette's hosts: Google Fonts would fail there
+    const urls = [...b.html.matchAll(/(?:src|href)="([^"]+)"/g)].map(m => m[1]).filter(u => /^(https?:)?\/\//.test(u));
+    assert.deepEqual(urls, [SDK], `the SDK is the only outside address: ${urls}`);
+    const css = readdirSync(b.dir).filter(f => /^styles\.[0-9a-f]{8}\.css$/.test(f));
+    assert.equal(css.length, 1);
+    const sheet = readFileSync(join(b.dir, css[0]), 'utf8');
+    assert.ok(!sheet.includes('fonts.googleapis') && !sheet.includes('fonts.gstatic'), 'no Google Fonts');
+    const fonts = [...sheet.matchAll(/url\(([^)]+\.woff2)\)/g)].map(m => m[1].replace(/["']/g, ''));
+    for (const family of ['orbitron', 'rajdhani']) assert.ok(fonts.some(f => f.includes(family)), `${family} is bundled`);
+    for (const f of fonts) {
+        assert.ok(!f.startsWith('/') && !/^https?:/.test(f), `relative path: ${f}`);
+        assert.ok(existsSync(join(b.dir, f)), `${f} is in the build`);
+    }
 });
 
 test('the online build (Dokci) opens rooms on its own server, with no Cassette SDK', { timeout: 180000 }, () => {

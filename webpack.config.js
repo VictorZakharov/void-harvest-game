@@ -7,7 +7,8 @@ const MiniCssExtractPlugin = require('mini-css-extract-plugin');
 // (it swaps browser storage for cloud saves before anything reads it) and
 // a cassette.json manifest next to index.html. See CASSETTE.md.
 const CASSETTE_SDK = 'https://cassette.gg/sdk/v2-shim.js';
-const CASSETTE_MANIFEST = { entry: 'index.html' };
+// Cassette's controls tab defaults to the top-right corner, over the minimap; top-left has only the FPS counter.
+const CASSETTE_MANIFEST = { entry: 'index.html', player: { handle: 'top-left' } };
 
 class CassettePlugin {
     apply(compiler) {
@@ -57,6 +58,12 @@ module.exports = (env = {}, argv) => {
         },
         module: {
             rules: [
+                {
+                    // Bundled fonts (js/main.js): woff2 only is enough for every browser the game runs in
+                    test: /\.woff2?$/,
+                    type: 'asset/resource',
+                    generator: { filename: 'fonts/[name].[contenthash:8][ext]' },
+                },
                 {
                     test: /\.css$/,
                     use: [

@@ -53,6 +53,13 @@ Run it locally like this: `npm run serve:online` and open `http://localhost:8787
 
 You need a Cassette developer account. Publishing goes through Cassette's publishing API: the MCP server at `https://cassette.gg/mcp/publish` (an agent can drive it), or plain HTTPS at `https://cassette.gg/v1`.
 
+**Published** (2026-12-05): slug `void-harvest`, studio `victorzakharov`, free, rated 7+. Store page: https://cassette.gg/g/void-harvest. Build 1 went into Cassette's listing review with its store media.
+
+What Cassette's frame needs from the build, and where the build provides it:
+- **No outside hosts.** The frame's CSP allows only Cassette's, so the fonts (Orbitron, Rajdhani) are bundled from `@fontsource` (`js/main.js`) instead of loaded from Google Fonts. `tests/build/builds.test.mjs` fails if the Cassette build asks any other host for anything.
+- **Cassette's controls tab** goes top-left (`player.handle` in the manifest, `webpack.config.js`); its default, top-right, covers the minimap.
+- When you check `https://cassette.gg/play/void-harvest` with Cassette's build-check script, expect errors from Cassette's own page that aren't the game's: its Cloudflare analytics beacon (`static.cloudflareinsights.com`, `/cdn-cgi/rum`) is blocked by its own CSP and CORS, and the CSP report that follows answers 415. Errors from inside the game frame are the game's.
+
 ### First release
 
 1. **Build and zip.**
@@ -79,16 +86,16 @@ You need a Cassette developer account. Publishing goes through Cassette's publis
    - **Online** → **Create Room** works, and a second account (or a friend) can join with the code or invite link
    - a run starts for both, level-up picks show for everyone, and game over returns to the room
 
-7. **Add store media** with `PUT /v1/games/{slug}/metadata`:
-   - box art, 2:3, at least 600×900
+7. **Add store media.** The pictures are files inside the build's zip, under `media/`, named by their paths in the metadata's `media` block; then `PUT /v1/games/{slug}/metadata` with that block sends the page to review:
+   - box art, 2:3, at least 600×900, with the title as drawn lettering (capitals at least a tenth of the height, so it reads at 150 px wide)
    - icon, square, at least 512×512
-   - at least 3 screenshots, at least 1280×720 (the README screenshots in `screenshots/` are a start)
+   - at least 3 screenshots, at least 1280×720, from the real game
 
 8. **Share** the `shareUrl` from the game record (`https://cassette.gg/g/{slug}`).
 
 ### Updates
 
-Run `npm run build:cassette`, zip again, and upload a new build (step 5). It goes live once its scan passes. To roll back, promote an earlier build: `POST /v1/games/{slug}/builds/{n}/promote`.
+Run `npm run build:cassette`, zip again, and upload a new build (step 5). It goes live once its scan passes; on an approved game an update needs no review, and the store page keeps its media from the build it was approved with, so an update's zip doesn't need `media/`. To roll back, promote an earlier build: `POST /v1/games/{slug}/builds/{n}/promote`.
 
 When the snapshot format or message set changes in a way old clients can't read, raise `PROTOCOL_VERSION` in `js/net/NetSession.js`. Players on different versions then see "That room runs a different version of the game" instead of a broken run.
 

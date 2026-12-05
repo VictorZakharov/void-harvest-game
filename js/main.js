@@ -1,4 +1,13 @@
 // ==================== INITIALIZE GAME ====================
+// The fonts ship with the game (Fontsource, SIL OFL 1.1), latin only:
+// Cassette runs builds in an isolated frame, and no build should depend on
+// another site to draw its text
+import '@fontsource/orbitron/latin-500.css';
+import '@fontsource/orbitron/latin-700.css';
+import '@fontsource/orbitron/latin-900.css';
+import '@fontsource/rajdhani/latin-500.css';
+import '@fontsource/rajdhani/latin-600.css';
+import '@fontsource/rajdhani/latin-700.css';
 import '../styles/main.scss';
 import { Game } from './game.js';
 
