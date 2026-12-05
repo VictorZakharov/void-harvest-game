@@ -52,6 +52,8 @@ Run it locally like this: `npm run serve` and open `http://localhost:8787/?name=
 
 You need a Cassette developer account. Publishing goes through Cassette's publishing API: the MCP server at `https://cassette.gg/mcp/publish` (an agent can drive it), or plain HTTPS at `https://cassette.gg/v1`.
 
+**Publishing this or another game:** follow [docs/cassette-publishing.md](docs/cassette-publishing.md), the playbook from Void Harvest's first release: what the human decides, making a build run in Cassette's frame, pairing, store pictures (Codex box art and `scripts/cassette/box-title.mjs` lettering), metadata, the browser check and its expected Cassette-side errors. `scripts/cassette/api.mjs` makes the authorised API calls.
+
 **Published** (2026-12-05): slug `void-harvest`, studio `victorzakharov`, free, rated 7+. Store page: https://cassette.gg/g/void-harvest. Build 1 went into Cassette's listing review with its store media.
 
 What Cassette's frame needs from the build, and where the build provides it:

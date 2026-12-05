@@ -4,6 +4,8 @@
 **Read `CLAUDE.md` first.** It contains the complete architectural map, file responsibilities, and style guides.
 This file serves as a **Speed Supplement** covering recent refactors, critical specific logic, and "gotchas".
 
+**Publishing a game to Cassette** (this one or another): [docs/cassette-publishing.md](docs/cassette-publishing.md).
+
 ## 🛠️ Recent Architecture Changes (Dec 2025)
 
 ### 1. Pause Screen Refactor
