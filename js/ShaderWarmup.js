@@ -283,6 +283,27 @@ export function warmBadgePop(doc = globalThis.document) {
     });
 }
 
+/**
+ * Fades the status message (DOMCache: grey text with a soft dark
+ * text-shadow) in to 1 % and out again, once, while the menu shows. Its
+ * first real showing, the autoshoot hint as a run appears, compiled a GPU
+ * program for the shadowed text in that frame (40 ms, traced: Graphite
+ * "PerEdgeAAQuad + ImageShaderClamp + AlphaOnlyPaintColor"). Faded through
+ * its own opacity transition, as it is for real: the browser runs that on
+ * the compositor, drawing the text at full opacity (the same program), where
+ * a still 1 % opacity draws it through a layer (another program).
+ */
+export function warmStatusMessage(el, text = '[Q] Autoshoot: ON') {
+    const win = el && el.ownerDocument && el.ownerDocument.defaultView;
+    if (!win || !win.requestAnimationFrame || el.style.opacity === '1') return;
+    el.textContent = text;
+    win.requestAnimationFrame(() => win.requestAnimationFrame(() => {
+        if (el.style.opacity === '1') return; // a run started and showed it
+        el.style.opacity = '0.01';
+        win.setTimeout(() => { if (el.style.opacity === '0.01') el.style.opacity = '0'; }, 800);
+    }));
+}
+
 /** How many frames the dust warm-up stays drawn. */
 const DUST_WARM_FRAMES = 3;
 
@@ -418,9 +439,52 @@ export function prewarmTeammates(game, teammates) {
 }
 
 /**
+ * The warm-up's stages, in order, as the loading bar shows them. Each
+ * stage's weight is its usual time in ms (solo, 144 Hz, game.warmupTimings),
+ * so the bar moves at an even pace; `count` names what done/total count.
+ * A stage that takes no time (shaders the lobby already compiled) is
+ * passed over; the bar glides over it (RunLoading).
+ */
+export const WARMUP_STAGES = [
+    { id: 'start', label: 'Starting the run', weight: 15 },
+    { id: 'build', label: 'Building shaders', count: 'objects', weight: 80 },
+    { id: 'textures', label: 'Uploading textures', count: 'textures', weight: 10 },
+    { id: 'compile', label: 'Compiling shaders', count: 'shaders', weight: 160 },
+    { id: 'link', label: 'Linking shaders', count: 'shaders', weight: 10 },
+    { id: 'predraw', label: 'Preparing the scene', count: 'objects', weight: 170 }
+];
+
+/**
+ * Sets game.warmupStatus { stage, label, count, done, total } and
+ * game.warmupProgress (0..1, weighted by stage), and times each stage
+ * into game.warmupTimings (ms) for the lab.
+ */
+function reportStage(game, id, done, total) {
+    const weights = WARMUP_STAGES.reduce((a, st) => a + st.weight, 0);
+    let before = 0;
+    let stage = null;
+    for (const st of WARMUP_STAGES) {
+        if (st.id === id) { stage = st; break; }
+        before += st.weight;
+    }
+    if (!stage) return;
+    const now = performance.now();
+    const status = game.warmupStatus;
+    if (!status || status.stage !== id) {
+        if (status && game.warmupTimings) game.warmupTimings[status.stage] = Math.round(now - status.since);
+        game.warmupStatus = { stage: id, label: stage.label, count: stage.count || '', done, total, since: now };
+    } else {
+        status.done = done;
+        status.total = total;
+    }
+    const f = total > 0 ? Math.min(1, Math.max(0, done / total)) : 0;
+    game.warmupProgress = (before + stage.weight * f) / weights;
+}
+
+/**
  * Compiles the run's shaders; resolves when they're ready (or after WARMUP_MAX_MS).
  * Sets game.warmingShaders while it runs: render3D draws nothing meanwhile,
- * and shows the loading bar instead, from game.warmupProgress (0..1).
+ * and shows the loading bar instead (game.warmupStatus, game.warmupProgress).
  * @returns {Promise<{programs: number, ms: number}>}
  */
 export async function warmUpShaders(game) {
@@ -431,9 +495,10 @@ export async function warmUpShaders(game) {
     const t0 = performance.now();
     const token = {};
     game.warmingShaders = token;
-    game.warmupProgress = 0;
-    // The loading bar's share of each stage (each stage reports 0..1 of its own)
-    const stage = (from, to) => (f) => { game.warmupProgress = from + (to - from) * Math.min(1, Math.max(0, f)); };
+    game.warmupStatus = null;
+    game.warmupTimings = {};
+    reportStage(game, 'start', 0, 1);
+    const stage = (id) => (done, total) => reportStage(game, id, done, total);
     try {
         makeSamples();
         rendering.scene.add(samples);
@@ -458,9 +523,12 @@ export async function warmUpShaders(game) {
         scene.traverse(o => { if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && o.material) drawables.push(o); });
         // Not in the Start click, nor the frame after it: they have the
         // run's setup and first step to do (and the page its switch to the HUD)
-        for (let i = 0; i < 2; i++) await new Promise(r => requestAnimationFrame(r));
+        for (let i = 0; i < 2; i++) {
+            await new Promise(r => requestAnimationFrame(r));
+            reportStage(game, 'start', i + 1, 2);
+        }
         let slice = performance.now();
-        const building = stage(0.02, 0.35);
+        const building = stage('build');
         for (let i = 0; i < drawables.length; i += WARMUP_BATCH) {
             if (game.warmingShaders !== token) break; // a reset or another start
             if (performance.now() - slice > WARMUP_SLICE_MS) {
@@ -468,7 +536,7 @@ export async function warmUpShaders(game) {
                 slice = performance.now();
             }
             compile(() => renderer.compileAsync(drawablesOnly(drawables.slice(i, i + WARMUP_BATCH)), camera, scene));
-            building(i / drawables.length);
+            building(Math.min(i + WARMUP_BATCH, drawables.length), drawables.length);
         }
         compile(() => compileShadowDepth(renderer, scene, camera));
         const ready = Promise.all(jobs);
@@ -488,36 +556,48 @@ export async function warmUpShaders(game) {
                     slice = performance.now();
                 }
                 fn(list[k]);
-                if (report) report((k + 1) / list.length);
+                if (report) report(k + 1, list.length);
             }
         };
-        await slices(texturesOf(drawables), (t) => renderer.initTexture(t), stage(0.35, 0.45));
+        const textures = texturesOf(drawables);
+        reportStage(game, 'textures', 0, textures.size);
+        await slices(textures, (t) => renderer.initTexture(t), stage('textures'));
         // The driver compiling: the bar follows how many programs are ready
         // (three's own readiness check, which compileAsync polls as well)
-        const waiting = stage(0.45, 0.8);
+        const waiting = stage('compile');
+        reportStage(game, 'compile', 0, (renderer.info.programs || []).length || 1);
         let timedOut = false;
         timer = setTimeout(() => { timedOut = true; }, WARMUP_MAX_MS);
         while (!compiled && !timedOut && game.warmingShaders === token) {
             const programs = renderer.info.programs || [];
-            if (programs.length) waiting(programs.filter(p => p.isReady()).length / programs.length);
+            if (programs.length) waiting(programs.filter(p => p.isReady()).length, programs.length);
             await Promise.race([ready, new Promise(r => requestAnimationFrame(r))]);
         }
         clearTimeout(timer);
         if (compiled) {
-            await slices(renderer.info.programs || [], (p) => { p.getUniforms(); p.getAttributes(); }, stage(0.8, 0.85));
+            const programs = renderer.info.programs || [];
+            reportStage(game, 'link', 0, programs.length);
+            await slices(programs, (p) => { p.getUniforms(); p.getAttributes(); }, stage('link'));
             // Then each object drawn once, a few a frame, into the buffer the
             // scene is drawn into (the first real frame draws over it): its
             // buffers, vertex setup and the shadow maps are made here, not in
             // the first drawn frame (12-14 ms of it, measured)
             const batches = [];
             for (let i = 0; i < drawables.length; i += PREDRAW_BATCH) batches.push(drawables.slice(i, i + PREDRAW_BATCH));
-            await slices(batches, (batch) => drawOnly(renderer, scene, camera, target, drawables, batch), stage(0.85, 1));
+            reportStage(game, 'predraw', 0, drawables.length);
+            await slices(batches, (batch) => drawOnly(renderer, scene, camera, target, drawables, batch),
+                (k) => reportStage(game, 'predraw', Math.min(k * PREDRAW_BATCH, drawables.length), drawables.length));
         }
     } catch (e) {
         console.warn('[warmup] shaders compile on first use instead', e);
     } finally {
         if (samples) rendering.scene.remove(samples);
-        if (game.warmingShaders === token) game.warmingShaders = null;
+        if (game.warmingShaders === token) {
+            const status = game.warmupStatus;
+            if (status) game.warmupTimings[status.stage] = Math.round(performance.now() - status.since);
+            game.warmupProgress = 1;
+            game.warmingShaders = null;
+        }
     }
     return { programs: renderer.info.programs ? renderer.info.programs.length : 0, ms: Math.round(performance.now() - t0) };
 }

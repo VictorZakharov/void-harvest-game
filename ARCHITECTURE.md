@@ -56,10 +56,10 @@ js/
 │   ├── UIUtils.js           - Shared UI formatting and helper functions
 │   ├── UI3DRenderer.js      - 3D rendering context for UI elements (cards)
 │   ├── HealthBarSystem.js   - Optimized planar HTML overlay for health bars
-│   ├── RunLoading.js        - The loading bar shown while a run's shaders get ready (never a black screen)
+│   ├── RunLoading.js        - The loading screen while a run gets ready: a bar that glides over the warm-up's time-weighted progress (speed-capped, no CSS animation) and the stage with its count; warmed in the menu so its first showing builds no GPU programs
 │   └── canvasRect.js        - The game canvas's page rect, cached until resize/scroll (reading it each frame forced a layout)
 ├── biomes.js                - Environment configuration (fog, ground, weather)
-├── ShaderWarmup.js          - Readies a run before its first drawn frame, a slice (2 ms) a frame: compiles its shader programs, uploads its textures, reads each program's uniforms and draws each object once offscreen (no first-enemy/pickup stalls, a 5 ms first frame); in the menu it makes the warm-up's samples in idle time and plays the level badge's pop and the level-up dust unseen (no first level-up stall: the browser compiles its own GPU programs for CSS filters and 2D canvases on first draw); reports its progress (game.warmupProgress) for the loading bar; in the online lobby compiles the run's programs for its teammates' lights (prewarmTeammates)
+├── ShaderWarmup.js          - Readies a run before its first drawn frame, a slice (2 ms) a frame: compiles its shader programs, uploads its textures, reads each program's uniforms and draws each object once offscreen (no first-enemy/pickup stalls, a 5 ms first frame); in the menu it makes the warm-up's samples in idle time and plays the level badge's pop and the level-up dust unseen (no first level-up stall: the browser compiles its own GPU programs for CSS filters and 2D canvases on first draw); reports its stage, counts and time-weighted progress (WARMUP_STAGES, game.warmupStatus/warmupProgress/warmupTimings) for the loading screen; in the online lobby compiles the run's programs for its teammates' lights (prewarmTeammates)
 ├── visibility.js            - Fog of war: where enemies show (cursor light + teammates' lights)
 ├── constants.js             - Global game constants and balancing parameters
 ├── entities.js              - Centralized export point for entity classes

@@ -37,31 +37,49 @@
 
 // The run's loading bar (js/ui/RunLoading.js): over the HUD, under the
 // modals. Flat on purpose: no glow or shadow (the browser compiles a GPU
-// program for each blur it first draws, and this hides as the run appears).
+// program for each blur it first draws, and this hides as the run appears),
+// and no CSS transition (moved from script every frame).
 .run-loading {
     position: absolute;
     inset: 0;
     z-index: v.$z-modal - 5;
     display: flex;
-    flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: v.$spacing-md;
     background: v.$color-black;
     pointer-events: none;
 }
 
-.run-loading-label {
+.run-loading-box {
+    width: 320px;
+    height: 64px;
+    contain: strict; // its text changes relayout only this box
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.run-loading-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
     font-family: v.$font-display;
-    font-size: v.$font-size-lg;
     font-weight: 700;
+    color: rgba(v.$color-primary, 0.85);
+}
+
+.run-loading-label {
+    font-size: v.$font-size-lg;
     letter-spacing: 6px;
     text-transform: uppercase;
-    color: rgba(v.$color-primary, 0.8);
+}
+
+.run-loading-pct {
+    font-size: v.$font-size-md;
+    font-variant-numeric: tabular-nums;
 }
 
 .run-loading-track {
-    width: 280px;
     height: 4px;
     background: rgba(v.$color-primary, 0.15);
     overflow: hidden;
@@ -73,6 +91,15 @@
     background: v.$color-primary;
     transform: scaleX(0);
     transform-origin: left center;
-    // No transition: it moves every frame anyway, and a transform
-    // transition's first run cost a 50-60 ms frame (measured)
+    will-change: transform; // its own layer: moving it each frame repaints nothing
+}
+
+.run-loading-status {
+    font-family: v.$font-ui;
+    font-size: v.$font-size-lg;
+    font-weight: 600;
+    letter-spacing: 1px;
+    color: rgba(v.$color-white, 0.6);
+    white-space: pre;
+    font-variant-numeric: tabular-nums;
 }

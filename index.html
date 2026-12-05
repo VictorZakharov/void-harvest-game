@@ -16,9 +16,15 @@
     <div id="game-container">
         <canvas id="gameCanvas"></canvas>
         <!-- Shown while a run's shaders get ready (js/ui/RunLoading.js) -->
-        <div id="run-loading" class="run-loading hidden" aria-live="polite">
-            <div class="run-loading-label">Loading</div>
-            <div class="run-loading-track"><div class="run-loading-fill"></div></div>
+        <div id="run-loading" class="run-loading hidden">
+            <div class="run-loading-box">
+                <div class="run-loading-head">
+                    <span class="run-loading-label">Loading</span>
+                    <span class="run-loading-pct">0%</span>
+                </div>
+                <div class="run-loading-track"><div class="run-loading-fill"></div></div>
+                <div class="run-loading-status" aria-live="polite">Starting the run</div>
+            </div>
         </div>
         <div id="ui-overlay">
             <!-- Split HUD Panels -->
