@@ -6,7 +6,7 @@
 // level-up round, enemy count). Prints each frame over the bar and what
 // it coincided with.
 //
-//   npm run build:online && node tests/lab/startup-hitches.mjs [--players 2 | --solo] [--seconds 20] [--bar 50] [--menu 0] [--headed]
+//   npm run build:online && node tests/lab/startup-hitches.mjs [--players 2 | --solo] [--seconds 20] [--bar 50] [--menu 0] [--headed] [--dist dist-online]
 //
 // --menu S waits S seconds in the menu before starting, as a player would
 // (the menu warms some GPU work up: js/ShaderWarmup.js warmBadgePop).
@@ -74,7 +74,7 @@ function recorder() {
     requestAnimationFrame(tick);
 }
 
-const server = await startRelay({ port: 0, publicDir: join(ROOT, 'dist-online') });
+const server = await startRelay({ port: 0, publicDir: join(ROOT, arg('dist', 'dist-online')) });
 const base = `http://localhost:${server.port}`;
 const browser = await chromium.launch({
     channel: process.env.E2E_BROWSER || 'msedge',
@@ -152,3 +152,5 @@ try {
     await Promise.race([browser.close(), new Promise(r => setTimeout(r, 10000))]);
     await server.close();
 }
+// Edge's pipes can keep Node waiting after a close that timed out: all is printed by now
+process.exit(process.exitCode ?? 0);

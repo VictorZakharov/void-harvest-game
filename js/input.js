@@ -1,5 +1,6 @@
 // ==================== INPUT HANDLER ====================
 import { CANVAS_WIDTH, CANVAS_HEIGHT } from './constants.js';
+import { canvasRect as readCanvasRect } from './ui/canvasRect.js';
 
 export class InputHandler {
     constructor(canvas) {
@@ -90,7 +91,7 @@ export class InputHandler {
     }
 
     updateMousePosition(e, canvas) {
-        const rect = canvas.getBoundingClientRect();
+        const rect = readCanvasRect(canvas);
         const scaleX = CANVAS_WIDTH / rect.width;
         const scaleY = CANVAS_HEIGHT / rect.height;
         this.mouseX = (e.clientX - rect.left) * scaleX;

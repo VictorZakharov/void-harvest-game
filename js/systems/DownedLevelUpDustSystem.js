@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { audio } from '../audio/index.js';
+import { canvasRect as readCanvasRect } from '../ui/canvasRect.js';
+import { warmDustCanvas, endDustWarm } from '../ShaderWarmup.js';
 
 const MOTE_COUNT = 34;
 // Slow-motion resume length (matches the skill-card descent feel)
@@ -26,6 +28,7 @@ export class DownedLevelUpDustSystem {
         this._motes = [];
         this._endTime = 0;
         this._buildOverlay();
+        warmDustCanvas(this.overlay); // its draws compile on first use: do that in the menu
     }
 
     _buildOverlay() {
@@ -66,6 +69,7 @@ export class DownedLevelUpDustSystem {
         if (this.game.resurrectionSystem) this.game.resurrectionSystem.hidePrompt();
 
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        endDustWarm(this.overlay);
         this.overlay.width = window.innerWidth * dpr;
         this.overlay.height = window.innerHeight * dpr;
         this._overlayDpr = dpr;
@@ -123,7 +127,7 @@ export class DownedLevelUpDustSystem {
         const cam = this.game.rendering.camera3D;
         const v = new THREE.Vector3(p.x + p.width / 2, 8, p.y + p.height / 2);
         v.project(cam);
-        const canvasRect = this.game.canvas.getBoundingClientRect();
+        const canvasRect = readCanvasRect(this.game.canvas);
         return {
             x: canvasRect.left + (v.x * 0.5 + 0.5) * canvasRect.width,
             y: canvasRect.top + (-v.y * 0.5 + 0.5) * canvasRect.height

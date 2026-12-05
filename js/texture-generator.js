@@ -1,11 +1,23 @@
 import * as THREE from 'three';
 
+// Canvases drawn here only feed WebGL textures: on the CPU (willReadFrequently)
+// the browser never puts them on the GPU, whose page-drawing pipelines took
+// 110-140 ms each to compile and stalled the run's start (the readback waited).
+const CPU_CANVAS = { willReadFrequently: true };
+
+/** Ground map sets by biome (TextureGenerator.generateGroundMaps). */
+const groundMapCache = new Map();
+/** Ground map builds under way (TextureGenerator._groundSteps). */
+const groundMapSteps = new Map();
+/** Rows of the 512-px normal/roughness pass per idle slice (~1-2 ms). */
+const GROUND_ROWS_PER_STEP = 64;
+
 export class TextureGenerator {
     static generateDust() {
         const canvas = document.createElement('canvas');
         canvas.width = 256;
         canvas.height = 256; // Square for cloud
-        const ctx = canvas.getContext('2d');
+        const ctx = canvas.getContext('2d', CPU_CANVAS);
 
         // Draw a soft cloud-like puff
         const rad = 128;
@@ -36,7 +48,7 @@ export class TextureGenerator {
         const canvas = document.createElement('canvas');
         canvas.width = 64;
         canvas.height = 64;
-        const ctx = canvas.getContext('2d');
+        const ctx = canvas.getContext('2d', CPU_CANVAS);
 
         // Draw a soft circle
         const rad = 32;
@@ -62,9 +74,70 @@ export class TextureGenerator {
      * @returns {{map: THREE.CanvasTexture, normalMap: THREE.CanvasTexture, roughnessMap: THREE.CanvasTexture}}
      */
     static generateGroundMaps(biomeType) {
+        // Made once per biome and kept: a run start used to build them twice
+        // (~30-60 ms on the click) and never freed the last run's. Usually
+        // made before, in idle time (prepareGroundMaps); finished here if not.
+        const cached = groundMapCache.get(biomeType);
+        if (cached) return cached;
+        const steps = this._groundSteps(biomeType);
+        let r = steps.next();
+        while (!r.done) r = steps.next();
+        return r.value;
+    }
+
+    /**
+     * Builds the ground maps of these biomes in idle time, a slice at a
+     * time, while canRun() says so (not during a run: the first slice, the
+     * drawing, takes ~5 ms). A run starting finds its maps ready instead of
+     * building them on the click (~25 ms).
+     * @param {string[]} biomeTypes
+     * @param {() => boolean} canRun
+     * @param {(maps: object, biomeType: string) => void} [onReady] e.g. to upload them
+     */
+    static prepareGroundMaps(biomeTypes, canRun, onReady) {
+        const idle = globalThis.requestIdleCallback
+            ? (f) => globalThis.requestIdleCallback(f, { timeout: 1000 })
+            : (f) => setTimeout(() => f({ timeRemaining: () => 8, didTimeout: false }), 50);
+        const queue = biomeTypes.slice();
+        const work = (deadline) => {
+            if (queue.length === 0) return;
+            if (!canRun()) { setTimeout(() => idle(work), 500); return; }
+            do {
+                const type = queue[0];
+                if (groundMapCache.has(type)) { queue.shift(); if (onReady) onReady(groundMapCache.get(type), type); continue; }
+                this._groundSteps(type).next();
+            } while (queue.length && deadline.timeRemaining() > 4);
+            if (queue.length) idle(work);
+        };
+        idle(work);
+    }
+
+    /**
+     * The ground maps' build, as steps (a generator): drawing, then the
+     * normal/roughness pass a few rows at a time. One per biome is kept
+     * while unfinished, so idle slices and a sync request share the work.
+     */
+    static _groundSteps(biomeType) {
+        let steps = groundMapSteps.get(biomeType);
+        if (!steps) {
+            const gen = this._buildGroundMaps(biomeType);
+            steps = {
+                next: () => {
+                    const r = gen.next();
+                    if (r.done) { groundMapCache.set(biomeType, r.value); groundMapSteps.delete(biomeType); }
+                    return r;
+                }
+            };
+            groundMapSteps.set(biomeType, steps);
+        }
+        return steps;
+    }
+
+    static *_buildGroundMaps(biomeType) {
         const canvas = this.generateGroundCanvas(biomeType);
+        yield;
         const size = canvas.width;
-        const ctx = canvas.getContext('2d');
+        const ctx = canvas.getContext('2d', CPU_CANVAS);
         const src = ctx.getImageData(0, 0, size, size).data;
 
         // Height field from luminance
@@ -73,25 +146,27 @@ export class TextureGenerator {
             const j = i * 4;
             height[i] = (src[j] * 0.299 + src[j + 1] * 0.587 + src[j + 2] * 0.114) / 255;
         }
+        yield;
 
         // Sobel-derived normal map (wrapping sample for seamless tiling)
         const normalCanvas = document.createElement('canvas');
         normalCanvas.width = size;
         normalCanvas.height = size;
-        const nCtx = normalCanvas.getContext('2d');
+        const nCtx = normalCanvas.getContext('2d', CPU_CANVAS);
         const nData = nCtx.createImageData(size, size);
 
         // Roughness: brighter (icy/sandy highlight) areas are smoother
         const roughCanvas = document.createElement('canvas');
         roughCanvas.width = size;
         roughCanvas.height = size;
-        const rCtx = roughCanvas.getContext('2d');
+        const rCtx = roughCanvas.getContext('2d', CPU_CANVAS);
         const rData = rCtx.createImageData(size, size);
 
         const strength = 2.0;
         const at = (x, y) => height[((y + size) % size) * size + ((x + size) % size)];
 
         for (let y = 0; y < size; y++) {
+            if (y % GROUND_ROWS_PER_STEP === 0) yield;
             for (let x = 0; x < size; x++) {
                 const dx = (at(x - 1, y) - at(x + 1, y)) * strength;
                 const dy = (at(x, y - 1) - at(x, y + 1)) * strength;
@@ -137,7 +212,7 @@ export class TextureGenerator {
         const canvas = document.createElement('canvas');
         canvas.width = size;
         canvas.height = size;
-        const ctx = canvas.getContext('2d');
+        const ctx = canvas.getContext('2d', CPU_CANVAS);
 
         // Fill background based on biome
         let baseColor, secondaryColor, noiseAmount;

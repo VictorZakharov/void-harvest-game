@@ -290,26 +290,37 @@ export class EnemyInstancedRenderer {
             // Note: Health Bars are handled by a separate system/layer.
         }
 
-        // Finalize
+        // Finalize: upload only the slots in use. Marking a whole attribute
+        // sent its full capacity every frame (6.5 MB of matrices, 1.4 MB of
+        // colours and opacities, with 8 enemies alive), ~0.7 ms a frame.
         this.meshes.body.count = bodyIdx;
-        this.meshes.body.instanceMatrix.needsUpdate = true;
-        if (this.meshes.body.instanceColor) this.meshes.body.instanceColor.needsUpdate = true;
-        opacityAttr.needsUpdate = true;
-
         this.meshes.eyes.count = bodyIdx;
-        this.meshes.eyes.instanceMatrix.needsUpdate = true;
-        if (this.meshes.eyes.instanceColor) this.meshes.eyes.instanceColor.needsUpdate = true;
-        // Eyes share opacityAttr with body, so it is already marked for update
-
         this.meshes.limbs.count = limbIdx;
-        this.meshes.limbs.instanceMatrix.needsUpdate = true;
-        if (this.meshes.limbs.instanceColor) this.meshes.limbs.instanceColor.needsUpdate = true;
-        limbOpacityAttr.needsUpdate = true;
-
         this.meshes.guns.count = gunIdx;
-        this.meshes.guns.instanceMatrix.needsUpdate = true;
-        if (this.meshes.guns.instanceColor) this.meshes.guns.instanceColor.needsUpdate = true;
-        this.gunGeo.getAttribute('instanceOpacity').needsUpdate = true;
+        uploadInstances(this.meshes.body, bodyIdx);
+        uploadInstances(this.meshes.eyes, bodyIdx);
+        uploadInstances(this.meshes.limbs, limbIdx);
+        uploadInstances(this.meshes.guns, gunIdx);
+        uploadUsed(opacityAttr, bodyIdx); // shared by body and eyes
+        uploadUsed(limbOpacityAttr, limbIdx);
+        uploadUsed(this.gunGeo.getAttribute('instanceOpacity'), gunIdx);
     }
 }
 
+/**
+ * Sends the first `used` instances of an attribute to the GPU this frame.
+ * None used: nothing is sent (three sends the whole buffer when an
+ * attribute is marked with no range, and draws nothing at count 0).
+ */
+function uploadUsed(attr, used) {
+    if (used <= 0) return;
+    attr.clearUpdateRanges();
+    attr.addUpdateRange(0, used * attr.itemSize);
+    attr.needsUpdate = true;
+}
+
+/** A mesh's matrices and colours, first `used` instances. */
+function uploadInstances(mesh, used) {
+    uploadUsed(mesh.instanceMatrix, used);
+    if (mesh.instanceColor) uploadUsed(mesh.instanceColor, used);
+}

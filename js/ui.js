@@ -10,6 +10,7 @@ import { DOMCache } from './DOMCache.js';
 import * as THREE from 'three';
 import { audio } from './audio/index.js';
 import { escapeHtml } from './net/util.js';
+import { canvasRect as readCanvasRect } from './ui/canvasRect.js';
 import { OnlineUI } from './ui-online.js';
 
 export class UIManager {
@@ -638,7 +639,7 @@ export class UIManager {
     // Project the player's feet to screen space
     const v = new THREE.Vector3(p.x + p.width / 2, 0, p.y + p.height / 2);
     v.project(cam);
-    const rect = this.game.canvas.getBoundingClientRect();
+    const rect = readCanvasRect(this.game.canvas);
     const x = rect.left + (v.x * 0.5 + 0.5) * rect.width;
     const y = rect.top + (-v.y * 0.5 + 0.5) * rect.height;
 
@@ -684,7 +685,7 @@ export class UIManager {
 
     const v = new THREE.Vector3(p.x + p.width / 2, 0, p.y + p.height / 2);
     v.project(cam);
-    const rect = this.game.canvas.getBoundingClientRect();
+    const rect = readCanvasRect(this.game.canvas);
     const x = rect.left + (v.x * 0.5 + 0.5) * rect.width;
     const y = rect.top + (-v.y * 0.5 + 0.5) * rect.height;
 
@@ -768,7 +769,7 @@ export class UIManager {
     if (!cam || !g.canvas) return;
     const v = new THREE.Vector3(downed.x + downed.width / 2, 0, downed.y + downed.height / 2);
     v.project(cam);
-    const rect = g.canvas.getBoundingClientRect();
+    const rect = readCanvasRect(g.canvas);
     const rawX = rect.left + (v.x * 0.5 + 0.5) * rect.width;
     // High enough to clear the overhead health bar sprite
     const rawY = rect.top + (-v.y * 0.5 + 0.5) * rect.height - 160;

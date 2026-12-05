@@ -5,7 +5,8 @@ import { CANVAS_WIDTH, CANVAS_HEIGHT, INITIAL_SPAWN_RATE, WEATHER_INTERVAL_MIN, 
 import { TextureGenerator } from './texture-generator.js';
 import { META_UPGRADES, SKILLS } from './skills.js';
 import { audio } from './audio/index.js';
-import { warmUpShaders } from './ShaderWarmup.js';
+import { warmUpShaders, prepareWarmupSamples } from './ShaderWarmup.js';
+import { canvasRect } from './ui/canvasRect.js';
 
 export class GameSessionManager {
     constructor(game) {
@@ -80,8 +81,29 @@ export class GameSessionManager {
             game.gameLoopRunning = true;
             // Initial Input State
             game.lastQ = false;
-            game.gameLoop();
+            // From the next frame: run in the click, the run's first frame made it ~13 ms longer
+            requestAnimationFrame(() => game.gameLoop());
         }
+    }
+
+    /**
+     * Readies, in idle time while the menu shows, what a run start would
+     * otherwise make on the click: every biome's ground maps (uploaded to
+     * the GPU too), the shader warm-up's samples, and the canvas's place
+     * on the page (the HUD's first read of it forced a layout).
+     */
+    prepareRunAssets() {
+        const game = this.game;
+        const renderer = game.rendering && game.rendering.renderer;
+        const inMenu = () => game.state === 'start';
+        TextureGenerator.prepareGroundMaps(Object.values(BIOMES).map(b => b.id), inMenu, (maps) => {
+            if (!renderer) return;
+            setGroundAnisotropy(maps, renderer);
+            [maps.map, maps.normalMap, maps.roughnessMap].forEach(t => renderer.initTexture(t));
+        });
+        prepareWarmupSamples(inMenu);
+        // Once the page has settled (the cache is dropped on resize and scroll)
+        if (game.canvas) setTimeout(() => canvasRect(game.canvas), 1000);
     }
 
     reset(commitHistory = false) {
@@ -243,11 +265,7 @@ export class GameSessionManager {
         const maps = TextureGenerator.generateGroundMaps(game.currentBiome.id);
         if (game.groundMaterial) {
             // Sharp textures at grazing angles (top-down camera looks across the plane)
-            const maxAniso = game.rendering && game.rendering.renderer
-                ? game.rendering.renderer.capabilities.getMaxAnisotropy()
-                : 1;
-            maps.map.anisotropy = maxAniso;
-            maps.normalMap.anisotropy = maxAniso;
+            if (game.rendering && game.rendering.renderer) setGroundAnisotropy(maps, game.rendering.renderer);
 
             game.groundMaterial.map = maps.map;
             game.groundMaterial.normalMap = maps.normalMap;
@@ -361,4 +379,11 @@ export class GameSessionManager {
         game.stats.survived = true;
         game.ui.showGameOverStats(earned, true);
     }
+}
+
+/** Sharp ground at grazing angles; set before the maps' upload (it's part of it). */
+function setGroundAnisotropy(maps, renderer) {
+    const maxAniso = renderer.capabilities.getMaxAnisotropy();
+    maps.map.anisotropy = maxAniso;
+    maps.normalMap.anisotropy = maxAniso;
 }

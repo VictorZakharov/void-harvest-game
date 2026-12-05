@@ -115,6 +115,7 @@ export class Game {
     this.init3D();
 
     this.sessionManager.reset();
+    this.sessionManager.prepareRunAssets();
   }
 
   init3D() {

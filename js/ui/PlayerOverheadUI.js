@@ -1,5 +1,21 @@
 import * as THREE from 'three';
 
+// Canvases drawn here only feed WebGL textures: on the CPU (willReadFrequently)
+// the browser never puts them on the GPU, whose page-drawing pipelines took
+// 110-140 ms each to compile and stalled the run's start (the readback waited).
+const CPU_CANVAS = { willReadFrequently: true };
+
+/** The bar's drawing space (drawCanvas works in these units). */
+const BAR_W = 2048;
+const BAR_H = 512;
+/**
+ * Pixels per drawing unit. The sprite is a few hundred pixels wide on screen
+ * at most; every redraw uploads the whole canvas, and at full size (4 MB)
+ * the level-up's heal, redrawing it each frame, cost a frame over 10 ms
+ * every other frame.
+ */
+const BAR_RES = 0.5;
+
 /**
  * Manages overhead UI (Health Bar + Text) for players.
  * Replaces the static HUD health bars in Multiplayer (or optionally SP).
@@ -20,15 +36,15 @@ export class PlayerOverheadUI {
         // Create Sprite
         const sprite = this.createHealthBarSprite(player);
         this.scene.add(sprite);
-        this.bars.set(player, { sprite, lastHealth: -1, lastMaxHealth: -1 });
+        this.bars.set(player, { sprite, look: null });
     }
 
     createHealthBarSprite(player) {
-        // ULTRA High resolution canvas for crisp text
+        // High resolution canvas for crisp text
         const canvas = document.createElement('canvas');
-        canvas.width = 2048;
-        canvas.height = 512;
-        const ctx = canvas.getContext('2d');
+        canvas.width = BAR_W * BAR_RES;
+        canvas.height = BAR_H * BAR_RES;
+        const ctx = canvas.getContext('2d', CPU_CANVAS);
 
         const texture = new THREE.CanvasTexture(canvas);
         texture.minFilter = THREE.LinearFilter;
@@ -76,9 +92,10 @@ export class PlayerOverheadUI {
     }
 
     drawCanvas(ctx, health, maxHealth, color) {
-        const w = ctx.canvas.width;
-        const h = ctx.canvas.height;
+        const w = BAR_W;
+        const h = BAR_H;
 
+        ctx.setTransform(ctx.canvas.width / w, 0, 0, ctx.canvas.height / h, 0, 0);
         ctx.clearRect(0, 0, w, h);
 
         // Background (Black box with opacity)
@@ -156,14 +173,14 @@ export class PlayerOverheadUI {
 
             data.sprite.position.set(player.x + player.width / 2, 60, player.y + player.height / 2); // Fixed height offset
 
-            // Redraw if changed
-            if (player.health !== data.lastHealth || player.maxHealth !== data.lastMaxHealth) {
-                const ctx = data.sprite.material.map.image.getContext('2d');
+            // Redraw only when it would look different: the numbers shown or
+            // the fill's width in pixels (a heal changes health every frame)
+            const look = `${Math.ceil(player.health)}/${Math.ceil(player.maxHealth)}/${Math.round(Math.max(0, player.health / player.maxHealth) * BAR_W * BAR_RES)}/${player.color}`;
+            if (look !== data.look) {
+                const ctx = data.sprite.material.map.image.getContext('2d', CPU_CANVAS);
                 this.drawCanvas(ctx, player.health, player.maxHealth, player.color);
                 data.sprite.material.map.needsUpdate = true;
-
-                data.lastHealth = player.health;
-                data.lastMaxHealth = player.maxHealth;
+                data.look = look;
             }
         }
     }

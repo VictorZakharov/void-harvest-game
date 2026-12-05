@@ -33,7 +33,11 @@ export class MinimapSystem {
         this.dpr = Math.min(window.devicePixelRatio || 1, 2);
         this.canvas.width = this.size * this.dpr;
         this.canvas.height = this.size * this.dpr;
-        this.ctx = this.canvas.getContext('2d');
+        // Drawn on the CPU (willReadFrequently): small enough to draw and send
+        // each frame for well under a millisecond, while on the GPU its first
+        // frame compiled the browser's drawing pipelines (110-160 ms) as the
+        // run started
+        this.ctx = this.canvas.getContext('2d', { willReadFrequently: true });
     }
 
     /**

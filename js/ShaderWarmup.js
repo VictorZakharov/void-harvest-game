@@ -26,27 +26,144 @@ import { SEAT_COLORS } from './net/util.js';
 /** Longest the run waits for shaders; past it, frames draw and compile as before. */
 export const WARMUP_MAX_MS = 4000;
 
+/** Most script time the warm-up takes in one frame. */
+const WARMUP_SLICE_MS = 2;
+
+/** Objects per compile call (each call also walks the scene for its lights). */
+const WARMUP_BATCH = 2;
+
+/**
+ * Hands three's compile these objects alone: their own children aren't
+ * walked (they're in the list themselves), and no lights come from them.
+ * Given a part of the scene instead, three takes its lights twice (from the
+ * part and from the scene), and a player's group has its own lights: the
+ * programs compiled were for twice the lights the run draws with.
+ */
+function drawablesOnly(list) {
+    return { traverse: (f) => list.forEach(f), traverseVisible: () => {} };
+}
+
 let samples = null;
 
-/** One of each thing made only during a run, kept for the page's life. */
-function makeSamples() {
+/**
+ * What the shadow pass draws every caster with: three's own MeshDepthMaterial,
+ * drawn from the back (its default shadow side), without fog, and with the
+ * scene's own lights (they are part of its program). See compileShadowDepth.
+ */
+let depthSample = null;
+
+/**
+ * Compiles the shadow pass's program: the depth sample alone, against the
+ * scene as target (three takes the lights and fog from the target and
+ * compiles only the sample), with the fog off for the call. The fog is back
+ * before this returns: three gathers the programs synchronously.
+ */
+function compileShadowDepth(renderer, scene, camera) {
+    if (!depthSample) depthSample = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshDepthMaterial({ side: THREE.BackSide }));
+    const fog = scene.fog;
+    scene.fog = null;
+    try {
+        return renderer.compileAsync(depthSample, camera, scene);
+    } finally {
+        scene.fog = fog;
+    }
+}
+
+/** Objects per pre-draw (each one also runs the shadow pass). */
+const PREDRAW_BATCH = 4;
+
+/**
+ * Draws the scene with only these objects showing (and not culled), into
+ * the given target, then puts every object's visibility back as it was:
+ * all within this call, so the game never sees the change.
+ */
+function drawOnly(renderer, scene, camera, target, all, batch) {
+    const saved = all.map(o => [o, o.visible, o.frustumCulled]);
+    const show = new Set(batch);
+    for (const o of all) o.visible = show.has(o);
+    for (const o of batch) o.frustumCulled = false;
+    const before = renderer.getRenderTarget();
+    try {
+        renderer.setRenderTarget(target);
+        renderer.render(scene, camera);
+    } finally {
+        renderer.setRenderTarget(before);
+        for (const [o, visible, culled] of saved) { o.visible = visible; o.frustumCulled = culled; }
+    }
+}
+
+/**
+ * The 2D textures these objects' materials use (their maps, and textures in
+ * a shader's uniforms), but not render targets' own, which are drawn into.
+ */
+function texturesOf(objects) {
+    const found = new Set();
+    const add = (v) => {
+        if (v && v.isTexture && !v.isRenderTargetTexture && !v.isCubeTexture && !v.isData3DTexture && !v.isDataArrayTexture && !v.isVideoTexture && v.image) found.add(v);
+    };
+    const seen = new Set();
+    for (const o of objects) {
+        for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+            if (!m || seen.has(m)) continue;
+            seen.add(m);
+            for (const v of Object.values(m)) add(v);
+            if (m.uniforms) for (const u of Object.values(m.uniforms)) add(u && u.value);
+        }
+    }
+    return found;
+}
+
+/**
+ * One of each thing made only during a run, kept for the page's life. A
+ * generator: one sample a step, so the menu's idle time can make them
+ * (prepareWarmupSamples) instead of the Start click (~14 ms).
+ */
+function* sampleSteps() {
     const group = new THREE.Group();
     group.name = 'shader-warmup-samples';
+    group.position.set(-100000, -1000, -100000);
     for (const type of ['xp', 'health', 'weapon']) {
         const item = new Item(0, 0, type);
         item.applyDiscoveredVisuals(); // the lit look: arcs and tips on
         group.add(item.mesh);
+        yield;
     }
     group.add(new Particle(0, 0, '#ffffff', 0, 0).mesh);
     group.add(new ExplosionRing(0, 0, '#ffffff', 10).mesh);
+    yield;
     // Player shots (one per seat colour, local 2P's default too) and enemy shots
     for (const color of [null, ...SEAT_COLORS]) group.add(new Bullet(0, 0, 0, 1, 0, true, 0, 100, null, false, {}, color).mesh);
     group.add(new Bullet(0, 0, 0, 1, 0, false, 0, 100, 'shooter').mesh);
     group.add(new Bullet(0, 0, 0, 1, 0, false, 0, 100, 'ice').mesh);
-    // What the shadow pass draws every caster with (three's own MeshDepthMaterial)
-    group.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshDepthMaterial()));
-    group.position.set(-100000, -1000, -100000);
-    return group;
+    samples = group;
+}
+
+/** The samples' build under way, shared by the idle slices and a run start. */
+let sampleBuild = null;
+
+/** Makes the samples now (what's left of them). */
+function makeSamples() {
+    if (!sampleBuild) sampleBuild = sampleSteps();
+    while (!samples && !sampleBuild.next().done);
+    return samples;
+}
+
+/**
+ * Makes the samples in idle time while canRun() says so, a sample at a
+ * time, so the Start click doesn't.
+ */
+export function prepareWarmupSamples(canRun) {
+    const idle = globalThis.requestIdleCallback
+        ? (f) => globalThis.requestIdleCallback(f, { timeout: 1000 })
+        : (f) => setTimeout(() => f({ timeRemaining: () => 8 }), 50);
+    const work = (deadline) => {
+        if (samples) return;
+        if (!canRun()) { setTimeout(() => idle(work), 500); return; }
+        if (!sampleBuild) sampleBuild = sampleSteps();
+        do { if (sampleBuild.next().done) return; } while (!samples && deadline.timeRemaining() > 4);
+        idle(work);
+    };
+    idle(work);
 }
 
 /**
@@ -62,6 +179,7 @@ export function warmPostProcessing(rendering) {
     const plane = new THREE.PlaneGeometry(2, 2);
     const jobs = [];
     composer.passes.forEach((pass, i) => {
+        if ('_outputColorSpace' in pass) setOutputPassDefines(pass, renderer);
         const mats = new Set();
         const add = (m) => { if (m && m.isMaterial) mats.add(m); };
         Object.values(pass).forEach(v => (Array.isArray(v) ? v.forEach(add) : add(v)));
@@ -82,6 +200,32 @@ export function warmPostProcessing(rendering) {
         }
     });
     return Promise.all(jobs);
+}
+
+/**
+ * Gives three's OutputPass the defines its first render() would give it
+ * (colour space, tone mapping), as that render() does, so the program
+ * compiled here is the one it uses: otherwise the run's first frame
+ * compiled another (measured on the first drawn frame).
+ */
+function setOutputPassDefines(pass, renderer) {
+    if (pass._outputColorSpace === renderer.outputColorSpace && pass._toneMapping === renderer.toneMapping) return;
+    pass._outputColorSpace = renderer.outputColorSpace;
+    pass._toneMapping = renderer.toneMapping;
+    const defines = {};
+    if (THREE.ColorManagement.getTransfer(pass._outputColorSpace) === THREE.SRGBTransfer) defines.SRGB_TRANSFER = '';
+    const tone = {
+        [THREE.LinearToneMapping]: 'LINEAR_TONE_MAPPING',
+        [THREE.ReinhardToneMapping]: 'REINHARD_TONE_MAPPING',
+        [THREE.CineonToneMapping]: 'CINEON_TONE_MAPPING',
+        [THREE.ACESFilmicToneMapping]: 'ACES_FILMIC_TONE_MAPPING',
+        [THREE.AgXToneMapping]: 'AGX_TONE_MAPPING',
+        [THREE.NeutralToneMapping]: 'NEUTRAL_TONE_MAPPING',
+        [THREE.CustomToneMapping]: 'CUSTOM_TONE_MAPPING'
+    }[pass._toneMapping];
+    if (tone) defines[tone] = '';
+    pass.material.defines = defines;
+    pass.material.needsUpdate = true;
 }
 
 /** How much slower than the real pop the warm-up plays it. */
@@ -139,6 +283,68 @@ export function warmBadgePop(doc = globalThis.document) {
     });
 }
 
+/** How many frames the dust warm-up stays drawn. */
+const DUST_WARM_FRAMES = 3;
+
+/**
+ * Draws a level-up dust frame (styles of LevelUpEffectSystem._drawDust and
+ * DownedLevelUpDustSystem: glow dots with a 3-stop radial gradient, added
+ * with 'lighter', plus a ripple ring) on an overlay canvas for a few frames,
+ * too faint to see, while the menu shows. The browser's GPU process compiles
+ * programs for those draws and for showing the full-screen canvas the first
+ * time it draws them: that held up the first level-up ~100 ms, 0.1 s into
+ * the freeze (measured: no WebGL or script time in that frame). The canvas
+ * is hidden and emptied after.
+ * @param {HTMLCanvasElement} canvas the system's own overlay, styled as it shows it
+ */
+export function warmDustCanvas(canvas) {
+    const win = canvas && canvas.ownerDocument && canvas.ownerDocument.defaultView;
+    const ctx = canvas && canvas.getContext('2d');
+    if (!win || !ctx || !win.requestAnimationFrame) return;
+    const dpr = Math.min(win.devicePixelRatio || 1, 2);
+    canvas.width = win.innerWidth * dpr;
+    canvas.height = win.innerHeight * dpr;
+    canvas.style.display = 'block';
+    const a = 0.004; // rounds to 1/255 at most
+    const draw = (frame) => {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, canvas.width / dpr, canvas.height / dpr);
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < 12; i++) {
+            const x = 200 + i * 70 + frame * 3, y = 300 + (i % 3) * 40, size = 1.6 + (i % 6) * 0.6;
+            const grad = ctx.createRadialGradient(x, y, 0, x, y, size * 3);
+            grad.addColorStop(0, `rgba(255,255,255,${a})`);
+            grad.addColorStop(0.35, `rgba(68,204,255,${a})`);
+            grad.addColorStop(1, 'rgba(68,204,255,0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(x, y, size * 3, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.strokeStyle = `rgba(68,204,255,${a})`;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(400, 400, 4 + frame * 6, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalCompositeOperation = 'source-over';
+    };
+    let frame = 0;
+    const step = () => {
+        if (canvas.style.display !== 'block' || canvas.dataset.warm !== '1') return; // a level-up took it over
+        if (frame < DUST_WARM_FRAMES) { draw(frame++); win.requestAnimationFrame(step); return; }
+        delete canvas.dataset.warm;
+        canvas.style.display = 'none';
+        canvas.width = canvas.height = 0;
+    };
+    canvas.dataset.warm = '1';
+    step();
+}
+
+/** A level-up is about to use the canvas: stop warming it (it keeps its size; the caller sizes it). */
+export function endDustWarm(canvas) {
+    if (canvas) delete canvas.dataset.warm;
+}
+
 /**
  * Compiles the run's shaders; resolves when they're ready (or after WARMUP_MAX_MS).
  * Sets game.warmingShaders while it runs: render3D draws nothing meanwhile.
@@ -153,22 +359,71 @@ export async function warmUpShaders(game) {
     const token = {};
     game.warmingShaders = token;
     try {
-        if (!samples) samples = makeSamples();
+        makeSamples();
         rendering.scene.add(samples);
         // Programs differ by render target (tone mapping, colour space): compile
-        // for the one the scene is drawn into, the composer's read buffer
+        // for the one the scene is drawn into, the composer's read buffer.
+        // Building a program's source is ~1 ms of script each: done a slice
+        // at a time, a few objects per call against the scene (its lights and
+        // fog, so the same programs), never more than WARMUP_SLICE_MS a frame
+        // (all at once, the Start click took ~20 ms more).
         const composer = rendering.composer;
-        const before = renderer.getRenderTarget();
-        let ready;
-        renderer.setRenderTarget(composer ? composer.readBuffer : null);
-        try {
-            ready = renderer.compileAsync(rendering.scene, rendering.camera3D);
-        } finally {
-            renderer.setRenderTarget(before);
+        const target = composer ? composer.readBuffer : null;
+        const scene = rendering.scene;
+        const camera = rendering.camera3D;
+        const jobs = [];
+        const compile = (make) => {
+            const before = renderer.getRenderTarget();
+            renderer.setRenderTarget(target);
+            try { jobs.push(make()); } finally { renderer.setRenderTarget(before); }
+        };
+        // Everything drawable, hidden things too (three's compile does the same)
+        const drawables = [];
+        scene.traverse(o => { if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && o.material) drawables.push(o); });
+        // Not in the Start click, nor the frame after it: they have the
+        // run's setup and first step to do (and the page its switch to the HUD)
+        for (let i = 0; i < 2; i++) await new Promise(r => requestAnimationFrame(r));
+        let slice = performance.now();
+        for (let i = 0; i < drawables.length; i += WARMUP_BATCH) {
+            if (game.warmingShaders !== token) break; // a reset or another start
+            if (performance.now() - slice > WARMUP_SLICE_MS) {
+                await new Promise(r => requestAnimationFrame(r));
+                slice = performance.now();
+            }
+            compile(() => renderer.compileAsync(drawablesOnly(drawables.slice(i, i + WARMUP_BATCH)), camera, scene));
         }
+        compile(() => compileShadowDepth(renderer, scene, camera));
+        const ready = Promise.all(jobs);
         let timer;
+        let compiled = false;
+        ready.then(() => { compiled = true; });
+        // What the first drawn frame would otherwise do on first use (~20 ms
+        // of it, measured), a slice a frame: the textures' upload while the
+        // programs compile, then each program's uniform and attribute lists
+        // (asking for them waits on the program, so only once it's ready)
+        const slices = async (items, fn) => {
+            for (const item of items) {
+                if (game.warmingShaders !== token) return;
+                if (performance.now() - slice > WARMUP_SLICE_MS) {
+                    await new Promise(r => requestAnimationFrame(r));
+                    slice = performance.now();
+                }
+                fn(item);
+            }
+        };
+        await slices(texturesOf(drawables), (t) => renderer.initTexture(t));
         await Promise.race([ready, new Promise(r => { timer = setTimeout(r, WARMUP_MAX_MS); })]);
         clearTimeout(timer);
+        if (compiled) {
+            await slices(renderer.info.programs || [], (p) => { p.getUniforms(); p.getAttributes(); });
+            // Then each object drawn once, a few a frame, into the buffer the
+            // scene is drawn into (the first real frame draws over it): its
+            // buffers, vertex setup and the shadow maps are made here, not in
+            // the first drawn frame (12-14 ms of it, measured)
+            const batches = [];
+            for (let i = 0; i < drawables.length; i += PREDRAW_BATCH) batches.push(drawables.slice(i, i + PREDRAW_BATCH));
+            await slices(batches, (batch) => drawOnly(renderer, scene, camera, target, drawables, batch));
+        }
     } catch (e) {
         console.warn('[warmup] shaders compile on first use instead', e);
     } finally {

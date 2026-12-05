@@ -55,9 +55,10 @@ js/
 │   ├── UIStatItem.js        - Component for interactive stat rows/tooltips
 │   ├── UIUtils.js           - Shared UI formatting and helper functions
 │   ├── UI3DRenderer.js      - 3D rendering context for UI elements (cards)
-│   └── HealthBarSystem.js   - Optimized planar HTML overlay for health bars
+│   ├── HealthBarSystem.js   - Optimized planar HTML overlay for health bars
+│   └── canvasRect.js        - The game canvas's page rect, cached until resize/scroll (reading it each frame forced a layout)
 ├── biomes.js                - Environment configuration (fog, ground, weather)
-├── ShaderWarmup.js          - Compiles a run's shader programs before its first frame (no first-enemy/pickup stalls), and plays the level badge's pop unseen in the menu (no first level-up stall)
+├── ShaderWarmup.js          - Readies a run before its first drawn frame, a slice (2 ms) a frame: compiles its shader programs, uploads its textures, reads each program's uniforms and draws each object once offscreen (no first-enemy/pickup stalls, a 5 ms first frame); in the menu it makes the warm-up's samples in idle time and plays the level badge's pop and the level-up dust unseen (no first level-up stall: the browser compiles its own GPU programs for CSS filters and 2D canvases on first draw)
 ├── visibility.js            - Fog of war: where enemies show (cursor light + teammates' lights)
 ├── constants.js             - Global game constants and balancing parameters
 ├── entities.js              - Centralized export point for entity classes
