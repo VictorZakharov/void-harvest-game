@@ -1,12 +1,12 @@
 // Lab: frame hitches in the first seconds of an online run, on the real
-// GPU. Serves the online build (dist-online/, build it first) with the
+// GPU. Serves the site's build (dist/, build it first) with the
 // relay in-process, opens 2-4 players as pages of one browser (each its
 // own session), starts a run, and records every frame of every page for
 // a while: its length, and what changed in it (new shader programs, a
 // level-up round, enemy count). Prints each frame over the bar and what
 // it coincided with.
 //
-//   npm run build:online && node tests/lab/startup-hitches.mjs [--players 2 | --solo] [--seconds 20] [--bar 50] [--menu 0] [--headed] [--dist dist-online]
+//   npm run build && node tests/lab/startup-hitches.mjs [--players 2 | --solo] [--seconds 20] [--bar 50] [--menu 0] [--headed] [--dist dist]
 //
 // --menu S waits S seconds in the menu before starting, as a player would
 // (the menu warms some GPU work up: js/ShaderWarmup.js warmBadgePop).
@@ -74,7 +74,7 @@ function recorder() {
     requestAnimationFrame(tick);
 }
 
-const server = await startRelay({ port: 0, publicDir: join(ROOT, arg('dist', 'dist-online')) });
+const server = await startRelay({ port: 0, publicDir: join(ROOT, arg('dist', 'dist')) });
 const base = `http://localhost:${server.port}`;
 const browser = await chromium.launch({
     channel: process.env.E2E_BROWSER || 'msedge',

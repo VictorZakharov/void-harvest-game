@@ -1,8 +1,8 @@
 // ==================== ONLINE CO-OP LOBBY ====================
 // The Online button on the start screen (shown only where a rooms
 // service exists: Cassette's rooms, LocalRooms on the dev server, or a
-// relay, and then only while the relay answers: Netlify's build plays
-// online through Dokci's relay, and hides the button while it is down)
+// relay, and then only while the relay answers: the button hides while
+// the game's server is down)
 // and the lobby modal: create / quick match / join by code, then the
 // room roster with the room code, an invite button and Start for the host.
 import { NetSession, MAX_ONLINE_PLAYERS } from './net/NetSession.js';

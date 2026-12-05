@@ -1,7 +1,7 @@
-// The game's web server, as Dokci deploys it (.dokci/project.yaml): one small Node process with no dependencies that
-// serves the built game (PUBLIC_DIR, `npm run build`) and answers /health. No state on disk.
+// The game's static file server: relay.mjs serves the built game (`npm run build`) with serveFile, and this file's
+// own CLI serves it with only /health and no rooms. No state on disk.
 //
-//   node server/site.mjs --port 8787 --public dist   (npm run serve)
+//   node server/site.mjs --port 8787 --public dist
 //
 // Settings (environment):
 //   PORT        the HTTP port (8080 in the image; or --port)

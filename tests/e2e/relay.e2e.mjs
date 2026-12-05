@@ -1,5 +1,5 @@
 // End-to-end online co-op over the game's own server (server/relay.mjs),
-// as Dokci deploys it: the online production build (`--env online`)
+// as Dokci deploys it: the site's production build (`npm run build`)
 // served by the relay, real games in iframes of one headless Edge page,
 // each with its own WebSocket to the relay. The same harness as
 // coop.e2e.mjs (harness.browser.js) steps the games on one fake clock;
@@ -47,8 +47,8 @@ Relay.prototype.connect = function (send) {
 
 before(async () => {
     const cli = join(ROOT, 'node_modules', 'webpack-cli', 'bin', 'cli.js');
-    execFileSync(process.execPath, [cli, '--mode', 'production', '--env', 'online'], { cwd: ROOT, stdio: 'pipe' });
-    server = await startRelay({ port: PORT, publicDir: join(ROOT, 'dist-online') });
+    execFileSync(process.execPath, [cli, '--mode', 'production'], { cwd: ROOT, stdio: 'pipe' });
+    server = await startRelay({ port: PORT, publicDir: join(ROOT, 'dist') });
     browser = await chromium.launch({ channel: process.env.E2E_BROWSER || 'msedge', headless: true, args: ['--mute-audio'] });
     page = await browser.newPage({ viewport: { width: 1300, height: 820 } });
     page.setDefaultTimeout(180000);
