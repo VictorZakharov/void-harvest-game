@@ -2,7 +2,7 @@
 
 A twin-stick shooter roguelite built with vanilla JavaScript and Three.js, featuring a full 3D world with dynamic lighting, instanced rendering, 2-player local co-op, and 4-player online co-op on [Cassette](https://cassette.gg).
 
-**▶ [Play it in your browser](https://vhgame.netlify.app/)** — deployed automatically from the latest commit.
+**▶ [Play it in your browser](https://vh.wellscoped.dev/)** — deployed automatically from the latest commit, online co-op included. Also on [Cassette](https://cassette.gg/g/void-harvest).
 
 ![Gameplay — surrounded by the swarm, mid-firefight](screenshots/gameplay.png)
 
@@ -68,16 +68,11 @@ npm run dev
 # Production build (outputs to dist/ with content-hashed assets)
 npm run build
 
-# Serve dist/ on http://localhost:8787 (no online play)
+# Build and serve dist/ with the game's relay on http://localhost:8787, as Dokci deploys it
 npm run serve
 
 # Cassette build with online co-op (outputs to dist-cassette/)
 npm run build:cassette
-
-# Online build on the game's own relay (dist-online/), as Dokci deploys it;
-# serve:online also runs it at http://localhost:8787 with the relay
-npm run build:online
-npm run serve:online
 
 # Tests: unit, end-to-end (headless Edge), both builds; or all three
 npm test
@@ -100,7 +95,7 @@ The production build creates:
 
 ### Hosting
 
-Dokci (`.dokci/project.yaml`) builds `server/Dockerfile` and runs `server/compose.yaml`: the online build served by `server/relay.mjs`, one small Node process that also relays the online co-op rooms (see [CASSETTE.md](CASSETTE.md)).
+Dokci (`.dokci/project.yaml`) builds `server/Dockerfile` and runs `server/compose.yaml`: the site's build served by `server/relay.mjs`, one small Node process that also relays the online co-op rooms (see [CASSETTE.md](CASSETTE.md)).
 - **Production** at https://vh.wellscoped.dev/, on every push to `main`.
 - **Each PR's preview** at `https://pr-N.vh.wellscoped.dev/`, with a relay of its own, linked from the PR's "Dokci preview" check and a PR comment.
 

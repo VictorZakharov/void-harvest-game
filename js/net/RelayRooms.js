@@ -1,5 +1,5 @@
 // ==================== RELAY ROOMS (ONLINE BUILD) ====================
-// The online build's rooms (`npm run build:online`, served by the game's
+// The site's rooms (`npm run build`, served by the game's
 // own server, server/relay.mjs, as Dokci deploys it): LocalRooms' rooms,
 // the host's game seating players and sending rosters, carried over a
 // WebSocket to the relay instead of a BroadcastChannel, so games on
@@ -9,9 +9,8 @@
 // rosters, answers quick-match probes itself, and leaves a dropped
 // connection's rooms for it (server/rooms.mjs). Frames: relayFrame.mjs.
 //
-// The relay is the page's own host at /rooms, or the one the build names
-// (the Netlify build: Dokci's relay, see rooms.js); `?server=wss://host/rooms`
-// picks another. The connection opens on the first create/join, and
+// The relay is the page's own host at /rooms; `?server=wss://host/rooms`
+// picks another (and tests in Node pass `url`). The connection opens on the first create/join, and
 // closing it (a relay restart, a lost network) ends the rooms in it.
 // probe() asks the relay's /health whether it is up, so the Online button
 // shows only while online play works.
@@ -24,7 +23,7 @@ const ANSWER_MS = 5000;
 /** how long the relay's /health may take to answer, ms */
 const PROBE_MS = 5000;
 
-/** The relay's address: `?server=`, else `fallback` (the build's), else the page's own host at /rooms. */
+/** The relay's address: `?server=`, else `fallback` (a test's), else the page's own host at /rooms. */
 export function relayUrl(search, fallback) {
     const asked = search.get('server');
     if (asked) return asked;

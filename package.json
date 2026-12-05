@@ -11,11 +11,9 @@
   "scripts": {
     "dev": "webpack serve --mode development",
     "build": "webpack --mode production",
-    "serve": "node server/site.mjs --port 8787 --public dist",
+    "serve": "npm run build && node server/relay.mjs --port 8787 --public dist",
     "build:cassette": "webpack --mode production --env cassette",
     "dev:cassette": "webpack serve --mode development --env cassette",
-    "build:online": "webpack --mode production --env online",
-    "serve:online": "npm run build:online && node server/relay.mjs --port 8787 --public dist-online",
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"tests/unit/*.test.mjs\" \"server/test/*.test.mjs\"",
     "test:e2e": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test --test-concurrency=1 \"tests/e2e/*.e2e.mjs\"",
     "test:build": "node --test \"tests/build/*.test.mjs\"",

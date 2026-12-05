@@ -2,7 +2,6 @@
 **/node_modules
 dist
 dist-cassette
-dist-online
 .git
 .claude
 screenshots

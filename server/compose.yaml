@@ -8,9 +8,6 @@ services:
       dockerfile: server/Dockerfile
     environment:
       PORT: "8080"
-      # The Netlify build (vhgame.netlify.app, and its deploy previews) plays online through this relay: it may open
-      # rooms here and read /health to know whether to show its Online button.
-      ORIGINS: "https://vhgame.netlify.app,https://*--vhgame.netlify.app"
     expose:
       - "8080"
     healthcheck:

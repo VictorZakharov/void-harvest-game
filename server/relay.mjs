@@ -1,10 +1,10 @@
 // The game's own online server, as Dokci deploys it (.dokci/project.yaml):
-// one small Node process that serves the online build of the game
-// (PUBLIC_DIR, `npm run build:online`) and relays its rooms over a
+// one small Node process that serves the game
+// (PUBLIC_DIR, `npm run build`) and relays its rooms over a
 // WebSocket at /rooms (rooms.mjs), so online co-op can be played and
 // tested without Cassette. No state on disk: a restart ends its rooms.
 //
-//   node server/relay.mjs --port 8787 --public dist-online   (npm run serve:online)
+//   node server/relay.mjs --port 8787 --public dist   (npm run serve)
 //
 // Settings (environment):
 //   PORT        the HTTP port (8080 in the image; or --port)
@@ -64,7 +64,7 @@ export function startRelay(opts = {}) {
             return;
         }
         if (path === '/health') {
-            // A page another host serves (ORIGINS: the Netlify build) asks here whether to show
+            // A page another host serves (ORIGINS) asks here whether to show
             // its Online button, so it may read the answer: the same pages the rooms admit.
             const origin = req.headers.origin;
             const cors = origin && originAllowed(origin, req.headers.host, origins)

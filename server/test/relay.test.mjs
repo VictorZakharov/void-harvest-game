@@ -163,16 +163,12 @@ test('the server serves the game, its health, and nothing outside it', async () 
     assert.equal((await fetch(`${base}/health`)).status, 200);
 });
 
-test('the Netlify site and its deploy previews are the origins Dokci lists, and nothing like them', () => {
+test('on Dokci only the game\'s own pages may open rooms: compose.yaml lists no other origins', () => {
     const compose = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'compose.yaml'), 'utf8');
-    const listed = compose.match(/ORIGINS:\s*"([^"]+)"/);
-    assert.ok(listed, 'compose.yaml sets ORIGINS');
-    const origins = listed[1].split(',');
-    assert.equal(originAllowed('https://vhgame.netlify.app', 'vh.wellscoped.dev', origins), true);
-    assert.equal(originAllowed('https://deploy-preview-21--vhgame.netlify.app', 'vh.wellscoped.dev', origins), true);
-    assert.equal(originAllowed('https://evil.netlify.app', 'vh.wellscoped.dev', origins), false);
-    assert.equal(originAllowed('https://vhgame.netlify.app.evil.example', 'vh.wellscoped.dev', origins), false);
-    assert.equal(originAllowed('http://vhgame.netlify.app', 'vh.wellscoped.dev', origins), false, 'https only');
+    assert.ok(!/ORIGINS:/.test(compose), 'no ORIGINS');
+    assert.equal(originAllowed('https://vh.wellscoped.dev', 'vh.wellscoped.dev', []), true);
+    assert.equal(originAllowed('https://pr-21.vh.wellscoped.dev', 'pr-21.vh.wellscoped.dev', []), true, 'a PR preview, at its own host');
+    assert.equal(originAllowed('https://vhgame.netlify.app', 'vh.wellscoped.dev', []), false, 'the old Netlify site no longer');
 });
 
 test('healthUrl is the relay\'s /health over http(s)', () => {

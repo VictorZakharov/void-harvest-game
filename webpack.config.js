@@ -28,31 +28,18 @@ class CassettePlugin {
     }
 }
 
-// The plain production build (Netlify) plays online through Dokci's relay,
-// with its Online button shown only while that relay answers (RelayRooms.probe).
-// A Netlify deploy preview of PR N uses PR N's Dokci preview (the same code on
-// both ends); every other build uses production's. RELAY_URL overrides both.
-const RELAY_HOST = 'vh.wellscoped.dev';
-function netlifyRelayUrl() {
-    if (process.env.RELAY_URL) return process.env.RELAY_URL;
-    const pr = process.env.CONTEXT === 'deploy-preview' && /^\d+$/.test(process.env.REVIEW_ID || '')
-        ? `pr-${process.env.REVIEW_ID}.` : '';
-    return `wss://${pr}${RELAY_HOST}/rooms`;
-}
-
 module.exports = (env = {}, argv) => {
     const isProduction = argv.mode === 'production';
-    // `--env cassette`: the cassette.gg build (SDK, online rooms, dist-cassette/)
+    // `--env cassette`: the cassette.gg build (SDK, Cassette's rooms, dist-cassette/).
+    // Otherwise production is the site's build (dist/), which the game's own server
+    // (server/relay.mjs) serves on Dokci, rooms over that server at the page's host.
     const isCassette = !!env.cassette;
-    // `--env online`: the game's own online build (rooms over server/relay.mjs,
-    // dist-online/), which Dokci serves: online co-op without Cassette
-    const isOnline = !!env.online && !isCassette;
 
     return {
         mode: isProduction ? 'production' : 'development',
         entry: './js/main.js',
         output: {
-            path: path.resolve(__dirname, isCassette ? 'dist-cassette' : isOnline ? 'dist-online' : 'dist'),
+            path: path.resolve(__dirname, isCassette ? 'dist-cassette' : 'dist'),
             filename: isProduction ? 'game.[contenthash:8].js' : 'game.js',
             clean: true,
         },
@@ -84,11 +71,10 @@ module.exports = (env = {}, argv) => {
         plugins: [
             new webpack.DefinePlugin({
                 __CASSETTE__: JSON.stringify(isCassette),
-                // Rooms over the game's relay: the online build's own host, or Dokci's (Netlify)
+                // The site's build: rooms over the game's relay at the page's own host
                 __RELAY_ROOMS__: JSON.stringify(isProduction && !isCassette),
-                __RELAY_URL__: JSON.stringify(isProduction && !isCassette && !isOnline ? netlifyRelayUrl() : null),
                 // Dev server: online co-op between browser tabs (js/net/LocalRooms.js)
-                __LOCAL_ROOMS__: JSON.stringify(!isProduction && !isCassette && !isOnline),
+                __LOCAL_ROOMS__: JSON.stringify(!isProduction && !isCassette),
                 // Shader error checks (getProgramInfoLog on each program's first
                 // use) make the driver finish compiling on the spot: dev only
                 __DEV__: JSON.stringify(!isProduction),
