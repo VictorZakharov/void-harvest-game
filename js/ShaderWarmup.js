@@ -84,6 +84,61 @@ export function warmPostProcessing(rendering) {
     return Promise.all(jobs);
 }
 
+/** How much slower than the real pop the warm-up plays it. */
+export const BADGE_POP_SLOWDOWN = 4;
+
+/** Ends the badge pop warm-up early (a run started); null when none is running. */
+let stopBadgeWarm = null;
+
+/**
+ * Plays the HUD level badge's pop (styles/_hud.scss level-badge-pop) once,
+ * slowed down and nearly transparent, while the menu shows. The browser's
+ * GPU process compiles a program for each blur size the pop's growing glow
+ * passes through, the first time it draws them: that held up 3-5 frames
+ * (up to 90 ms) of the first level-up. The browser keeps them, so the real
+ * pop then runs smoothly.
+ *
+ * What was measured (tests/lab/startup-hitches.mjs and a trace of Skia's
+ * pipeline names): the copy must be a live animation like the real one
+ * (stepping a paused one draws it another way and compiles other
+ * programs), slowed so long frames at page load can't skip blur sizes,
+ * swap its text as the real pop does, and sit where the real badge does.
+ * A run starting stops it (warmUpShaders): playing on into the run cost
+ * 20-40 ms frames there; what it hadn't reached compiles at the level-up,
+ * as it did without the warm-up.
+ * @returns {Promise<void>} resolves when the pop has played and the copy is gone
+ */
+export function warmBadgePop(doc = globalThis.document) {
+    const win = doc && doc.defaultView;
+    if (!doc || !doc.body || !win || !win.requestAnimationFrame) return Promise.resolve();
+    // Placed like the real P1 badge, in the HUD layer, but not with the
+    // .hud-panel class: the menu hides those
+    const panel = doc.createElement('div');
+    panel.setAttribute('aria-hidden', 'true');
+    // Drawn for real (an element at opacity 0 or off screen isn't), but too faint to see
+    Object.assign(panel.style, {
+        position: 'absolute', left: '15px', bottom: '15px', width: '250px', display: 'flex',
+        flexDirection: 'column', opacity: '0.01', pointerEvents: 'none'
+    });
+    panel.innerHTML = '<div class="stat-bar xp"><span>XP</span><div class="bar-container"><div class="bar xp-bar"></div></div><span>Lv 1</span></div>';
+    (doc.getElementById('ui-overlay') || doc.body).appendChild(panel);
+    const badge = panel.querySelector('.stat-bar.xp > span:last-of-type');
+    return new Promise((resolve) => {
+        let timer = null;
+        const done = () => { clearTimeout(timer); stopBadgeWarm = null; panel.remove(); resolve(); };
+        stopBadgeWarm = done;
+        // A frame later, so the badge is drawn once before it pops
+        win.requestAnimationFrame(() => {
+            if (!panel.isConnected) return; // a run started first
+            badge.style.animationDuration = `${0.7 * BADGE_POP_SLOWDOWN}s`;
+            badge.textContent = 'Lv 2';
+            badge.classList.add('level-pop');
+            badge.addEventListener('animationend', done, { once: true });
+            timer = setTimeout(done, 1000 * (0.7 * BADGE_POP_SLOWDOWN + 1)); // animations off
+        });
+    });
+}
+
 /**
  * Compiles the run's shaders; resolves when they're ready (or after WARMUP_MAX_MS).
  * Sets game.warmingShaders while it runs: render3D draws nothing meanwhile.
@@ -93,6 +148,7 @@ export async function warmUpShaders(game) {
     const rendering = game.rendering;
     const renderer = rendering && rendering.renderer;
     if (!renderer || !renderer.compileAsync || !rendering.scene || !rendering.camera3D) return { programs: 0, ms: 0 };
+    if (stopBadgeWarm) stopBadgeWarm();
     const t0 = performance.now();
     const token = {};
     game.warmingShaders = token;

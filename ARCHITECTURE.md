@@ -57,7 +57,7 @@ js/
 │   ├── UI3DRenderer.js      - 3D rendering context for UI elements (cards)
 │   └── HealthBarSystem.js   - Optimized planar HTML overlay for health bars
 ├── biomes.js                - Environment configuration (fog, ground, weather)
-├── ShaderWarmup.js          - Compiles a run's shader programs before its first frame (no first-enemy/pickup stalls)
+├── ShaderWarmup.js          - Compiles a run's shader programs before its first frame (no first-enemy/pickup stalls), and plays the level badge's pop unseen in the menu (no first level-up stall)
 ├── visibility.js            - Fog of war: where enemies show (cursor light + teammates' lights)
 ├── constants.js             - Global game constants and balancing parameters
 ├── entities.js              - Centralized export point for entity classes

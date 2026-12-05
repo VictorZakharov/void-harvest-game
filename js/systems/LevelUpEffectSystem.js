@@ -3,6 +3,7 @@ import {
     LEVELUP_ANIM_SURGE_MS, LEVELUP_ANIM_BURST_MS, LEVELUP_ANIM_SWEEP_HEIGHT
 } from '../constants.js';
 import { audio } from '../audio/index.js';
+import { warmBadgePop } from '../ShaderWarmup.js';
 
 const DUST_COUNT = 46;
 // Two mote systems: lots of fine particles + fewer chunky ones
@@ -46,6 +47,8 @@ export class LevelUpEffectSystem {
 
         this._buildMeshes();
         this._buildOverlay();
+        // The badge pop's filter is compiled on first draw: get that done while the menu shows
+        warmBadgePop();
     }
 
     _buildMeshes() {

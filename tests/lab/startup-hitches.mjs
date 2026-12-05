@@ -6,7 +6,10 @@
 // level-up round, enemy count). Prints each frame over the bar and what
 // it coincided with.
 //
-//   npm run build:online && node tests/lab/startup-hitches.mjs [--players 2] [--seconds 20] [--bar 50] [--headed]
+//   npm run build:online && node tests/lab/startup-hitches.mjs [--players 2 | --solo] [--seconds 20] [--bar 50] [--menu 0] [--headed]
+//
+// --menu S waits S seconds in the menu before starting, as a player would
+// (the menu warms some GPU work up: js/ShaderWarmup.js warmBadgePop).
 import { chromium } from 'playwright-core';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -18,6 +21,7 @@ const PLAYERS = process.argv.includes('--solo') ? 1 : Number(arg('players', 2));
 const SECONDS = Number(arg('seconds', 20));
 const BAR = Number(arg('bar', 50));
 const HEADED = process.argv.includes('--headed');
+const MENU = Number(arg('menu', 0));
 /** One player, single-player mode (Start Game), for comparison with online */
 const SOLO = process.argv.includes('--solo');
 
@@ -94,6 +98,7 @@ try {
         return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'unknown';
     });
     console.log(`GPU: ${gpu}`);
+    if (MENU > 0) await new Promise(r => setTimeout(r, MENU * 1000));
     if (SOLO) {
         await pages[0].evaluate(recorder.toString().replace(/^function recorder\(\) \{/, 'window.__labStart = () => {'));
         await pages[0].evaluate(() => {
