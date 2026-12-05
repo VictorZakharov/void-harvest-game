@@ -35,28 +35,71 @@
     display: contents;
 }
 
-// The run's loading bar (js/ui/RunLoading.js): over the HUD, under the
-// modals. Flat on purpose: no glow or shadow (the browser compiles a GPU
-// program for each blur it first draws, and this hides as the run appears),
-// and no CSS transition (moved from script every frame).
+// The run's loading screen (js/ui/RunLoading.js): over the HUD, under the
+// modals. The biome's ground in the dark with a light wandering over it,
+// the biome's name, the bar and a tip. Everything that moves is moved by
+// transform on its own layer (nothing repaints per frame); no glow or
+// shadow, and no CSS animation (each compiled GPU programs on first draw).
+// RunLoading.warm() has the browser build those programs in the menu.
 .run-loading {
     position: absolute;
     inset: 0;
     z-index: v.$z-modal - 5;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    overflow: hidden;
     background: v.$color-black;
     pointer-events: none;
 }
 
+// Sized and drawn by RunLoading.prepare(): larger than the screen, so it can drift
+.run-loading-ground {
+    position: absolute;
+    left: 0;
+    top: 0;
+    will-change: transform;
+}
+
+.run-loading-light {
+    position: absolute;
+    left: 0;
+    top: 0;
+    // Sized by RunLoading (a third of the screen's short side, as a radius)
+    overflow: hidden;
+    -webkit-mask-image: radial-gradient(circle closest-side, #000 35%, rgba(0, 0, 0, 0.55) 70%, transparent 100%);
+    mask-image: radial-gradient(circle closest-side, #000 35%, rgba(0, 0, 0, 0.55) 70%, transparent 100%);
+    will-change: transform;
+}
+
+.run-loading-vignette {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at center, transparent 35%, rgba(0, 0, 0, 0.8) 100%);
+}
+
 .run-loading-box {
-    width: 320px;
-    height: 64px;
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 360px;
+    height: 132px;
+    margin: -66px 0 0 -180px;
+    padding: 18px 20px;
+    box-sizing: border-box;
     contain: strict; // its text changes relayout only this box
     display: flex;
     flex-direction: column;
     gap: 8px;
+    background: rgba(4, 8, 14, 0.72);
+    border: 1px solid rgba(v.$color-primary, 0.25);
+}
+
+.run-loading-biome {
+    font-family: v.$font-display;
+    font-size: 22px;
+    font-weight: 900;
+    letter-spacing: 8px;
+    text-transform: uppercase;
+    color: v.$color-white;
+    margin-bottom: 4px;
 }
 
 .run-loading-head {
@@ -69,7 +112,7 @@
 }
 
 .run-loading-label {
-    font-size: v.$font-size-lg;
+    font-size: v.$font-size-md;
     letter-spacing: 6px;
     text-transform: uppercase;
 }
@@ -102,4 +145,32 @@
     color: rgba(v.$color-white, 0.6);
     white-space: pre;
     font-variant-numeric: tabular-nums;
+}
+
+.run-loading-tip {
+    position: absolute;
+    left: 50%;
+    bottom: 9%;
+    width: 640px;
+    margin-left: -320px;
+    display: flex;
+    justify-content: center;
+    align-items: baseline;
+    gap: 12px;
+    font-family: v.$font-ui;
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.4;
+    color: rgba(v.$color-white, 0.82);
+    text-align: center;
+}
+
+.run-loading-tip-label {
+    flex: none;
+    font-family: v.$font-display;
+    font-size: v.$font-size-sm;
+    font-weight: 700;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: rgba(v.$color-primary, 0.85);
 }

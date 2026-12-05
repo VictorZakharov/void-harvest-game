@@ -17,7 +17,12 @@
         <canvas id="gameCanvas"></canvas>
         <!-- Shown while a run's shaders get ready (js/ui/RunLoading.js) -->
         <div id="run-loading" class="run-loading hidden">
+            <!-- The biome's ground in the dark, and a light wandering over it -->
+            <canvas class="run-loading-ground"></canvas>
+            <div class="run-loading-light"><canvas class="run-loading-ground lit"></canvas></div>
+            <div class="run-loading-vignette"></div>
             <div class="run-loading-box">
+                <div class="run-loading-biome">Plains</div>
                 <div class="run-loading-head">
                     <span class="run-loading-label">Loading</span>
                     <span class="run-loading-pct">0%</span>
@@ -25,6 +30,7 @@
                 <div class="run-loading-track"><div class="run-loading-fill"></div></div>
                 <div class="run-loading-status" aria-live="polite">Starting the run</div>
             </div>
+            <div class="run-loading-tip"><span class="run-loading-tip-label">Tip</span><span class="run-loading-tip-text"></span></div>
         </div>
         <div id="ui-overlay">
             <!-- Split HUD Panels -->

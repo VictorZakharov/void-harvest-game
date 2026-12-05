@@ -55,6 +55,15 @@ export class GameSessionManager {
         );
 
         this.applyBiomeVisuals();
+        // The loading screen's backdrop: this biome's ground, its name, a tip
+        if (game.runLoading && game.currentBiome) {
+            const maps = TextureGenerator.generateGroundMaps(game.currentBiome.id);
+            game.runLoading.prepare({
+                ground: maps.map.image,
+                name: game.currentBiome.name,
+                coop: !!(game.net || game.isMultiplayer)
+            });
+        }
         // Compile the run's shaders before its first frame is drawn (no stalls
         // at the first enemy or pickup); the run's logic starts meanwhile
         game.shaderWarmup = warmUpShaders(game);

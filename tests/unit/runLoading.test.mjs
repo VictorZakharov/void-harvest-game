@@ -3,7 +3,7 @@
 // out to 100 % before the run shows.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { RunLoading, MAX_SPEED } from '../../js/ui/RunLoading.js';
+import { RunLoading, MAX_SPEED, LOADING_TIPS } from '../../js/ui/RunLoading.js';
 
 const fakeDoc = () => {
     const el = (cls) => ({ cls, style: {}, textContent: '' });
@@ -49,4 +49,29 @@ test('the bar follows the real progress at a capped speed, then runs out to 100 
     assert.equal(bar.at, 1);
     assert.equal(root.classList.contains('hidden'), true, 'hidden once at 100 %');
     assert.equal(parts['.run-loading-pct'].textContent, '100%');
+});
+
+test('tips: co-op ones only in co-op runs, the biome named, never the same tip twice running', () => {
+    const { doc } = fakeDoc();
+    const parts = {};
+    const realQuery = doc.getElementById().querySelector;
+    doc.getElementById().querySelector = (q) => {
+        if (q === '.run-loading-tip-text' || q === '.run-loading-biome') return (parts[q] = parts[q] || { textContent: '', style: {} });
+        return realQuery(q);
+    };
+    const bar = new RunLoading(doc);
+    const coopOnly = new Set(LOADING_TIPS.filter(t => t.coop).map(t => t.text));
+    assert.ok(coopOnly.size > 0);
+    for (let i = 0; i < 40; i++) {
+        bar.prepare({ name: 'Tundra', coop: false, random: () => (i * 0.137) % 1 });
+        assert.ok(!coopOnly.has(parts['.run-loading-tip-text'].textContent), 'no co-op tip solo');
+    }
+    assert.equal(parts['.run-loading-biome'].textContent, 'Tundra');
+    let last = '';
+    for (let i = 0; i < 10; i++) {
+        bar.prepare({ coop: true, random: () => 0.5 });
+        const tip = parts['.run-loading-tip-text'].textContent;
+        assert.notEqual(tip, last, 'a new tip each run');
+        last = tip;
+    }
 });
