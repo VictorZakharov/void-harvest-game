@@ -1,0 +1,10 @@
+# Netlify no longer hosts the game: it lives on its own server at https://vh.wellscoped.dev (Dokci, see CASSETTE.md).
+# The old address, vhgame.netlify.app, only redirects there, so links to it (invites included) keep working.
+# This file overrides the project's build settings in Netlify's dashboard: no npm install, no game build.
+[build]
+  # Building from this folder skips the install (no package.json in it) and publishes only its two files
+  base = "netlify-redirect"
+  publish = "."
+  command = "echo 'Redirect only: the game is at https://vh.wellscoped.dev'"
+  # Build only when the redirect itself changes, not on every commit to main
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- . ../netlify.toml"
