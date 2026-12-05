@@ -12,7 +12,8 @@ import { loadNickname, saveNickname, cleanNickname } from './nickname.js';
 import { NetClient } from './NetClient.js';
 import { NetLevelUp } from './NetLevelUp.js';
 import { MSG_SNAPSHOT, MSG_STATE, decodeState } from './protocol.js';
-import { SEAT_COLORS } from './util.js';
+import { SEAT_COLORS, cleanColor } from './util.js';
+import { prewarmTeammates } from '../ShaderWarmup.js';
 import { startTicker } from './steadySteps.js';
 import { BIOMES } from '../biomes.js';
 import { Player } from '../entities/Player.js';
@@ -30,6 +31,7 @@ export class NetSession {
         this.room = null;
         this.peers = new Map(); // player id -> { meta, v, name }
         this.nickname = loadNickname(); // our chosen name ('' = the rooms service's)
+        this.color = cleanColor(game.metaProgress && game.metaProgress.onlineColor); // ours ('' = our seat's)
         this.inRun = false;
         this.runRoster = [];
         this.seatMap = new Map();
@@ -57,6 +59,26 @@ export class NetSession {
         const clean = saveNickname(name);
         if (clean === this.nickname) return clean;
         this.nickname = clean;
+        if (this.room && !this.inRun) this._hello();
+        this._changed();
+        return clean;
+    }
+
+    /** A lobby player's colour: the one they chose, else their seat's. */
+    colorOf(p) {
+        if (!p) return SEAT_COLORS[0];
+        const self = this.room && p.id === this.room.self.id;
+        const chosen = self ? this.color : ((this.peers.get(p.id) || {}).color || '');
+        return chosen || SEAT_COLORS[p.seat % SEAT_COLORS.length];
+    }
+
+    /** Sets our colour (kept with the permanent upgrades) and tells the room (before a run only). */
+    setColor(color) {
+        const clean = cleanColor(color);
+        if (!clean || clean === this.color) return this.color;
+        this.color = clean;
+        this.game.metaProgress.onlineColor = clean;
+        this.game.saveMetaProgress();
         if (this.room && !this.inRun) this._hello();
         this._changed();
         return clean;
@@ -114,6 +136,8 @@ export class NetSession {
     }
 
     _changed() {
+        // While the lobby waits: compile the run's programs for its teammates' lights
+        if (this.room && !this.inRun) prewarmTeammates(this.game, this.lobbyPlayers.length - 1);
         if (this.onChange) this.onChange();
     }
 
@@ -125,6 +149,7 @@ export class NetSession {
     _hello() {
         const hi = { t: 'hi', v: PROTOCOL_VERSION, meta: this.game.metaProgress.upgrades || {} };
         if (this.nickname) hi.name = this.nickname;
+        if (this.color) hi.color = this.color;
         this.send(hi);
     }
 
@@ -158,7 +183,7 @@ export class NetSession {
         if (!data || typeof data.t !== 'string') return;
         switch (data.t) {
             case 'hi':
-                this.peers.set(from.id, { meta: data.meta || {}, v: data.v, name: cleanNickname(data.name) });
+                this.peers.set(from.id, { meta: data.meta || {}, v: data.v, name: cleanNickname(data.name), color: cleanColor(data.color) });
                 // Joined a room running another version: leave before a run
                 // starts that this copy of the game can't follow
                 if (from.host && !this.isHost && data.v !== PROTOCOL_VERSION && !this.inRun) {
@@ -247,7 +272,7 @@ export class NetSession {
             seat: p.seat,
             id: p.id,
             name: this.displayName(p),
-            color: SEAT_COLORS[p.seat % SEAT_COLORS.length],
+            color: this.colorOf(p),
             meta: p.id === this.room.self.id
                 ? (this.game.metaProgress.upgrades || {})
                 : ((this.peers.get(p.id) || {}).meta || {})
@@ -314,7 +339,7 @@ export class NetSession {
         const players = this.runRoster.map((r, i) => {
             const a = n > 1 ? (i / n) * Math.PI * 2 + Math.PI : 0;
             const radius = n > 1 ? 70 : 0;
-            const p = new Player(cx + Math.cos(a) * radius, cy + Math.sin(a) * radius, scene, i, r.color);
+            const p = new Player(cx + Math.cos(a) * radius, cy + Math.sin(a) * radius, scene, i, cleanColor(r.color) || SEAT_COLORS[r.seat % SEAT_COLORS.length]);
             p.netSeat = r.seat;
             p.netName = r.name;
             p.netMeta = r.meta || {};

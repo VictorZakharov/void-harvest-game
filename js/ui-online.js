@@ -5,7 +5,7 @@
 // room roster with the room code, an invite button and Start for the host.
 import { NetSession, MAX_ONLINE_PLAYERS } from './net/NetSession.js';
 import { getRoomsApi } from './net/rooms.js';
-import { escapeHtml, SEAT_COLORS } from './net/util.js';
+import { escapeHtml, SEAT_COLORS, cleanColor } from './net/util.js';
 import { loadNickname, NICKNAME_MAX } from './net/nickname.js';
 
 const ERRORS = {
@@ -67,6 +67,13 @@ export class OnlineUI {
         nameInput.onchange = () => {
             clearTimeout(this._nameTimer);
             this.setName(nameInput.value);
+        };
+        // Your colour: kept with the permanent upgrades; the room hears it when you let go
+        const colorInput = this.el('online-color-input');
+        colorInput.value = cleanColor(this.game.metaProgress.onlineColor) || SEAT_COLORS[0];
+        colorInput.onchange = () => {
+            this._ensureSession().setColor(colorInput.value);
+            this.render();
         };
         this.el('online-code-input').oninput = (e) => {
             e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 5);
@@ -205,7 +212,7 @@ export class OnlineUI {
                     rows.push('<div class="online-slot empty"><span class="online-dot"></span><span class="online-name">Open slot</span></div>');
                     continue;
                 }
-                const color = SEAT_COLORS[p.seat % SEAT_COLORS.length];
+                const color = s.colorOf(p);
                 const tags = [];
                 if (p.host) tags.push('<span class="online-tag">Host</span>');
                 if (p.id === room.self.id) tags.push('<span class="online-tag you">You</span>');
@@ -218,6 +225,9 @@ export class OnlineUI {
                     </div>`);
             }
             this.el('online-roster').innerHTML = rows.join('');
+            const me = players.find(p => p.id === room.self.id);
+            const colorInput = this.el('online-color-input');
+            if (me && colorInput && document.activeElement !== colorInput) colorInput.value = s.colorOf(me);
             const isHost = s.isHost;
             this.el('online-start-btn').classList.toggle('hidden', !isHost);
             this.el('online-start-btn').disabled = !s.canStart();

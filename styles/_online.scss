@@ -69,6 +69,15 @@
     }
 }
 
+.online-color-input {
+    width: 44px;
+    height: 38px;
+    padding: 0;
+    background: none;
+    border: none;
+    cursor: pointer;
+}
+
 .online-join-row {
     display: flex;
     gap: v.$spacing-sm;

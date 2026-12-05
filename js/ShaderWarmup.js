@@ -58,12 +58,12 @@ let depthSample = null;
  * compiles only the sample), with the fog off for the call. The fog is back
  * before this returns: three gathers the programs synchronously.
  */
-function compileShadowDepth(renderer, scene, camera) {
+function compileShadowDepth(renderer, scene, camera, async = true) {
     if (!depthSample) depthSample = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshDepthMaterial({ side: THREE.BackSide }));
     const fog = scene.fog;
     scene.fog = null;
     try {
-        return renderer.compileAsync(depthSample, camera, scene);
+        return async ? renderer.compileAsync(depthSample, camera, scene) : renderer.compile(depthSample, camera, scene);
     } finally {
         scene.fog = fog;
     }
@@ -343,6 +343,78 @@ export function warmDustCanvas(canvas) {
 /** A level-up is about to use the canvas: stop warming it (it keeps its size; the caller sizes it). */
 export function endDustWarm(canvas) {
     if (canvas) delete canvas.dataset.warm;
+}
+
+/** Teammate counts whose programs the lobby has compiled (they're kept: see sampleSteps). */
+const lobbyWarmed = new Set();
+let lobbyWarming = null;
+
+/**
+ * Online lobby: compiles the run's programs for a run with this many
+ * teammates, in the background while the lobby waits. Each teammate adds
+ * lights to the run's scene (their torch: a point light and a spot light;
+ * their cursor light: a spot light; none casting shadows), and the number of
+ * lights is part of every program: without this the run compiled a whole new
+ * set at its start, ~1 s of black screen (3 s on a cold shader cache).
+ *
+ * Stand-in lights of the same kinds are in the scene only within each
+ * compile call (three gathers a call's programs synchronously), so the
+ * lobby's own frames never draw with them. Only the program build, and
+ * with three's plain compile (the driver still builds them off the main
+ * thread): compileAsync's readiness polling outlived the lobby and broke
+ * on materials the run's start disposed. The run's warm-up still uploads
+ * and pre-draws, finding these programs ready.
+ * @param {number} teammates how many other players the run would have
+ */
+export function prewarmTeammates(game, teammates) {
+    const rendering = game.rendering;
+    const renderer = rendering && rendering.renderer;
+    if (!(teammates > 0) || lobbyWarmed.has(teammates) || lobbyWarming === teammates) return;
+    if (!renderer || !renderer.compileAsync || !rendering.scene || !rendering.camera3D) return;
+    lobbyWarming = teammates;
+    const scene = rendering.scene;
+    const camera = rendering.camera3D;
+    const target = rendering.composer ? rendering.composer.readBuffer : null;
+    const standIns = [];
+    for (let i = 0; i < teammates; i++) {
+        standIns.push(new THREE.PointLight(0xffffff, 0, 400, 2));
+        for (let s = 0; s < 2; s++) {
+            const spot = new THREE.SpotLight(0xffffff, 0);
+            spot.castShadow = false;
+            standIns.push(spot);
+        }
+    }
+    const compile = (make) => {
+        const before = renderer.getRenderTarget();
+        scene.add(...standIns);
+        renderer.setRenderTarget(target);
+        try { make(); } finally {
+            renderer.setRenderTarget(before);
+            scene.remove(...standIns);
+        }
+    };
+    const run = async () => {
+        makeSamples();
+        scene.add(samples);
+        const drawables = [];
+        try {
+            scene.traverse(o => { if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && o.material) drawables.push(o); });
+        } finally { scene.remove(samples); }
+        let slice = performance.now();
+        for (let i = 0; i < drawables.length; i += WARMUP_BATCH) {
+            if (game.state === 'playing' || game.warmingShaders) return false; // the run's own warm-up took over
+            if (performance.now() - slice > WARMUP_SLICE_MS) {
+                await new Promise(r => requestAnimationFrame(r));
+                slice = performance.now();
+            }
+            compile(() => renderer.compile(drawablesOnly(drawables.slice(i, i + WARMUP_BATCH)), camera, scene));
+        }
+        compile(() => compileShadowDepth(renderer, scene, camera, false));
+        return true;
+    };
+    run().then((done) => { if (done) lobbyWarmed.add(teammates); })
+        .catch((e) => console.warn('[warmup] lobby compile skipped', e))
+        .finally(() => { if (lobbyWarming === teammates) lobbyWarming = null; });
 }
 
 /**

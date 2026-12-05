@@ -2,6 +2,9 @@ import * as THREE from 'three';
 
 /** Share of the way a teammate's light moves toward their latest report each tick (144 a second). */
 const TEAMMATE_LIGHT_EASE = 0.12;
+/** Online: how far each player's cursor light leans from white toward their colour. */
+export const LIGHT_TINT = 0.45;
+const WHITE = new THREE.Color(0xffffff);
 
 /**
  * Manages game lighting, including the cursor spotlight, 
@@ -215,9 +218,12 @@ export class LightingManager {
      * players are made, before its shaders are compiled: the number of
      * lights is part of every program, so it doesn't change mid-run (a
      * light no one needs goes dark, it isn't removed).
+     * Every cursor light, ours too, takes on a tint of its player's colour.
      * @param {object[]} players the teammates (not this screen's player)
+     * @param {object} [local] this screen's player (online); none: our light is white
      */
-    setTeammates(players) {
+    setTeammates(players, local = null) {
+        if (this.cursorLight) tintLight(this.cursorLight, local && local.color);
         while (this.teammateLights.length > players.length) {
             const { light } = this.teammateLights.pop();
             this.scene.remove(light, light.target);
@@ -236,6 +242,7 @@ export class LightingManager {
             const t = this.teammateLights[i];
             t.player = p;
             t.light.intensity = 0;
+            tintLight(t.light, p.color);
             p.netLightAt = null;
         });
     }
@@ -316,4 +323,10 @@ export class LightingManager {
 
         return false;
     }
+}
+
+/** White, leaning LIGHT_TINT of the way toward this colour (none: white). */
+export function tintLight(light, color) {
+    light.color.copy(WHITE);
+    if (color) light.color.lerp(new THREE.Color(color), LIGHT_TINT);
 }
