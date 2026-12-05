@@ -803,6 +803,47 @@ test('level-up: all pick at once, see each other\'s picks, 2 s summary, gradual 
     await noErrors();
 });
 
+test('autoshoot fires on every screen after a level-up round, as before it', T, async () => {
+    await party(['Host', 'Ann']);
+    const r = await run(async () => {
+        await H.noWaves();
+        H.godMode();
+        const games = H.W.map(w => w.game);
+        // Each player's own shots, counted on their own screen
+        const shots = games.map(g => {
+            const n = { v: 0 };
+            const make = g.bulletManager.createPlayerBullets.bind(g.bulletManager);
+            g.bulletManager.createPlayerBullets = (p) => { if (p === g.player) n.v++; return make(p); };
+            return n;
+        });
+        // A tank that never dies stands beside each player
+        for (const g of games) {
+            const t = await H.still('tank', g.player.x + 150, g.player.y);
+            t.health = t.maxHealth = 1e9;
+        }
+        const fire = async () => {
+            shots.forEach(n => { n.v = 0; });
+            await H.step(240);
+            return shots.map(n => n.v);
+        };
+        const state = () => games.map(g => ({ state: g.state, dil: g.timeDilation, auto: g.autoshootEnabled,
+            override: g.autoshootOverrideTimer, mouse: g.input.mouseDown, target: !!g.targetingSystem.findTarget(g.player),
+            fireTimer: g.player.fireTimer, firing: g.net.isHost ? g.net.host.hostFiring : g.net.client.firing }));
+        const out = { before: await fire(), stateBefore: state() };
+        const host = games[0];
+        host.players.forEach(p => { if (p.addXP(p.xpToLevel)) host.net.levelUp.hostOnLevelUp(p); });
+        await H.stepUntil(() => H.W.every(w => w.document.querySelectorAll('.skill-option').length >= 3), 'cards', 900);
+        H.W.forEach(w => w.document.querySelectorAll('.skill-option')[0].click());
+        await H.stepUntil(() => games.every(g => g.state === 'playing' && g.timeDilation === 1), 'play to resume', 1200);
+        out.after = await fire();
+        out.stateAfter = state();
+        return out;
+    });
+    r.before.forEach((n, i) => assert.ok(n > 5, `player ${i} autoshoots before the round (${n}) ${JSON.stringify(r.stateBefore[i])}`));
+    r.after.forEach((n, i) => assert.ok(n > 5, `player ${i} autoshoots after the round (${n}) ${JSON.stringify(r.stateAfter[i])}`));
+    await noErrors();
+});
+
 // ---------------------------------------------------------------- menu, revive, end
 
 test('ESC opens the menu for that player only: the world keeps running, no restart, no freeze', T, async () => {
@@ -1016,6 +1057,68 @@ test('bandwidth: under 10 KB/s from the host and 3 KB/s from each peer, with 400
 });
 
 // ---------------------------------------------------------------- offline is unchanged
+
+test('offline: autoshoot fires after level-ups, solo (two levels at once) and local 2P', T, async () => {
+    const r = await run(async () => {
+        await H.open(['Solo', 'Couch']);
+        const [solo, couch] = H.W;
+        solo.document.getElementById('start-btn').click();
+        couch.document.getElementById('multiplayer-btn').click();
+        await H.wait(() => H.visible(couch, 'lobby-modal'), 'local co-op lobby');
+        couch.document.getElementById('start-coop-btn').click();
+        await H.wait(() => solo.game.state === 'playing' && couch.game.state === 'playing', 'both to start');
+        H.takeClock();
+        await H.step(60);
+        const games = H.W.map(w => w.game);
+        const shots = [];
+        for (const g of games) {
+            g.enemySpawner.spawn = () => {};
+            g.enemies.forEach(e => { if (!e.isDying) e.startDeath(); });
+            g.players.forEach(p => { p.takeDamage = () => false; });
+            const n = new Map(g.players.map(p => [p, 0]));
+            const make = g.bulletManager.createPlayerBullets.bind(g.bulletManager);
+            g.bulletManager.createPlayerBullets = (p) => { n.set(p, n.get(p) + 1); return make(p); };
+            shots.push(n);
+        }
+        await H.step(30);
+        for (const g of games) {
+            for (const p of g.players) {
+                g.enemySpawner.createEnemy(p.x + 150, p.y, 'tank', 1);
+                const t = g.enemies[g.enemies.length - 1];
+                t.speed = 0;
+                t.health = t.maxHealth = 1e9;
+            }
+        }
+        const fire = async () => {
+            shots.forEach(n => n.forEach((_, p) => n.set(p, 0)));
+            await H.step(240);
+            return shots.map(n => [...n.values()]);
+        };
+        const out = { before: await fire() };
+        // Solo: two levels at once (two picks in a row); 2P: both players level
+        const sp = games[0].player;
+        sp.addXP(sp.xpToLevel); games[0].itemManager.callbacks.onLevelUp(sp);
+        sp.addXP(sp.xpToLevel); games[0].itemManager.callbacks.onLevelUp(sp);
+        games[1].players.forEach(p => { if (p.addXP(p.xpToLevel)) games[1].itemManager.callbacks.onLevelUp(p); });
+        let picks = 0;
+        await H.stepUntil(() => {
+            for (const w of H.W) {
+                const cards = w.document.querySelectorAll('#levelup-modal:not(.hidden) .skill-option');
+                if (cards.length && !w.game.skillCardEffect.isPlaying()) { cards[0].click(); picks++; }
+            }
+            return picks >= 4 && games.every(g => g.state === 'playing' && g.timeDilation === 1 && !g.ui.isLevelUpActive);
+        }, 'every pick made and play resumed', 3000);
+        out.after = await fire();
+        out.state = games.map(g => ({ state: g.state, auto: g.autoshootEnabled, override: g.autoshootOverrideTimer, mouse: g.input.mouseDown,
+            targets: g.players.map(p => !!g.targetingSystem.findTarget(p)), fireTimers: g.players.map(p => p.fireTimer) }));
+        return out;
+    });
+    const names = ['solo', 'P1', 'P2'];
+    const before = r.before.flat(), after = r.after.flat();
+    before.forEach((n, i) => assert.ok(n > 5, `${names[i]} autoshoots before (${n})`));
+    after.forEach((n, i) => assert.ok(n > 5, `${names[i]} autoshoots after the level-ups (${n}) ${JSON.stringify(r.state)}`));
+    await noErrors();
+});
 
 test('offline: single player and local 2P play as before (no net session, P1/P2 level-ups)', T, async () => {
     const r = await run(async () => {

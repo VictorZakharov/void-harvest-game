@@ -114,6 +114,8 @@ export const XP_ITEM_BASE_VALUE = 5;
 
 export const BULLET_BASE_SPEED = 8;
 export const BULLET_BASE_RANGE = 300; // Reduced from 500
+// A player's bullets leave the gun this far ahead of the player's centre (then fly the range)
+export const PLAYER_GUN_OFFSET = 25;
 export const BULLET_SIZE = 4;
 export const BULLET_COLOR = '#00ffff';
 

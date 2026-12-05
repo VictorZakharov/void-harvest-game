@@ -1,5 +1,5 @@
 import { Bullet } from './Bullet.js';
-import { PARTICLE_COUNT_HIT, POLAR_VORTEX_RADIUS } from '../constants.js';
+import { PARTICLE_COUNT_HIT, POLAR_VORTEX_RADIUS, PLAYER_GUN_OFFSET } from '../constants.js';
 import { EnemyInstancedAnimation } from './EnemyInstancedAnimation.js';
 import { audio } from '../audio/index.js';
 
@@ -53,7 +53,7 @@ export class BulletManager {
      */
     createPlayerBullets(player) {
         const bounds = player.getBounds();
-        const gunOffsetX = 25;
+        const gunOffsetX = PLAYER_GUN_OFFSET;
         const rightGunY = 10;
         const leftGunY = -10; // Mirror for left hand
 
