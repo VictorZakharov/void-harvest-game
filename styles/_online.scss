@@ -1,0 +1,353 @@
+// ============================================
+// ONLINE CO-OP — lobby modal + level-up picks panel
+// ============================================
+
+@use 'variables' as v;
+@use 'hud-theme' as hud;
+
+#online-modal .modal-content {
+    width: min(560px, 92vw);
+    @include hud.modal-chrome;
+    animation: hud-modal-rise 0.3s ease-out;
+
+    h2 {
+        @include hud.modal-title;
+    }
+}
+
+.online-tagline {
+    font-family: v.$font-ui;
+    font-size: 15px;
+    letter-spacing: 1px;
+    color: rgba(v.$color-white, 0.6);
+    margin-bottom: v.$spacing-xl;
+}
+
+.online-section {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: v.$spacing-lg;
+}
+
+.online-actions {
+    display: flex;
+    gap: v.$spacing-md;
+    align-items: center;
+}
+
+.online-name-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: v.$spacing-md;
+    margin-bottom: v.$spacing-lg;
+
+    .label-mono {
+        margin: 0;
+    }
+}
+
+.online-name-input {
+    width: 220px;
+    padding: 8px 12px;
+    font-family: v.$font-ui;
+    font-size: 16px;
+    letter-spacing: 1px;
+    color: v.$color-white;
+    background: rgba(v.$color-black, 0.5);
+    border: 1px solid rgba(v.$color-primary, 0.45);
+    border-radius: v.$border-radius-md;
+    outline: none;
+
+    &:focus {
+        border-color: v.$color-primary;
+    }
+
+    &::placeholder {
+        color: rgba(v.$color-white, 0.3);
+    }
+}
+
+.online-join-row {
+    display: flex;
+    gap: v.$spacing-sm;
+    align-items: center;
+}
+
+.online-code-input {
+    width: 130px;
+    padding: 9px 12px;
+    font-family: v.$font-display;
+    font-size: 18px;
+    letter-spacing: 6px;
+    text-align: center;
+    text-transform: uppercase;
+    color: v.$color-white;
+    background: rgba(v.$color-black, 0.5);
+    border: 1px solid rgba(v.$color-primary, 0.45);
+    border-radius: v.$border-radius-md;
+    outline: none;
+
+    &:focus {
+        border-color: v.$color-primary;
+    }
+
+    &::placeholder {
+        color: rgba(v.$color-white, 0.25);
+    }
+}
+
+.online-code-row {
+    display: flex;
+    align-items: center;
+    gap: v.$spacing-md;
+
+    .label-mono {
+        margin: 0;
+    }
+}
+
+.online-code {
+    font-family: v.$font-display;
+    font-size: 26px;
+    letter-spacing: 8px;
+    color: v.$color-white;
+}
+
+.online-roster {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: v.$spacing-sm;
+}
+
+.online-slot {
+    @include hud.panel(color-mix(in srgb, var(--seat-color, #{v.$color-primary}) 45%, transparent));
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    min-height: 44px;
+    text-align: left;
+
+    .online-dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        flex-shrink: 0;
+        background: var(--seat-color, rgba(v.$color-white, 0.15));
+    }
+
+    .online-name {
+        font-family: v.$font-ui;
+        font-size: 15px;
+        font-weight: 600;
+        color: v.$color-white;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        flex: 1;
+    }
+
+    &.empty {
+        opacity: 0.45;
+
+        .online-dot {
+            background: transparent;
+            border: 1px dashed rgba(v.$color-white, 0.4);
+        }
+
+        .online-name {
+            font-weight: 400;
+            color: rgba(v.$color-white, 0.6);
+        }
+    }
+}
+
+.online-tag {
+    font-family: v.$font-ui;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    padding: 2px 6px;
+    border-radius: 3px;
+    color: rgba(v.$color-white, 0.8);
+    background: rgba(v.$color-white, 0.1);
+
+    &.you {
+        color: v.$color-primary;
+        background: rgba(v.$color-primary, 0.12);
+    }
+
+    &.away {
+        color: #ffaa44;
+        background: rgba(#ffaa44, 0.12);
+    }
+}
+
+.online-controls-hint {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px 16px;
+    font-family: v.$font-ui;
+    font-size: 13px;
+    color: rgba(v.$color-white, 0.55);
+
+    b {
+        color: rgba(v.$color-white, 0.85);
+        font-weight: 600;
+    }
+}
+
+.online-room-actions {
+    display: flex;
+    gap: v.$spacing-md;
+    align-items: center;
+    justify-content: center;
+}
+
+.online-wait {
+    font-family: v.$font-ui;
+    font-size: 14px;
+    letter-spacing: 1px;
+    color: rgba(v.$color-white, 0.6);
+}
+
+.online-status {
+    margin-top: v.$spacing-lg;
+    font-family: v.$font-ui;
+    font-size: 14px;
+    color: #ffcc66;
+}
+
+// Pause menu online: the world keeps running, so no Restart
+#pause-modal.online #restart-pause-btn {
+    display: none;
+}
+
+// --------------------------------------------
+// Level-up round: everyone's picks, live
+// --------------------------------------------
+.net-picks {
+    position: fixed;
+    top: 90px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: v.$z-modal - 5;
+    width: min(520px, 92vw);
+    padding: 14px 18px 16px;
+    @include hud.modal-chrome;
+    border-radius: v.$border-radius-md;
+    pointer-events: none;
+    animation: hud-modal-rise 0.25s ease-out;
+}
+
+.net-picks-title {
+    @include hud.section-label(12px);
+    margin-bottom: 10px;
+    text-align: center;
+}
+
+.net-picks-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 7px 0;
+    border-top: 1px solid rgba(v.$color-white, 0.06);
+
+    &:first-of-type {
+        border-top: none;
+    }
+}
+
+.net-picks-name {
+    flex: 0 0 150px;
+    font-family: v.$font-ui;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--seat-color, v.$color-white);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    .net-pick-you {
+        font-weight: 400;
+        color: rgba(v.$color-white, 0.5);
+    }
+}
+
+.net-picks-cell {
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    align-items: center;
+}
+
+.net-pick {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: v.$font-ui;
+    font-size: 14px;
+    color: v.$color-white;
+    animation: net-pick-in 0.35s ease-out;
+
+    .net-pick-icon {
+        display: inline-flex;
+        width: 20px;
+        height: 20px;
+
+        svg {
+            width: 100%;
+            height: 100%;
+        }
+    }
+
+    &.offensive .net-pick-icon { color: v.$skill-offensive; }
+    &.defensive .net-pick-icon { color: v.$skill-defensive; }
+    &.survival .net-pick-icon { color: v.$skill-survival; }
+}
+
+@keyframes net-pick-in {
+    from {
+        opacity: 0;
+        transform: translateY(4px) scale(0.96);
+    }
+}
+
+.net-pick-status {
+    font-family: v.$font-ui;
+    font-size: 13px;
+    color: rgba(v.$color-white, 0.45);
+
+    &.picking {
+        color: rgba(v.$color-white, 0.7);
+        animation: net-picking 1.2s ease-in-out infinite;
+    }
+}
+
+@keyframes net-picking {
+    50% {
+        opacity: 0.4;
+    }
+}
+
+// Drains over the summary hold, then play resumes
+.net-picks-bar {
+    margin-top: 12px;
+    height: 3px;
+    border-radius: 2px;
+    background: rgba(v.$color-primary, 0.7);
+    transform-origin: left center;
+    animation: net-picks-drain var(--summary-ms, 2000ms) linear forwards;
+}
+
+@keyframes net-picks-drain {
+    to {
+        transform: scaleX(0);
+    }
+}

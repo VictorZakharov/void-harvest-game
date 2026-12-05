@@ -9,6 +9,8 @@ import { CustomGameUI } from './ui-custom.js';
 import { DOMCache } from './DOMCache.js';
 import * as THREE from 'three';
 import { audio } from './audio/index.js';
+import { escapeHtml } from './net/util.js';
+import { OnlineUI } from './ui-online.js';
 
 export class UIManager {
   constructor(game) {
@@ -31,6 +33,10 @@ export class UIManager {
     this.setupSpeedControls();
     this.setupMainParallax();
     this.updateMainMenuSouls();
+
+    // Online co-op lobby (only where a rooms service exists)
+    this.online = new OnlineUI(game, this);
+    this.online.setup();
 
     // Multiplayer Queue
     this.levelUpQueue = [];
@@ -334,6 +340,10 @@ export class UIManager {
 
     // Game Over Exit Buttons
     const exitGameOver = () => {
+      if (this.game.net) {
+        this.online.backToLobby();
+        return;
+      }
       this.dom.hide(this.dom.gameoverModal);
       this.game.reset();
       this.game.state = 'start';
@@ -399,6 +409,10 @@ export class UIManager {
     };
 
     this.dom.exitPauseBtn.onclick = () => {
+      if (this.game.net) {
+        this.online.leaveToMenu();
+        return;
+      }
       this.dom.hide(this.dom.pauseModal);
       this.game.reset();
       this.game.state = 'start';
@@ -452,8 +466,18 @@ export class UIManager {
           return;
         }
 
+        // 5b. Online lobby (leaves the room)
+        if (this.online && this.online.isOpen()) {
+          this.online.close();
+          return;
+        }
+
         // 6. Game Over Screen -> Main Menu
         if (this.dom.gameoverModal && !this.dom.gameoverModal.classList.contains('hidden')) {
+          if (this.game.net) {
+            this.online.backToLobby();
+            return;
+          }
           // Reuse the exit logic
           this.dom.hide(this.dom.gameoverModal);
           this.game.reset();
@@ -727,9 +751,14 @@ export class UIManager {
     if (!el.classList.contains('show') || this.downedBannerId !== downed.id) {
       this.downedBannerId = downed.id;
       const keyName = downed.id === 0 ? 'E' : 'R-CTRL';
+      // Online: name the teammate; the downed player gets a hang-on line
+      const name = g.net ? escapeHtml(downed.netName || `Player ${downed.id + 1}`) : `Player ${downed.id + 1}`;
+      const sub = !g.net ? `Come revive — hold [${keyName}]`
+        : downed === g.player ? 'Hang on — a teammate can revive you'
+          : 'Come revive — hold [E]';
       el.innerHTML = `
-        <div class="downed-title">Player ${downed.id + 1} is down</div>
-        <div class="downed-sub">Come revive — hold [${keyName}]</div>
+        <div class="downed-title">${name} is down</div>
+        <div class="downed-sub">${sub}</div>
         <div class="downed-chevron">&#10095;</div>`;
       el.classList.add('show');
     }

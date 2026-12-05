@@ -53,13 +53,14 @@ export function updateHUD(game, dom) {
 
     // Update Player Panels
     // If game has 'players' array, use it. Otherwise fallback to 'player' property (single player legacy/compat)
-    const p1 = game.players ? game.players[0] : game.player;
-    const p2 = game.players ? game.players[1] : null;
+    // Online co-op: the HUD is ours; teammates show above their heads
+    const p1 = game.net ? game.player : (game.players ? game.players[0] : game.player);
+    const p2 = game.net ? null : (game.players ? game.players[1] : null);
 
     if (p1) updatePlayerStats(p1, game, dom, 'p1');
 
     // Toggle Multiplayer Class & P2 Panel
-    if (game.isMultiplayer) {
+    if (game.isMultiplayer && !game.net) {
         dom.addClass(dom.uiOverlay, 'multiplayer');
         dom.show(dom.p2Panel);
         // Only update P2 if it exists (it should in MP)

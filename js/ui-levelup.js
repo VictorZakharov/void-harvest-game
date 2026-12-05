@@ -2,7 +2,22 @@
 import { SKILLS } from './skills.js';
 import { SKILL_CHOICES_BASE, SKILL_CHOICES_WITH_EXTRA } from './constants.js';
 
-export function showLevelUpScreen(game, dom, player, onComplete) {
+/**
+ * Whether a skill can be offered to this player at all. Local 2P splits
+ * the light: P1's cursor light (Light Radius) vs P2's Personal Light.
+ * Online every player has their own cursor light, so everyone gets the
+ * same pool and the P2-only skill is out.
+ */
+export function isSkillOffered(skill, player, online) {
+    if (online) return skill.allowedPlayerId === undefined;
+    if (player.id === 1 && skill.id === 'light') return false; // ID is 'light' not 'light_radius'
+    if (skill.allowedPlayerId !== undefined && skill.allowedPlayerId !== player.id) return false;
+    return true;
+}
+
+// opts.onPick(skill): called once the pick is applied (online co-op
+// reports it to the host)
+export function showLevelUpScreen(game, dom, player, onComplete, opts = {}) {
     game.state = 'paused';
     if (game.weather) game.weather.hideWarning();
 
@@ -21,12 +36,14 @@ export function showLevelUpScreen(game, dom, player, onComplete) {
 
     // Update Header
     const header = dom.levelupModal.querySelector('h2');
-    if (game.isMultiplayer) {
+    if (game.isMultiplayer && !game.net) {
         const pName = player.id === 0 ? "PLAYER 1" : "PLAYER 2";
         header.innerHTML = `<span style="color: ${color}; text-shadow: 0 0 10px ${color}">${pName}</span> LEVEL UP!`;
     } else {
         header.innerHTML = `<span style="color: ${color}; text-shadow: 0 0 10px ${color}">LEVEL UP!</span>`;
     }
+
+    const isOffered = (skill) => isSkillOffered(skill, player, !!game.net);
 
     // Helper: Select Skills
     // excludeIds: Set of skill IDs to exclude (used for reroll)
@@ -36,11 +53,7 @@ export function showLevelUpScreen(game, dom, player, onComplete) {
 
         // Filter available skills
         let available = SKILLS.filter(skill => {
-            // P2 cannot get Light Radius
-            if (player.id === 1 && skill.id === 'light') return false; // ID is 'light' not 'light_radius'
-
-            // Check Allowed ID
-            if (skill.allowedPlayerId !== undefined && skill.allowedPlayerId !== player.id) return false;
+            if (!isOffered(skill)) return false;
 
             const currentLevel = player.skills[skill.id] || 0;
             // Check max level
@@ -54,8 +67,7 @@ export function showLevelUpScreen(game, dom, player, onComplete) {
         // This ensures the player always gets options even if their pool is small
         if (available.length < numChoices && excludeIds.size > 0) {
             available = SKILLS.filter(skill => {
-                if (player.id === 1 && skill.id === 'light') return false;
-                if (skill.allowedPlayerId !== undefined && skill.allowedPlayerId !== player.id) return false;
+                if (!isOffered(skill)) return false;
                 const currentLevel = player.skills[skill.id] || 0;
                 return currentLevel < (skill.maxLevel || Infinity);
             });
@@ -123,6 +135,7 @@ export function showLevelUpScreen(game, dom, player, onComplete) {
                 skill.apply(player); // Apply to SPECIFIC player
                 // Game stats might need to track who picked what? For now global stats.
                 game.stats.skillsPicked.push({ level: player.level, skill: skill.name });
+                if (opts.onPick) opts.onPick(skill);
                 if (game.customSkillIds && game.customSkillIds.has(skill.id)) {
                     game.customSkillIds.delete(skill.id);
                 }

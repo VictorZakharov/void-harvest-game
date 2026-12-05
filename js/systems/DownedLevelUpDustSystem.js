@@ -72,7 +72,7 @@ export class DownedLevelUpDustSystem {
         this.overlay.style.display = 'block';
 
         // Motes depart from that player's XP bar, like the invigoration dust
-        const prefix = player.id === 1 ? 'p2' : 'p1';
+        const prefix = (!this.game.net && player.id === 1) ? 'p2' : 'p1'; // online: local HUD is always p1
         const barEl = this.game.ui.dom[prefix + 'XpBar'];
         const rect = barEl ? barEl.parentElement.getBoundingClientRect()
             : { left: 100, top: window.innerHeight - 40, width: 300, height: 14 };

@@ -57,6 +57,7 @@ export class ParticleManager {
             p.update();
             if (p.isDead()) {
                 this.scene.remove(p.mesh);
+                p.dispose(); // or every spark's GPU buffers would stay for the whole session
                 this.particles.splice(i, 1);
             }
         }
@@ -66,7 +67,7 @@ export class ParticleManager {
      * Clears all particles from the scene.
      */
     clear() {
-        this.particles.forEach(p => this.scene.remove(p.mesh));
+        this.particles.forEach(p => { this.scene.remove(p.mesh); p.dispose(); });
         this.particles.length = 0;
     }
 }

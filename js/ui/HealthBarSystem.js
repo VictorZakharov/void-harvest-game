@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { visibilityAt } from '../visibility.js';
 
 /**
  * Manages all enemy health bar visuals.
@@ -91,11 +92,10 @@ export class HealthBarSystem {
     /**
      * Updates all active health bars.
      * @param {THREE.Camera} camera
-     * @param {Player} player 
-     * @param {THREE.Vector3} cursorTarget - World position of the cursor light.
+     * @param {{x:number,z:number,r:number}[]|null} lights - Where enemies show (visibility.js).
      * @param {Array<Enemy>} activeEnemies - List of currently active enemies for reconciliation.
      */
-    update(camera, player, cursorTarget, activeEnemies) {
+    update(camera, lights, activeEnemies) {
         // Reconciliation: Detect and remove orphans
         // We create a Set of active enemy IDs (or objects) to verify validity
         // Optimization: Only run reconciliation check periodically or if counts mismatch?
@@ -135,19 +135,9 @@ export class HealthBarSystem {
             }
 
             // Check Light Visibility
-            if (player && cursorTarget) {
-                // Check distance to CURSOR LIGHT, not player body
-                // Because the cursor emits the light
-                const dx = (enemy.x + enemy.width / 2) - cursorTarget.x;
-                const dz = (enemy.y + enemy.height / 2) - cursorTarget.z;
-                const distSq = dx * dx + dz * dz;
-
-                const lightRad = player.getLightRadius ? player.getLightRadius() : 500;
-                // Add buffer
-                if (distSq < (lightRad + 50) * (lightRad + 50)) {
-                    // In light: Refresh timer
-                    group.userData.visibilityTimer = 1.0;
-                }
+            // In any light (the cursor's or a teammate's): refresh the timer
+            if (lights && visibilityAt(lights, enemy.x + enemy.width / 2, enemy.y + enemy.height / 2) > 0) {
+                group.userData.visibilityTimer = 1.0;
             }
 
             // Decay Timer

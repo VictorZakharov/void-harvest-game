@@ -3,6 +3,7 @@ import {
     LEVELUP_ANIM_SURGE_MS, LEVELUP_ANIM_BURST_MS, LEVELUP_ANIM_SWEEP_HEIGHT
 } from '../constants.js';
 import { audio } from '../audio/index.js';
+import { warmBadgePop } from '../ShaderWarmup.js';
 
 const DUST_COUNT = 46;
 // Two mote systems: lots of fine particles + fewer chunky ones
@@ -46,6 +47,8 @@ export class LevelUpEffectSystem {
 
         this._buildMeshes();
         this._buildOverlay();
+        // The badge pop's filter is compiled on first draw: get that done while the menu shows
+        warmBadgePop();
     }
 
     _buildMeshes() {
@@ -267,7 +270,7 @@ export class LevelUpEffectSystem {
 
     /** Holds the HUD badge at the previous level until the pop moment. */
     _setupBadge(player) {
-        const prefix = player.id === 1 ? 'p2' : 'p1';
+        const prefix = (!this.game.net && player.id === 1) ? 'p2' : 'p1'; // online: local HUD is always p1
         this._badgeEl = this.game.ui.dom[prefix + 'LevelText'] || null;
         this._prevLevel = Math.max(1, player.level - 1);
         this._badgeSwapped = false;
@@ -286,7 +289,7 @@ export class LevelUpEffectSystem {
         this._overlayDpr = dpr;
         this.overlay.style.display = 'block';
 
-        const prefix = player.id === 1 ? 'p2' : 'p1';
+        const prefix = (!this.game.net && player.id === 1) ? 'p2' : 'p1'; // online: local HUD is always p1
         const barEl = this.game.ui.dom[prefix + 'XpBar'];
         const rect = barEl ? barEl.parentElement.getBoundingClientRect()
             : { left: 100, top: window.innerHeight - 40, width: 300, height: 14 };

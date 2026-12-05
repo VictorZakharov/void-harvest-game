@@ -1,4 +1,6 @@
 // ==================== GAME CLASS ====================
+import { LATE_MS as LATE_FRAME_MS } from './net/steadySteps.js';
+import { lightSources } from './visibility.js';
 import {
   CANVAS_WIDTH, CANVAS_HEIGHT, GAME_DURATION, BASE_CAMERA_HEIGHT,
   WAVE_DURATION, INITIAL_SPAWN_RATE, MIN_SPAWN_RATE, SPAWN_RATE_DECREASE,
@@ -80,6 +82,9 @@ export class Game {
     });
     audio.bindUi();
     this.audio = audio; // console access: game.audio.sfx.levelUp()
+
+    // Online co-op session while a run is on screen (js/net), else null
+    this.net = null;
 
     this.ui = new UIManager(this);
     this.canvas = this.ui.dom.gameCanvas;
@@ -184,7 +189,11 @@ export class Game {
       // All level-ups go through the UIManager queue so 2P turns stay
       // sequential; downed players get the dust tribute turn instead of
       // the invigoration + pick (decided in showLevelUpScreen's beginFor)
-      onLevelUp: (player) => this.ui.showLevelUpScreen(player)
+      onLevelUp: (player) => {
+        // Online: the host opens a level-up round for everyone instead
+        if (this.net) this.net.levelUp.hostOnLevelUp(player);
+        else this.ui.showLevelUpScreen(player);
+      }
     });
   }
 
@@ -363,6 +372,7 @@ export class Game {
     const now = performance.now();
     const dt = now - this.lastTime;
     this.lastTime = now;
+    this.lastFrameAt = now;
 
     audio.update(this, dt);
 
@@ -387,6 +397,9 @@ export class Game {
     if (this.gameInputSystem) {
       this.gameInputSystem.update(dt);
     }
+
+    // Online co-op: snapshots / state reports / level-up resume ramp
+    if (this.net) this.net.tick(dt);
 
     // Initialize perf stats if missing
     if (!this.perfStats) this.perfStats = { logic: 0, render: 0, count: 0 };
@@ -427,6 +440,23 @@ export class Game {
     requestAnimationFrame(() => this.gameLoop());
   }
 
+  /**
+   * Online only (js/net/steadySteps.js): when no frame has been drawn for
+   * a while (a hidden tab, a very slow machine), play on without drawing,
+   * so this game's reports reach everyone else on time.
+   */
+  steadyStep() {
+    if (!this.net) return;
+    const now = performance.now();
+    if (now - (this.lastFrameAt || 0) < LATE_FRAME_MS) return;
+    const dt = now - this.lastTime;
+    this.lastTime = now;
+    this.steadySteps = (this.steadySteps || 0) + 1; // diagnostics/tests
+    if (this.gameInputSystem) this.gameInputSystem.update(dt);
+    this.net.tick(dt);
+    if (this.state === 'playing') this.update(dt);
+  }
+
   handleFrozenState() {
     let hasResumeInput = false;
     ['w', 'a', 's', 'd'].forEach(k => {
@@ -457,12 +487,19 @@ export class Game {
    * @param {number} dt - Time since last frame in milliseconds.
    */
   update(dt) {
+    // Online co-op client: the host simulates; we mirror and move ourselves
+    if (this.net && !this.net.isHost) {
+      this.net.client.update(dt);
+      return;
+    }
+
     // Apply time scaling to the entire update step
     // Standardize to ~144 FPS (6.94ms) to restore original fast paced feel
     // (Previous logic was implicit 144hz dependent, so we target that baseline)
     const TARGET_DT = 6.944;
     const safeDt = Math.min(dt, 100); // Cap at 100ms
     const dtFactor = safeDt / TARGET_DT;
+    this.lastDtFactor = Math.max(dtFactor, 0.05); // online: movement reported per tick of wall time
 
     // Effective Scale = TimeScale (User setting) * Dilation (resume ramp) * DT Correction
     const effectiveScale = this.timeScale * this.timeDilation * dtFactor;
@@ -473,6 +510,10 @@ export class Game {
     // SP catch-all: any damage source can down the player (e.g. the freeze
     // DoT bypasses the collision game-over checks), so detect it centrally.
     if (!this.isMultiplayer && this.player && this.player.isDowned) {
+      this.gameOver();
+    } else if (this.isMultiplayer && this.players && this.players.length > 0 &&
+      this.players.every(p => p.isDowned || p.health <= 0)) {
+      // Co-op: the same for the last player standing going down
       this.gameOver();
     }
 
@@ -522,13 +563,14 @@ export class Game {
 
     // Pass P1 for lighting bonuses if available
     // Pass P1 and P2 for lighting
-    const p1 = this.players[0] || this.player;
-    const p2 = this.players[1];
+    const p1 = this.net ? this.player : (this.players[0] || this.player);
+    const p2 = this.net ? null : this.players[1];
     this.lighting.update(targetForLighting, p1, p2);
 
     // Player Updates
-    // Player Updates
-    this.players.forEach((p, index) => {
+    // Online host: own character on keyboard/mouse, remote ones as reported
+    if (this.net) this.net.host.updatePlayers(effectiveScale, aimX, aimZ, autoFiring);
+    else this.players.forEach((p, index) => {
       // Pass global input to all players. Player class handles ID-based key filtering.
 
       // Determine Aim Target
@@ -577,7 +619,9 @@ export class Game {
 
     // Resurrection Logic (Multiplayer Only)
     // Delegated to ResurrectionSystem
-    if (this.isMultiplayer && this.state === 'playing') {
+    if (this.net) {
+      this.net.host.updateRevives(effectiveScale);
+    } else if (this.isMultiplayer && this.state === 'playing') {
       this.resurrectionSystem.update(this.players, this.input, effectiveScale);
     }
 
@@ -605,7 +649,8 @@ export class Game {
           if (!e.isDying) aliveCount++;
         }
         if (aliveCount < maxEnemies) {
-          this.enemySpawner.spawn(this.wave, this.player, this.customEnemies);
+          const anchor = this.net ? this.net.host.spawnAnchor() : this.player;
+          this.enemySpawner.spawn(this.wave, anchor, this.customEnemies);
         }
       }
     }
@@ -664,7 +709,8 @@ export class Game {
 
     // Camera System Update
     if (this.cameraSystem) {
-      this.cameraSystem.update(dt, this.players, this.state);
+      // Online: each screen follows its own player
+      this.cameraSystem.update(dt, this.net ? [this.player] : this.players, this.state);
     }
 
     const target = this.lighting.getCursorTarget();
@@ -694,15 +740,15 @@ export class Game {
     if (this.ui && this.ui.updateDownedBanner) this.ui.updateDownedBanner();
 
     // Update Instanced Renderer (Batches all enemies)
-    // We pass player and cursorTarget for visibility/culling logic (Fog of War)
-    const cursorTargetForCull = this.lighting.getCursorTarget();
-    this.instancedRenderer.update(this.enemies, animDelta, this.player, cursorTargetForCull);
+    // Fog of war: enemies show inside the cursor light or any teammate's light
+    const lights = lightSources(this.players, this.player, this.lighting.getCursorTarget());
+    this.instancedRenderer.update(this.enemies, animDelta, lights);
 
     // Bullet logic runs once per tick in update() — a second update here
     // would advance bullets per render frame (frame-rate dependent speed).
 
     // Update Overlay Visuals (Heath Bars)
-    this.healthBarSystem.update(this.rendering.camera3D, this.player, cursorTargetForCull, this.enemies);
+    this.healthBarSystem.update(this.rendering.camera3D, lights, this.enemies);
     if (this.overheadUI) this.overheadUI.update();
 
     this.bulletManager.updateMeshes();
@@ -711,6 +757,8 @@ export class Game {
     // Shake applied in CameraSystem update() now, but needs to be called per frame? 
     // Wait, update() does logic. render3D does interpolate.
     // The cameraSystem.update() includes applyShake().
+    // While the run's shaders compile (ShaderWarmup.js), drawing would wait on them
+    if (this.warmingShaders) return;
     this.rendering.render();
   }
 

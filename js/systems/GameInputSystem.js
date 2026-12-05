@@ -58,6 +58,16 @@ export class GameInputSystem {
     }
 
     togglePause() {
+        // Online co-op: ESC opens/closes the menu, the world keeps going
+        if (this.game.net) {
+            if (this.ui.dom.pauseModal.classList.contains('hidden')) {
+                this.ui.showPauseScreen();
+                if (this.game.resurrectionSystem) this.game.resurrectionSystem.hidePrompt();
+            } else {
+                this.ui.resumeGame();
+            }
+            return;
+        }
         if (this.game.state === 'playing') {
             this.game.state = 'paused';
             this.ui.showPauseScreen();
@@ -78,6 +88,7 @@ export class GameInputSystem {
     }
 
     toggleFreeze() {
+        if (this.game.net) return; // one player can't freeze a shared world
         if (this.game.state === 'playing') {
             this.setFrozen(true);
             this.manualFreeze = true;
