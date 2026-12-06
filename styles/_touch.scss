@@ -60,15 +60,15 @@ body.touch #touch-layer.live {
         border: 2px solid rgba(v.$color-primary, 0.8);
     }
 
-    // the aim stick fires: warm, as the shots are
+    // the right thumb moves the light: lamp-warm
     &.aim::before {
-        border-color: rgba(255, 136, 136, 0.4);
-        background: radial-gradient(circle, rgba(255, 136, 136, 0.08), rgba(16, 4, 4, 0.25) 70%);
+        border-color: rgba(255, 214, 140, 0.4);
+        background: radial-gradient(circle, rgba(255, 214, 140, 0.08), rgba(16, 12, 4, 0.25) 70%);
     }
 
     &.aim .touch-knob {
-        background: rgba(255, 136, 136, 0.35);
-        border-color: rgba(255, 170, 170, 0.85);
+        background: rgba(255, 214, 140, 0.35);
+        border-color: rgba(255, 226, 170, 0.85);
     }
 }
 
@@ -179,14 +179,14 @@ body.touch {
     }
 
     &.aim {
-        border-color: rgba(255, 136, 136, 0.45);
-        background: radial-gradient(circle, rgba(255, 136, 136, 0.1), rgba(16, 4, 4, 0.3) 70%);
+        border-color: rgba(255, 214, 140, 0.45);
+        background: radial-gradient(circle, rgba(255, 214, 140, 0.1), rgba(16, 12, 4, 0.3) 70%);
 
         .knob {
             left: 50%;
             top: 30%;
-            background: rgba(255, 136, 136, 0.35);
-            border-color: rgba(255, 170, 170, 0.9);
+            background: rgba(255, 214, 140, 0.35);
+            border-color: rgba(255, 226, 170, 0.9);
         }
     }
 }

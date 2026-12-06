@@ -2,19 +2,25 @@
 // keyboard and mouse do, so single player, local co-op and online co-op need no touch code of their own.
 //
 //   Left half:  a floating move stick, where the thumb lands. Analog: InputHandler.stick, read by Player as WASD is.
-//   Right half: an optional aim stick. Held, it aims, fires and points the light where it points (the virtual mouse
-//               at that spot, mouse button down). Let go, autoshoot aims at the nearest enemy and the light looks
-//               ahead the way the player last moved.
-//   Two fingers on the same half: pinch to zoom, twist to turn the camera (the mouse wheel and right drag).
-//   Buttons: pause and freeze (Esc and Space). In co-op the revive prompt is a button to hold (E).
+//   Right half: the light. It starts centred on the player; a thumb held there drags it from where it is, as Last
+//               Stand's touch drag places the mage's teleport. Where it sits is kept relative to the way the player
+//               heads, so a light put a little ahead stays ahead as the player turns (the virtual mouse is the light).
+//               Let go near the player, it snaps back to the centre. Shooting is autoshoot's alone.
+//   Two fingers: pinch to zoom, twist to turn the camera (the mouse wheel and right drag). Two fingers on one half,
+//               or two put down together anywhere (a pinch across the middle).
+//   Buttons: full screen, freeze and pause (Space and Esc). In co-op the revive prompt is a button to hold (E).
 //
 // The mode follows the last input used: a touch turns it on (body.touch), a mouse move or a key turns it off, so a
 // touch laptop works both ways.
 
 const STICK_R = 56;       // stick travel (css px) at full speed
-const DEAD = 0.12;        // share of travel that's no movement / no aim
-const AIM_REACH = 0.32;   // how far from the player the aim and the light go, as a share of the screen's short side
-const LOOK_REACH = 0.22;  // how far ahead the light looks while only moving
+const DEAD = 0.12;        // share of travel that's no movement
+const LIGHT_GAIN = 1.5;   // light moved per px of drag
+const LIGHT_MAX = 0.4;    // how far from the player the light goes, as a share of the screen's short side
+const LIGHT_SNAP = 0.04;  // let go this near the player, the light goes back to its centre
+const AIM_AHEAD = 0.25;   // with no enemy to shoot, the player faces this far ahead the way it heads
+const PINCH_MS = 250;     // a second finger this soon after the first...
+const PINCH_STILL = 14;   // ...with the first moved no further (px) makes the two a pinch
 const TWIST_WAY = -1;     // the world turns with the fingers, as a map under them would
 const ZOOM_PER_PX = 0.02; // wheel steps per px of pinch
 
@@ -25,10 +31,13 @@ export class TouchControls {
         this.input = game.input;
         this.active = false;      // touch mode: the last input was a touch
         this.move = null;         // { id, x0, y0, x, y }
-        this.aim = null;          // { id, x0, y0, x, y }
-        this.gesture = null;      // { a, b, dist, angle }: two fingers on one half
-        this.lookX = 0;           // the way the player last moved, on the screen (unit)
-        this.lookY = 0;
+        this.aim = null;          // { id, x0, y0, x, y }: the light's finger
+        this.gesture = null;      // { a, b, dist, angle }: two fingers pinching
+        this.lookX = 0;           // the way the player last moved, on the screen (unit; up until it moves)
+        this.lookY = -1;
+        this.lightF = 0;          // the light from the player: ahead (+) or behind, and to the side,
+        this.lightS = 0;          // in shares of the screen's short side
+        this.lightAt = { x: 0, y: 0 }; // where that puts it on the page this frame
         this.build();
         this.listen();
     }
@@ -127,7 +136,7 @@ export class TouchControls {
         this.active = on;
         document.body.classList.toggle('touch', on);
         if (on) {
-            // Touch play aims by itself unless the aim stick is held (it isn't saved: the desktop choice stays)
+            // Touch play always aims and fires by itself (it isn't saved: the desktop choice stays)
             this.savedAutoshoot = this.game.autoshootEnabled;
             this.game.autoshootEnabled = true;
             // Local 2P needs a keyboard or a pad each: the custom game's box (hidden on touch) goes off
@@ -135,6 +144,7 @@ export class TouchControls {
             if (twoP && twoP.checked) { twoP.checked = false; twoP.dispatchEvent(new Event('change')); }
         } else {
             this.releaseAll();
+            this.input.touchAim = null;
             if (this.savedAutoshoot !== undefined) this.game.autoshootEnabled = this.savedAutoshoot;
         }
     }
@@ -153,16 +163,22 @@ export class TouchControls {
         e.preventDefault();
         this.layer.setPointerCapture(e.pointerId);
         const left = e.clientX < window.innerWidth / 2;
-        const finger = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY };
-        // A second finger on a half whose stick is held: the two pinch and twist the camera
-        const held = left ? this.move : this.aim;
-        if (held && !this.gesture) {
-            if (left) this.endMove(); else this.endAim();
+        const finger = {
+            id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY,
+            sx: e.clientX, sy: e.clientY, t: performance.now(),
+        };
+        if (this.gesture) return;
+        // A second finger makes the two a pinch: on a half whose stick is held, or anywhere when
+        // the other came down just before and hasn't moved (a pinch across the middle)
+        const other = left ? this.aim : this.move;
+        const fresh = other && finger.t - other.t < PINCH_MS && Math.hypot(other.x - other.sx, other.y - other.sy) < PINCH_STILL;
+        const held = (left ? this.move : this.aim) || (fresh ? other : null);
+        if (held) {
+            if (held === this.move) this.endMove(); else this.endAim();
             this.gesture = { a: { ...held }, b: finger, dist: 0, angle: 0 };
             this.measureGesture(true);
             return;
         }
-        if (this.gesture) return;
         if (left) { this.move = finger; this.place(this.moveEl, finger); }
         else { this.aim = finger; this.place(this.aimEl, finger); }
     }
@@ -179,6 +195,8 @@ export class TouchControls {
         }
         const f = this.move && this.move.id === id ? this.move : this.aim && this.aim.id === id ? this.aim : null;
         if (!f) return;
+        // The light's finger drags it from where it is, by as much as the thumb moves
+        if (f === this.aim) this.dragLight(e.clientX - f.x, e.clientY - f.y);
         f.x = e.clientX; f.y = e.clientY;
         // The stick follows a thumb that goes past its edge, so the knob stays under it
         const scale = this.touchScale();
@@ -205,10 +223,21 @@ export class TouchControls {
 
     endAim() {
         this.aim = null;
-        this.input.mouseDown = false;
-        // autoshoot takes over at once (after a mouse it waits 2 s)
-        this.game.autoshootOverrideTimer = 0;
+        // let go near the player, the light goes back to its centre
+        if (Math.hypot(this.lightF, this.lightS) < LIGHT_SNAP) this.lightF = this.lightS = 0;
         this.aimEl.classList.remove('on');
+    }
+
+    /** The light moved by a drag of (dx, dy) screen px, kept in the frame of the way the player heads. */
+    dragLight(dx, dy) {
+        const short = Math.min(window.innerWidth, window.innerHeight);
+        const mx = dx * LIGHT_GAIN / short, my = dy * LIGHT_GAIN / short;
+        // ahead is the heading (hx, hy); the side is it turned a quarter clockwise on the screen
+        const hx = this.lookX, hy = this.lookY;
+        this.lightF += mx * hx + my * hy;
+        this.lightS += mx * -hy + my * hx;
+        const d = Math.hypot(this.lightF, this.lightS);
+        if (d > LIGHT_MAX) { this.lightF *= LIGHT_MAX / d; this.lightS *= LIGHT_MAX / d; }
     }
 
     measureGesture(first) {
@@ -293,27 +322,19 @@ export class TouchControls {
             input.stick.x = input.stick.y = 0;
         }
 
-        // The virtual mouse: where the aim stick points, or ahead of the player
+        // The virtual mouse is the light: on the player, or where the right thumb put it, turned with the heading
         const rendering = game.rendering;
         const player = game.player;
         if (!rendering || !player || !rendering.worldToClient) return;
         const at = rendering.worldToClient(player.x + (player.width || 0) / 2, player.y + (player.height || 0) / 2);
         if (!at) return;
         const short = Math.min(window.innerWidth, window.innerHeight);
-        let cx = at.x, cy = at.y;
-        if (this.aim) {
-            const p = this.pull(this.aim);
-            const m = Math.hypot(p.x, p.y);
-            if (m > 0) {
-                cx += p.x / m * short * AIM_REACH;
-                cy += p.y / m * short * AIM_REACH;
-                this.lookX = p.x / m; this.lookY = p.y / m;
-            }
-            input.mouseDown = m > 0;
-        } else {
-            cx += this.lookX * short * LOOK_REACH;
-            cy += this.lookY * short * LOOK_REACH;
-        }
-        input.setPointerAt(cx, cy);
+        const hx = this.lookX, hy = this.lookY;
+        const light = this.lightAt;
+        light.x = at.x + (this.lightF * hx - this.lightS * hy) * short;
+        light.y = at.y + (this.lightF * hy + this.lightS * hx) * short;
+        input.setPointerAt(light.x, light.y);
+        // With no enemy to shoot, the player faces the way it heads (not at the light, which may be on it)
+        input.setAimAt(at.x + hx * short * AIM_AHEAD, at.y + hy * short * AIM_AHEAD);
     }
 }

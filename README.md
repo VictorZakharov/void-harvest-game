@@ -54,7 +54,7 @@ A twin-stick shooter roguelite built with vanilla JavaScript and Three.js, featu
 On a phone or tablet (turned sideways):
 
 - **Left thumb** - Move
-- **Right thumb** - Aim and shoot (without it, the game aims and fires by itself)
+- **Right thumb** - Drag the light ahead of you, behind or to the side (it starts on you; let go near you to centre it). The game aims and fires by itself
 - **Two fingers** - Zoom and turn the camera
 - **Buttons on the right** - Full screen, freeze and pause
 

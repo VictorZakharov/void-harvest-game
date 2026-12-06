@@ -115,28 +115,82 @@ test('a phone opens in touch mode: the touch controls card, no local 2P, the sta
     } finally { await ctx.close(); }
 });
 
-test('the move stick moves the player, the aim stick fires, the pause button pauses into a menu that fits', { timeout: 180000 }, async () => {
+/** Where the light (the virtual mouse) sits from the player, in css px of the page. */
+const lightFromPlayer = (page) => page.evaluate(() => {
+    const g = window.game, p = g.player, light = g.touchControls.lightAt;
+    const at = g.rendering.worldToClient(p.x + p.width / 2, p.y + p.height / 2);
+    return { dx: light.x - at.x, dy: light.y - at.y };
+});
+
+test('the move stick moves the player, the right thumb moves the light, the pause button pauses into a menu that fits', { timeout: 180000 }, async () => {
     const { ctx, page, touch, errors } = await phone();
     try {
         await startRun(page);
         const moved = await moveStickTravel(page, touch);
         assert.ok(moved > 60, `the player moved right: ${moved.toFixed(0)}`);
 
-        // The right thumb aims and fires while held, and stops when let go
+        // The light starts on the player
+        let l = await lightFromPlayer(page);
+        assert.ok(Math.hypot(l.dx, l.dy) < 4, `the light starts on the player: ${l.dx.toFixed(0)},${l.dy.toFixed(0)}`);
+
+        // The right thumb drags it up from there; it stays when let go, and never fires
         const y = PHONE.height - 110;
         await touch('touchStart', [[PHONE.width - 160, y, 2]]);
         for (let i = 1; i <= 5; i++) { await touch('touchMove', [[PHONE.width - 160, y - i * 10, 2]]); await page.waitForTimeout(16); }
-        await page.waitForTimeout(300);
-        assert.equal(await page.evaluate(() => window.game.input.mouseDown), true, 'aiming fires');
+        assert.equal(await page.evaluate(() => window.game.input.mouseDown), false, 'the right thumb never fires');
         await touch('touchEnd', []);
         await page.waitForTimeout(200);
-        assert.equal(await page.evaluate(() => window.game.input.mouseDown), false, 'letting go stops firing');
+        l = await lightFromPlayer(page);
+        assert.ok(l.dy < -60 && Math.abs(l.dx) < 10, `the light went up 75 px from the player and stayed: ${l.dx.toFixed(0)},${l.dy.toFixed(0)}`);
+
+        // A second drag goes on from where it is
+        await touch('touchStart', [[PHONE.width - 160, y, 3]]);
+        for (let i = 1; i <= 5; i++) { await touch('touchMove', [[PHONE.width - 160, y - i * 4, 3]]); await page.waitForTimeout(16); }
+        await touch('touchEnd', []);
+        await page.waitForTimeout(100);
+        const l2 = await lightFromPlayer(page);
+        assert.ok(l2.dy < l.dy - 20, `the second drag added to the first: ${l.dy.toFixed(0)} then ${l2.dy.toFixed(0)}`);
 
         await page.tap('.touch-btn[data-act="pause"]');
         await page.waitForFunction(() => window.game.state === 'paused');
         await page.waitForTimeout(500); // the menu's rise-in animation moves its box
         for (const m of await menusOnScreen(page)) assert.ok(m.inside, `${m.id} fits: ${m.w}x${m.h}`);
         assert.deepEqual(errors, []);
+    } finally { await ctx.close(); }
+});
+
+/** Two fingers put down together, one either side of the middle, spread apart: the camera's distance before and after. */
+async function pinchAcross(page, touch) {
+    const before = await page.evaluate(() => window.game.rendering.camDist);
+    const mid = PHONE.width / 2, y = PHONE.height / 2 + 40;
+    await touch('touchStart', [[mid - 40, y, 5]]);
+    await touch('touchStart', [[mid - 40, y, 5], [mid + 40, y, 6]]);
+    for (let i = 1; i <= 8; i++) {
+        await touch('touchMove', [[mid - 40 - i * 15, y, 5], [mid + 40 + i * 15, y, 6]]);
+        await page.waitForTimeout(16);
+    }
+    await touch('touchEnd', []);
+    await page.waitForTimeout(100);
+    return { before, after: await page.evaluate(() => window.game.rendering.camDist) };
+}
+
+test('a pinch across the middle of the screen zooms in', { timeout: 180000 }, async () => {
+    const { ctx, page, touch, errors } = await phone();
+    try {
+        await startRun(page);
+        const z = await pinchAcross(page, touch);
+        assert.ok(z.after < z.before - 50, `spreading two fingers came closer: ${z.before} to ${z.after}`);
+        assert.deepEqual(errors, []);
+    } finally { await ctx.close(); }
+});
+
+test('canary: with pinching broken, the zoom judge sees no zoom', { timeout: 180000 }, async () => {
+    const { ctx, page, touch } = await phone();
+    try {
+        await startRun(page);
+        await page.evaluate(() => { window.game.touchControls.measureGesture = () => {}; });
+        const z = await pinchAcross(page, touch);
+        assert.ok(!(z.after < z.before - 50), `a broken game must fail the judge: ${z.before} to ${z.after}`);
     } finally { await ctx.close(); }
 });
 

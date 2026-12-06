@@ -559,9 +559,10 @@ export class Game {
       return;
     }
 
-    const target = this.rendering.getMouseWorldPosition(this.input.mouseX, this.input.mouseY);
-
-
+    // (on touch the mouse is the light, and the aim with no enemy is ahead of the player: TouchControls)
+    const touchAim = this.input.touchAim;
+    const target = touchAim ? this.rendering.getMouseWorldPosition(touchAim.x, touchAim.y)
+      : this.rendering.getMouseWorldPosition(this.input.mouseX, this.input.mouseY);
 
     let aimX = target.x;
     let aimZ = target.z;
