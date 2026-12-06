@@ -13,18 +13,170 @@
     text-align: left;
 }
 
-.pause-sound {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    margin-bottom: 20px;
+// Header: Sound left of the title, the FPS counter right of it (settings up top, away from the actions).
+// Footer: the actions alone. The controls themselves are the generic ones (_controls.scss).
+#pause-modal {
+    // the panel itself is the shared one (hud.modal-chrome)
+    .modal-content {
+        padding: 26px 36px 28px;
+    }
+
+    .pause-title {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+
+        h2 {
+            @include hud.modal-title(26px);
+            letter-spacing: 6px;
+            text-shadow: 0 0 12px rgba(v.$color-primary, 0.45);
+            margin: 0;
+        }
+    }
+
+    .pause-subtitle {
+        font-family: v.$font-ui;
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 3px;
+        text-transform: uppercase;
+        color: rgba(v.$color-white, 0.45);
+        min-height: 1em;
+    }
+
+    .pause-section-title {
+        @include hud.section-heading(12px);
+        border-bottom: none;
+        padding-bottom: 0;
+        margin: 22px 0 12px;
+    }
+
+    // Run information: one strip of four large readouts, divided, instead of four boxes
+    .pause-stats-grid.run-strip {
+        grid-template-columns: repeat(4, 1fr);
+        gap: 0;
+        margin-bottom: 4px;
+        background: linear-gradient(180deg, rgba(v.$color-primary, 0.07), rgba(v.$color-primary, 0.015));
+        border: 1px solid rgba(v.$color-primary, 0.22);
+        border-radius: 3px;
+
+        .stat-item {
+            flex-direction: column;
+            justify-content: center;
+            gap: 7px;
+            padding: 14px 10px 13px;
+            background: none;
+            border: none;
+            border-left: 1px solid rgba(v.$color-primary, 0.14);
+
+            &:first-child {
+                border-left: none;
+            }
+
+            &:hover {
+                background: rgba(v.$color-primary, 0.07);
+                border-left-color: rgba(v.$color-primary, 0.14);
+            }
+
+            .stat-label {
+                margin: 0;
+                font-size: 11px;
+                letter-spacing: 2.5px;
+                color: rgba(v.$color-primary, 0.7);
+            }
+
+            .stat-val-wrapper {
+                text-align: center;
+            }
+
+            .stat-value {
+                font-size: 24px;
+                text-shadow: 0 0 14px rgba(v.$color-primary, 0.35);
+            }
+        }
+    }
+
+    // tooltips in the HUD's fonts: Orbitron titles, Rajdhani text, no italics
+    .stat-tooltip,
+    .skill-tooltip {
+        font-family: v.$font-ui;
+        border-color: rgba(v.$color-primary, 0.6);
+        background: rgba(5, 10, 17, 0.98);
+
+        .tooltip-header {
+            background: linear-gradient(90deg, rgba(v.$color-primary, 0.16), rgba(v.$color-primary, 0.04));
+            border-bottom: 1px solid rgba(v.$color-primary, 0.2);
+        }
+
+        .tooltip-title {
+            font-family: v.$font-display;
+            font-size: 12px;
+            letter-spacing: 2px;
+        }
+
+        .tooltip-desc {
+            font-style: normal;
+            font-size: 13px;
+            color: rgba(v.$color-white, 0.7);
+        }
+
+        .tooltip-row,
+        .tooltip-stat {
+            font-size: 13px;
+        }
+
+        .tooltip-row span:last-child,
+        .stat-total {
+            font-family: v.$font-display;
+            font-variant-numeric: tabular-nums;
+            font-size: 12px;
+        }
+    }
+
+    .pause-header {
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
+        align-items: center;
+        gap: 16px;
+        margin-bottom: 4px;
+
+        .sound-menu {
+            justify-self: start;
+        }
+
+        .setting-row {
+            justify-self: end;
+        }
+    }
+
+    // at the top, the Sound popover opens downward
+    .sound-menu-pause .sound-popover {
+        top: calc(100% + 8px);
+        bottom: auto;
+        transform: translateY(-6px);
+        transform-origin: top left;
+    }
+
+    .sound-menu-pause.open .sound-popover {
+        transform: none;
+    }
+
+    .pause-footer {
+        display: flex;
+        justify-content: center;
+        gap: 12px;
+        margin-top: 6px;
+        padding-top: 18px;
+        border-top: 1px solid rgba(v.$color-primary, 0.2);
+    }
 }
 
 .pause-stats-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 12px;
-    margin-bottom: 25px;
+    gap: 8px 14px;
+    margin-bottom: 18px;
 }
 
 // Side-by-side player columns in 2P pause view
@@ -46,23 +198,36 @@
     }
 
     .stat-item {
-        &::before {
-            border-color: color-mix(in srgb, var(--player-accent, #{v.$color-primary}) 35%, transparent);
-        }
+        border-color: color-mix(in srgb, var(--player-accent, #{v.$color-primary}) 14%, transparent);
+        border-left-color: color-mix(in srgb, var(--player-accent, #{v.$color-primary}) 50%, transparent);
+        background: linear-gradient(90deg,
+                color-mix(in srgb, var(--player-accent, #{v.$color-primary}) 11%, transparent),
+                color-mix(in srgb, var(--player-accent, #{v.$color-primary}) 5%, transparent) 60%,
+                color-mix(in srgb, var(--player-accent, #{v.$color-primary}) 4%, transparent));
 
         .stat-value {
             text-shadow: 0 0 10px color-mix(in srgb, var(--player-accent, #{v.$color-primary}) 30%, transparent);
         }
 
-        &.tooltip-container:hover::before {
-            border-color: color-mix(in srgb, var(--player-accent, #{v.$color-primary}) 65%, transparent);
+        &.tooltip-container:hover {
+            border-color: color-mix(in srgb, var(--player-accent, #{v.$color-primary}) 30%, transparent);
+            border-left-color: var(--player-accent, #{v.$color-primary});
+            background: linear-gradient(90deg,
+                    color-mix(in srgb, var(--player-accent, #{v.$color-primary}) 20%, transparent),
+                    color-mix(in srgb, var(--player-accent, #{v.$color-primary}) 8%, transparent) 60%,
+                    color-mix(in srgb, var(--player-accent, #{v.$color-primary}) 6%, transparent));
         }
     }
 }
 
 .stat-item {
-    @include hud.panel(rgba(v.$color-primary, 0.25));
-    padding: 10px 15px;
+    position: relative;
+    padding: 10px 14px;
+    // a fill the whole width (brighter at the left, never fading out) and a faint outline, so each row keeps its shape
+    background: linear-gradient(90deg, rgba(v.$color-primary, 0.1), rgba(v.$color-primary, 0.045) 60%, rgba(v.$color-primary, 0.035));
+    border: 1px solid rgba(v.$color-primary, 0.13);
+    border-left: 2px solid rgba(v.$color-primary, 0.45);
+    transition: background 0.15s ease, border-color 0.15s ease;
     text-align: left;
     display: flex;
     justify-content: space-between;
@@ -85,15 +250,15 @@
     }
 
     .stat-value {
-        @include hud.value-readout(14px);
-        text-shadow: 0 0 10px rgba(v.$color-primary, 0.25);
+        @include hud.value-readout(15px);
+        text-shadow: 0 0 10px rgba(v.$color-primary, 0.2);
     }
 
     .stat-bonus {
         font-family: v.$font-display;
         font-variant-numeric: tabular-nums;
         color: v.$color-success;
-        font-size: v.$font-size-md;
+        font-size: 11px;
         font-weight: bold;
         margin-left: 4px;
         text-shadow: 0 0 5px rgba(v.$color-success, 0.5);
@@ -110,11 +275,9 @@
             // siblings so bottom tooltips aren't painted over
             z-index: 10;
 
-            // Brighten the cut-corner layer, not the element — a
-            // background here would paint over the clipped corners
-            &::before {
-                border-color: rgba(v.$color-primary, 0.5);
-            }
+            background: linear-gradient(90deg, rgba(v.$color-primary, 0.2), rgba(v.$color-primary, 0.08) 60%, rgba(v.$color-primary, 0.06));
+            border-color: rgba(v.$color-primary, 0.3);
+            border-left-color: v.$color-primary;
 
             .stat-tooltip {
                 opacity: 1;

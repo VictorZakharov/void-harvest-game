@@ -1,0 +1,183 @@
+// ============================================
+// GENERIC CONTROLS
+// ============================================
+// Reusable on any menu or modal (first used by the pause menu). Markup for each is in its comment.
+
+@use 'variables' as v;
+@use 'hud-theme' as hud;
+
+// Segmented choice, one of a few options lit:
+//   <div class="seg-control" role="radiogroup" aria-labelledby="…">
+//     <button type="button" class="btn" role="radio" data-value="off">Off</button> …
+//   </div>
+// driven by js/ui/SegmentedControl.js. The choice is lit and underlined rather than filled, so it never reads as
+// the screen's primary action.
+.seg-control {
+    @include hud.quiet-pill;
+
+    .btn {
+        min-width: 52px;
+
+        &.active {
+            background: rgba(v.$color-primary, 0.18);
+            color: v.$color-white;
+            box-shadow: inset 0 -2px 0 v.$color-primary;
+            text-shadow: none;
+        }
+    }
+}
+
+// A setting: its label, then its control, in a row
+//   <div class="setting-row"><span class="setting-label" id="…">Name</span> control </div>
+.setting-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.setting-label {
+    font-family: v.$font-ui;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: rgba(v.$color-white, 0.5);
+    white-space: nowrap;
+}
+
+// Action buttons: one height, Rajdhani uppercase, an icon then the label (then an optional key hint).
+// .primary is the one filled button of its row.
+//   <button class="btn action-btn primary"><svg …/><span class="btn-label">Resume</span><kbd>Esc</kbd></button>
+.action-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 40px;
+    margin: 0;
+    padding: 0 18px;
+    font-family: v.$font-ui;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: rgba(v.$color-white, 0.8);
+    background: rgba(v.$color-primary, 0.04);
+    border: 1px solid rgba(v.$color-primary, 0.5);
+    border-radius: v.$border-radius-lg;
+    box-shadow: none;
+    transform: none;
+
+    svg {
+        flex-shrink: 0;
+        opacity: 0.85;
+    }
+
+    kbd {
+        margin-left: 4px;
+        padding: 1px 5px;
+        font-family: v.$font-ui;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 1px;
+        line-height: 1.3;
+        color: rgba(v.$color-white, 0.55);
+        border: 1px solid rgba(v.$color-white, 0.3);
+        border-radius: 3px;
+    }
+
+    &:hover {
+        color: v.$color-white;
+        background: rgba(v.$color-primary, 0.14);
+        border-color: v.$color-primary;
+        box-shadow: 0 0 12px rgba(v.$color-primary, 0.25);
+        transform: none;
+    }
+
+    &.primary {
+        min-width: 160px;
+        padding: 0 20px;
+        color: #04121a;
+        background: v.$color-primary;
+        border-color: v.$color-primary;
+        box-shadow: 0 0 16px rgba(v.$color-primary, 0.35);
+
+        svg {
+            opacity: 1;
+        }
+
+        kbd {
+            color: rgba(4, 18, 26, 0.7);
+            border-color: rgba(4, 18, 26, 0.4);
+        }
+
+        &:hover {
+            color: #04121a;
+            background: #66ffff;
+            box-shadow: 0 0 22px rgba(v.$color-primary, 0.55);
+        }
+    }
+}
+
+// ============================================
+// Colour picker (js/ui/ColorPicker.js): preset swatches, then a custom colour wheel holding the real input.
+// The picked swatch gets a white ring; the custom one shows the colour when it isn't a preset.
+// ============================================
+.color-picker {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+
+    .color-swatch {
+        position: relative;
+        width: 22px;
+        height: 22px;
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+        flex-shrink: 0;
+        border: none;
+        border-radius: 50%;
+        background: var(--swatch);
+        box-shadow: inset 0 0 0 1px rgba(v.$color-black, 0.35);
+        cursor: pointer;
+        transition: transform 0.12s ease, box-shadow 0.12s ease;
+
+        &:hover {
+            transform: scale(1.12);
+        }
+
+        &:focus-visible {
+            outline: none;
+            box-shadow: 0 0 0 2px rgba(v.$color-white, 0.6);
+        }
+
+        &.active {
+            box-shadow: 0 0 0 2px #071019, 0 0 0 4px v.$color-white;
+        }
+
+        // The custom colour: a hue wheel until a custom colour is picked, then that colour in a wheel ring
+        &.custom {
+            background: conic-gradient(#ff4d4d, #ffe94d, #4dff88, #4de1ff, #6b4dff, #ff4dd2, #ff4d4d);
+
+            &.active {
+                background:
+                    radial-gradient(circle, var(--swatch) 52%, transparent 54%),
+                    conic-gradient(#ff4d4d, #ffe94d, #4dff88, #4de1ff, #6b4dff, #ff4dd2, #ff4d4d);
+            }
+
+            input[type="color"] {
+                position: absolute;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+                opacity: 0;
+                cursor: pointer;
+                border: none;
+                padding: 0;
+            }
+        }
+    }
+}

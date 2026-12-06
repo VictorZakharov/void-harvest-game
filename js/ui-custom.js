@@ -63,11 +63,11 @@ export class CustomGameUI {
           skillDiv.classList.add('active');
         }
 
+        // One pip per level, lit up to the chosen level
+        const pips = Array.from({ length: skill.maxLevel }, (_, i) => `<span class="${i < currentLevel ? 'on' : ''}"></span>`).join('');
         skillDiv.innerHTML = `
-                    <div class="skill-icon">
-                        ${skill.icon}
-                        ${currentLevel > 0 ? `<div class="custom-skill-level-badge">${currentLevel}</div>` : ''}
-                    </div>
+                    <div class="cfg-pips">${pips}</div>
+                    <div class="skill-icon">${skill.icon}</div>
                     <div class="custom-skill-name">${skill.name}</div>
                     <div class="custom-skill-desc">${description}</div>
                 `;
@@ -125,10 +125,10 @@ export class CustomGameUI {
     }
 
     const enemies = [
-      {id: 'basic', name: 'Basic Enemy', color: '#ff3333', desc: 'Balanced stats'},
-      {id: 'fast', name: 'Fast Enemy', color: '#ff66aa', desc: 'High speed'},
-      {id: 'tank', name: 'Tank Enemy', color: '#cc88cc', desc: 'High HP'},
-      {id: 'shooter', name: 'Shooter Enemy', color: '#ffaa44', desc: 'Ranged attacks'},
+      {id: 'basic', name: 'Basic', color: '#ff3333', desc: 'Balanced stats'},
+      {id: 'fast', name: 'Fast', color: '#ff66aa', desc: 'High speed'},
+      {id: 'tank', name: 'Tank', color: '#cc88cc', desc: 'High HP'},
+      {id: 'shooter', name: 'Shooter', color: '#ffaa44', desc: 'Ranged attacks'},
       {id: 'ice', name: 'Ice Shooter', color: '#66ccff', desc: 'Slows player'}
     ];
 
@@ -153,7 +153,8 @@ export class CustomGameUI {
       const isSelected = customEnemies[enemy.id];
 
       const enemyDiv = document.createElement('div');
-      enemyDiv.className = 'custom-enemy-item';
+      enemyDiv.className = 'cfg-tile';
+      enemyDiv.style.setProperty('--accent', enemy.color);
       if (isSelected) {
         enemyDiv.classList.add('active');
       }
@@ -162,14 +163,10 @@ export class CustomGameUI {
       const iconUrl = this.renderer3D.renderEnemyToDataUrl(enemy.id);
 
       enemyDiv.innerHTML = `
-                <div class="enemy-icon" style="color: ${enemy.color}; padding: 0;">
-                    <img src="${iconUrl}" alt="${enemy.name}" style="width: 100%; height: 100%; object-fit: contain;">
-                </div>
-                <div class="custom-enemy-info">
-                    <div class="custom-enemy-name" style="color: ${enemy.color};">${enemy.name}</div>
-                    <div class="custom-enemy-desc">${enemy.desc}</div>
-                </div>
-                <div class="custom-enemy-status">${isSelected ? '✓' : '✗'}</div>
+                <span class="cfg-tile-check"></span>
+                <div class="cfg-tile-art"><img src="${iconUrl}" alt="${enemy.name}"></div>
+                <div class="cfg-tile-name">${enemy.name}</div>
+                <div class="cfg-tile-sub">${enemy.desc}</div>
             `;
 
       enemyDiv.addEventListener('click', (e) => {
@@ -190,19 +187,16 @@ export class CustomGameUI {
 
     // Add "Random" option
     const randomDiv = document.createElement('div');
-    randomDiv.className = 'custom-enemy-item'; // Reuse styling for consistency
+    randomDiv.className = 'cfg-tile';
+    randomDiv.style.setProperty('--accent', '#ffffff');
     const isRandom = !currentRef.value;
     if (isRandom) randomDiv.classList.add('active');
 
     randomDiv.innerHTML = `
-            <div class="enemy-icon" style="color: #ffffff;">
-                <div class="enemy-emoji">?</div>
-            </div>
-            <div class="custom-enemy-info">
-                <div class="custom-enemy-name" style="color: #ffffff;">Random</div>
-                <div class="custom-enemy-desc">Random biome each game</div>
-            </div>
-            <div class="custom-enemy-status">${isRandom ? '✓' : ''}</div>
+            <span class="cfg-tile-check"></span>
+            <div class="cfg-tile-art"><span class="cfg-swatch random">?</span></div>
+            <div class="cfg-tile-name">Random</div>
+            <div class="cfg-tile-sub">A new biome each run</div>
         `;
 
     randomDiv.onclick = () => {
@@ -223,21 +217,18 @@ export class CustomGameUI {
       if (biome.id === 'desert') textColor = '#ddcc88';  // Brighter sand
 
       const div = document.createElement('div');
-      div.className = 'custom-enemy-item';
+      div.className = 'cfg-tile';
+      div.style.setProperty('--accent', textColor);
       if (isSelected) div.classList.add('active');
 
       // Human readable weather
       const weatherName = biome.weather.charAt(0).toUpperCase() + biome.weather.slice(1);
 
       div.innerHTML = `
-                 <div class="enemy-icon" style="color: ${colorHex};">
-                    <div class="enemy-emoji">■</div>
-                </div>
-                 <div class="custom-enemy-info">
-                    <div class="custom-enemy-name" style="color: ${textColor};">${biome.name}</div>
-                    <div class="custom-enemy-desc">Weather: ${weatherName}</div>
-                </div>
-                <div class="custom-enemy-status">${isSelected ? '✓' : ''}</div>
+                <span class="cfg-tile-check"></span>
+                <div class="cfg-tile-art"><span class="cfg-swatch" style="--swatch: ${colorHex};"></span></div>
+                <div class="cfg-tile-name">${biome.name}</div>
+                <div class="cfg-tile-sub">${weatherName}</div>
             `;
 
       div.onclick = () => {

@@ -29,10 +29,8 @@ export function showLevelUpScreen(game, dom, player, onComplete, opts = {}) {
     const modalContent = dom.levelupModal.querySelector('.modal-content');
     const color = player.color || '#44ccff'; // Default to Cyan if missing
 
-    if (modalContent) {
-        modalContent.style.border = `2px solid ${color}`;
-        modalContent.style.boxShadow = `0 0 30px ${color}60`; // Semi-transparent glow
-    }
+    // The picking player's colour tints the panel's edge, title and Reroll (styles/_skills.scss)
+    if (modalContent) modalContent.style.setProperty('--player-accent', color);
 
     // Update Header
     const header = dom.levelupModal.querySelector('h2');
@@ -160,12 +158,6 @@ export function showLevelUpScreen(game, dom, player, onComplete, opts = {}) {
         // Reroll Button Logic
         const rerollBtn = dom.rerollBtn;
         if (rerollBtn) {
-            // Theme the button
-            const color = player.color || '#44ccff';
-            rerollBtn.style.border = `2px solid ${color}`;
-            rerollBtn.style.color = color;
-            rerollBtn.style.boxShadow = `0 0 10px ${color}40`;
-            // Add hover effect logic possibly via CSS or generic class, but inline style works for now
 
             rerollBtn.textContent = rerollUsed ? 'Reroll Used' : 'Reroll';
             rerollBtn.disabled = rerollUsed;
@@ -248,8 +240,8 @@ export function showLevelUpScreen(game, dom, player, onComplete, opts = {}) {
             const { card, centerX, centerY } = item;
             const mouseX = x - centerX;
             const mouseY = y - centerY;
-            const rotateY = (mouseX / 35).toFixed(2);
-            const rotateX = (-mouseY / 35).toFixed(2);
+            const rotateY = (mouseX / 70).toFixed(2);
+            const rotateX = (-mouseY / 70).toFixed(2);
 
             card.style.transform = `perspective(1000px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale(0.90) translateZ(0px)`;
         }

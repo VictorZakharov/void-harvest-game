@@ -158,6 +158,12 @@
         return el ? el.innerText.replace(/\s+/g, ' ').trim() : null;
     };
 
+    // A button's label as written, not as CSS shows it (buttons are uppercased by text-transform)
+    H.label = (w, selector) => {
+        const el = w.document.querySelector(selector);
+        return el ? el.textContent.replace(/\s+/g, ' ').trim() : null;
+    };
+
     /** Every game's copy of every player, by seat: [frame][seat] */
     H.players = () => H.W.map(w => [...w.game.players].sort((a, b) => a.netSeat - b.netSeat));
 

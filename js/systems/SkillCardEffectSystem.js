@@ -17,6 +17,7 @@ import {
     SKILLCARD_TAIL_MS
 } from '../constants.js';
 import { audio } from '../audio/index.js';
+import { warmDustCanvas, endDustWarm } from '../ShaderWarmup.js';
 
 const SPARKLE_COUNT = 26;
 
@@ -64,6 +65,9 @@ export class SkillCardEffectSystem {
         this.overlay = canvas;
         this.ctx = canvas.getContext('2d');
         this.dpr = 1;
+        // Its first draws compile the GPU's programs for them: ~150 ms on the
+        // first card picked, in the next WebGL frame (measured). Do it in the menu.
+        warmDustCanvas(canvas);
     }
 
     isPlaying() {
@@ -162,6 +166,7 @@ export class SkillCardEffectSystem {
         }
 
         // Size the overlay canvas (dpr capped at 2 to bound fill cost)
+        endDustWarm(this.overlay);
         this.dpr = Math.min(2, window.devicePixelRatio || 1);
         this.overlay.width = Math.floor(window.innerWidth * this.dpr);
         this.overlay.height = Math.floor(window.innerHeight * this.dpr);

@@ -96,17 +96,7 @@ export class WeatherSystem {
             geometry = new THREE.BoxGeometry(0.5, config.size, 0.5);
         }
 
-        const material = new THREE.MeshBasicMaterial({
-            color: config.color,
-            map: config.map || null, // APPLY MAP
-            transparent: true,
-            opacity: config.opacity,
-            depthWrite: false,
-            side: THREE.DoubleSide, // Ensure visibility from both sides of the plane
-            blending: config.blending || THREE.AdditiveBlending
-        });
-
-        this.mesh = new THREE.InstancedMesh(geometry, material, config.count);
+        this.mesh = new THREE.InstancedMesh(geometry, this.streakMaterial(config), config.count);
         this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
         this.activeConfig = config;
@@ -169,7 +159,27 @@ export class WeatherSystem {
         geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
         geometry.setAttribute('velocity', new THREE.Float32BufferAttribute(velocities, 3));
 
-        const material = new THREE.PointsMaterial({
+        this.particles = new THREE.Points(geometry, this.pointMaterial(config));
+        this.activeConfig = config;
+        this.scene.add(this.particles);
+    }
+
+    /** Sandstorm and rain: instanced streaks. */
+    streakMaterial(config) {
+        return new THREE.MeshBasicMaterial({
+            color: config.color,
+            map: config.map || null, // APPLY MAP
+            transparent: true,
+            opacity: config.opacity,
+            depthWrite: false,
+            side: THREE.DoubleSide, // Ensure visibility from both sides of the plane
+            blending: config.blending || THREE.AdditiveBlending
+        });
+    }
+
+    /** Snow: points. */
+    pointMaterial(config) {
+        return new THREE.PointsMaterial({
             color: config.color,
             size: config.size,
             transparent: true,
@@ -178,10 +188,27 @@ export class WeatherSystem {
             depthWrite: false,
             map: config.map || null // Apply snow/point texture here
         });
+    }
 
-        this.particles = new THREE.Points(geometry, material);
-        this.activeConfig = config;
-        this.scene.add(this.particles);
+    /**
+     * One small mesh of each weather, made as the real ones are, for the run's
+     * shader warm-up (js/ShaderWarmup.js): weather starts mid-run, and its
+     * programs were compiled then (2 for the sandstorm, 30-40 ms on a fast GPU).
+     * Made once and kept, so the programs outlive each weather's own mesh.
+     */
+    warmupSamples() {
+        if (this.samples) return this.samples;
+        const group = new THREE.Group();
+        group.name = 'weather-warmup-samples';
+        for (const type of [WEATHER_TYPES.SANDSTORM, WEATHER_TYPES.RAIN]) {
+            const geometry = type === WEATHER_TYPES.SANDSTORM ? new THREE.PlaneGeometry(1, 1) : new THREE.BoxGeometry(1, 1, 1);
+            group.add(new THREE.InstancedMesh(geometry, this.streakMaterial(this.configs[type]), 1));
+        }
+        const points = new THREE.BufferGeometry();
+        points.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3));
+        group.add(new THREE.Points(points, this.pointMaterial(this.configs[WEATHER_TYPES.SNOW])));
+        this.samples = group;
+        return group;
     }
 
     updateWindDirection() {

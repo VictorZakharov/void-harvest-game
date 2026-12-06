@@ -47,6 +47,7 @@ import { DownedLevelUpDustSystem } from './systems/DownedLevelUpDustSystem.js';
 import { GameSessionManager } from './GameSessionManager.js';
 import { RunLoading } from './ui/RunLoading.js';
 import { warmStatusMessage } from './ShaderWarmup.js';
+import { GpuTimer } from './ui/GpuTimer.js';
 import { EnemyManager } from './entities/EnemyManager.js';
 import { audio } from './audio/index.js';
 
@@ -389,20 +390,11 @@ export class Game {
 
     audio.update(this, dt);
 
-    // --- FPS Calculation ---
-    if (!this.fpsTime) this.fpsTime = now;
-    if (!this.frames) this.frames = 0;
-
-    this.frames++;
-    if (now >= this.fpsTime + 1000) {
-      this.fps = this.frames; // Update FPS property for debug dump
-      if (this.ui && this.ui.updateFPS) this.ui.updateFPS(this.frames); // Update UI if method exists
-      else if (this.ui && this.ui.dom && this.ui.dom.fpsCounter) this.ui.dom.setText(this.ui.dom.fpsCounter, 'FPS: ' + this.frames);
-
-      this.frames = 0;
-      this.fpsTime = now;
+    // Frame rate (the pause menu's Show FPS readout; game.fps for the debug dump)
+    if (this.ui && this.ui.fpsCounter) {
+      this.ui.fpsCounter.frame(now);
+      this.fps = this.ui.fpsCounter.fps;
     }
-    // -----------------------
 
 
 
@@ -425,10 +417,28 @@ export class Game {
       t2 = performance.now();
     }
 
+    const gl = this.rendering && this.rendering.renderer;
     if (this.state !== 'start') {
       if (!t2) t2 = performance.now(); // Handle case where update wasn't called (paused)
+      // The FPS overlay's GPU, draws and triangles rows: the whole frame's (three's own counts start
+      // over at every render() call, and post-processing makes several)
+      if (gl) { gl.info.autoReset = false; gl.info.reset(); }
+      if (this.ui && !this.ui.gpuTimer && gl && this.ui.fpsCounter) this.ui.gpuTimer = new GpuTimer(gl.getContext());
+      if (this.ui && this.ui.gpuTimer) this.ui.gpuTimer.begin();
       this.render3D(dt);
+      if (this.ui && this.ui.gpuTimer) this.ui.gpuTimer.end();
       t3 = performance.now();
+      if (gl) this.frameDraws = { calls: gl.info.render.calls, tris: gl.info.render.triangles };
+    }
+
+    // The FPS overlay's report: what this frame did, and the shaders it compiled
+    if (this.ui && this.ui.fpsCounter) {
+      const progs = this.rendering?.renderer?.info.programs?.length ?? 0;
+      const made = Math.max(0, progs - (this.lastProgramCount ?? progs));
+      this.lastProgramCount = progs;
+      // compiled mid-run, after the run's warm-up: each one a stall the warm-up should have taken
+      if (made && this.state !== 'start' && !this.warmingShaders) this.lateShaders = (this.lateShaders || 0) + made;
+      this.ui.fpsCounter.work(t1 && t2 ? t2 - t1 : 0, t2 && t3 ? t3 - t2 : 0, made);
     }
 
     // Accumulate stats if playing (ignore paused frames for stats usually, but here we capture everything)
@@ -436,18 +446,6 @@ export class Game {
       this.perfStats.logic += (t2 - t1);
       this.perfStats.render += (t3 - t2);
       this.perfStats.count++;
-    }
-
-    // FPS Calculation
-    this.frameCount++;
-    this.fpsTimer = (this.fpsTimer || 0) + dt;
-    if (this.fpsTimer >= 500) { // Update every 500ms
-      const fps = Math.round((this.frameCount * 1000) / this.fpsTimer);
-      if (this.ui && this.ui.dom && this.ui.dom.fpsCounter) {
-        this.ui.dom.fpsCounter.textContent = `FPS: ${fps}`;
-      }
-      this.frameCount = 0;
-      this.fpsTimer = 0;
     }
 
     requestAnimationFrame(() => this.gameLoop());
@@ -517,8 +515,9 @@ export class Game {
     // Effective Scale = TimeScale (User setting) * Dilation (resume ramp) * DT Correction
     const effectiveScale = this.timeScale * this.timeDilation * dtFactor;
 
-    // Advance game time by the scaled amount
-    this.gameTime += effectiveScale;
+    // Advance game time by the scaled amount. The run's clock stops the moment
+    // the player goes down: the death fall plays after the run has ended.
+    if (!this.gameOverPending) this.gameTime += effectiveScale;
 
     // SP catch-all: any damage source can down the player (e.g. the freeze
     // DoT bypasses the collision game-over checks), so detect it centrally.

@@ -14,14 +14,56 @@
     perspective: 1000px;
 }
 
+// Level-up screen: the picking player's colour (--player-accent, set in ui-levelup.js) on the panel edge, title
+// and Reroll
+#levelup-modal .modal-content {
+    --player-accent: #{v.$color-primary};
+    max-width: 1100px;
+    width: 92%;
+    padding: 30px 36px 32px;
+    border-color: color-mix(in srgb, var(--player-accent) 35%, transparent);
+
+    h2 {
+        color: var(--player-accent);
+        margin-bottom: 6px;
+    }
+
+    .levelup-subtitle {
+        font-family: v.$font-ui;
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: 3px;
+        text-transform: uppercase;
+        color: rgba(v.$color-white, 0.5);
+        margin-bottom: 0;
+    }
+
+    #reroll-btn {
+        display: flex;
+        min-width: 160px;
+        margin: 28px auto 0;
+        color: var(--player-accent);
+        border-color: color-mix(in srgb, var(--player-accent) 55%, transparent);
+
+        &:disabled {
+            opacity: 0.4;
+        }
+    }
+}
+
+// A skill card: dark glass in its category's colour (--cat), a lit top edge, no glow
 .skill-option {
-    background: rgba(v.$color-primary, 0.1);
-    border: v.$border-width-md solid v.$color-primary;
-    padding: 25px v.$spacing-xl;
-    border-radius: v.$border-radius-lg;
+    --cat: #{v.$color-primary};
+    background:
+        linear-gradient(180deg, color-mix(in srgb, var(--cat) 10%, transparent), transparent 70%),
+        rgba(6, 12, 20, 0.85);
+    border: 1px solid color-mix(in srgb, var(--cat) 30%, transparent);
+    border-top: 2px solid var(--cat);
+    padding: 28px 22px 24px;
+    border-radius: 4px;
     cursor: pointer;
     // Use faster transition for transform to make parallax responsive, but keep other props smooth
-    transition: background 0.3s ease, box-shadow 0.3s ease;
+    transition: background 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
     pointer-events: all;
     display: flex;
     flex-direction: column;
@@ -33,9 +75,13 @@
     box-sizing: border-box;
 
     &:hover {
-        background: rgba(v.$color-primary, 0.3);
         // Transform is handled by JS for parallax
-        box-shadow: v.$glow-cyan-md;
+        background:
+            linear-gradient(180deg, color-mix(in srgb, var(--cat) 22%, transparent), transparent 80%),
+            rgba(6, 12, 20, 0.9);
+        border-color: color-mix(in srgb, var(--cat) 65%, transparent);
+        border-top-color: var(--cat);
+        box-shadow: 0 12px 30px rgba(v.$color-black, 0.5);
     }
 
     // Animation State
@@ -50,91 +96,40 @@
     }
 
     h3 {
-        color: v.$color-primary;
-        margin-bottom: v.$spacing-sm;
-        font-size: v.$font-size-title;
+        font-family: v.$font-ui;
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: 2px;
+        text-transform: uppercase;
+        color: var(--cat);
+        margin-bottom: 4px;
     }
 
     p {
-        font-size: v.$font-size-xl;
+        font-family: v.$font-ui;
+        font-size: 16px;
         margin: 0;
-        color: v.$color-light-gray;
+        color: rgba(v.$color-white, 0.75);
         line-height: 1.4;
     }
 
-    // Category Colors
+    .skill-icon {
+        color: var(--cat);
+        border-color: color-mix(in srgb, var(--cat) 55%, transparent);
+        background: color-mix(in srgb, var(--cat) 12%, transparent);
+    }
+
+    // Category colours
     &.offensive {
-        border-color: v.$skill-offensive;
-        background: rgba(v.$skill-offensive, 0.05); // Reduced opacity
-
-        h3 {
-            color: v.$skill-offensive;
-        }
-
-        p {
-            color: v.$color-light-gray;
-        }
-
-        // Enforce text readability
-
-        .skill-icon {
-            color: v.$skill-offensive;
-            border-color: v.$skill-offensive;
-            background: rgba(v.$skill-offensive, 0.15);
-        }
-
-        &:hover {
-            background: rgba(v.$skill-offensive, 0.15);
-            box-shadow: 0 0 25px rgba(v.$skill-offensive, 0.4);
-        }
+        --cat: #{v.$skill-offensive};
     }
 
     &.defensive {
-        border-color: v.$skill-defensive;
-        background: rgba(v.$skill-defensive, 0.05);
-
-        h3 {
-            color: v.$skill-defensive;
-        }
-
-        p {
-            color: v.$color-light-gray;
-        }
-
-        .skill-icon {
-            color: v.$skill-defensive;
-            border-color: v.$skill-defensive;
-            background: rgba(v.$skill-defensive, 0.15);
-        }
-
-        &:hover {
-            background: rgba(v.$skill-defensive, 0.15);
-            box-shadow: 0 0 25px rgba(v.$skill-defensive, 0.4);
-        }
+        --cat: #{v.$skill-defensive};
     }
 
     &.survival {
-        border-color: v.$skill-survival;
-        background: rgba(v.$skill-survival, 0.05);
-
-        h3 {
-            color: v.$skill-survival;
-        }
-
-        p {
-            color: v.$color-light-gray;
-        }
-
-        .skill-icon {
-            color: v.$skill-survival;
-            border-color: v.$skill-survival;
-            background: rgba(v.$skill-survival, 0.15);
-        }
-
-        &:hover {
-            background: rgba(v.$skill-survival, 0.15);
-            box-shadow: 0 0 25px rgba(v.$skill-survival, 0.4);
-        }
+        --cat: #{v.$skill-survival};
     }
 }
 
@@ -147,8 +142,8 @@
     align-items: center;
     justify-content: center;
     background: rgba(v.$color-primary, 0.2);
-    border-radius: v.$border-radius-xl;
-    border: v.$border-width-md solid v.$color-primary;
+    border-radius: 8px;
+    border: 1px solid v.$color-primary;
     position: relative;
 
     svg {

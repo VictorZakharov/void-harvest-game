@@ -555,21 +555,186 @@
     }
 }
 
-// FPS counter - discreet corner badge (top-left)
+// FPS overlay (top-left), sized by the pause menu's FPS pill (js/ui/FpsCounter.js): Mini is the rate and its graph
+// in a row, Full stacks the rate, the graph and the frame times. Calm: dim panel, white number, the graph alone in colour.
 #fps-counter {
     position: absolute;
     top: 10px;
     left: 12px;
+    padding: 8px 10px;
+    background: rgba(4, 8, 14, 0.78);
+    border: 1px solid rgba(v.$color-primary, 0.28);
+    border-radius: 4px;
+    pointer-events: auto; // a click copies the performance report
+    cursor: pointer;
     font-family: v.$font-ui;
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 1px;
+    font-variant-numeric: tabular-nums;
     color: rgba(255, 255, 255, 0.55);
-    background: rgba(4, 8, 14, 0.6);
-    border: 1px solid rgba(v.$color-primary, 0.15);
-    padding: 3px 8px;
-    border-radius: 3px;
-    pointer-events: none;
+    transition: border-color 0.15s;
+
+    &:hover {
+        border-color: rgba(v.$color-primary, 0.6);
+    }
+
+    b {
+        color: #fff;
+        font-weight: 700;
+    }
+
+    .fps-head {
+        display: flex;
+        align-items: baseline;
+        gap: 5px;
+    }
+
+    .fps-value {
+        font-family: v.$font-display;
+        font-weight: 700;
+        color: #fff;
+        text-align: right;
+    }
+
+    .fps-unit {
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 1.5px;
+        color: rgba(255, 255, 255, 0.45);
+    }
+
+    // frame time beside the rate: p50 over p95, right-aligned
+    .fps-ms {
+        display: none;
+        margin-left: auto;
+        flex-direction: column;
+        align-items: flex-end;
+        font-size: 11px;
+        font-weight: 600;
+        line-height: 1.15;
+    }
+
+    .fps-graph-wrap {
+        position: relative;
+    }
+
+    .fps-graph {
+        display: block;
+    }
+
+    // the graph's scale, at its top and middle guide lines
+    .fps-top,
+    .fps-mid {
+        display: none;
+        position: absolute;
+        right: 0;
+        font-size: 9px;
+        font-weight: 600;
+        line-height: 1;
+        color: rgba(255, 255, 255, 0.4);
+    }
+
+    .fps-top {
+        top: 2px;
+    }
+
+    .fps-mid {
+        top: calc(50% + 1px);
+    }
+
+    .fps-sub,
+    .fps-rows,
+    .fps-gpu,
+    .fps-hint {
+        display: none;
+    }
+
+    .fps-sub {
+        font-size: 12px;
+        font-weight: 600;
+        padding-bottom: 6px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .fps-rows {
+        grid-template-columns: auto 1fr;
+        column-gap: 14px;
+        row-gap: 1px;
+        margin: 0;
+        font-size: 12px;
+        font-weight: 600;
+
+        dt {
+            color: rgba(255, 255, 255, 0.5);
+        }
+
+        dd {
+            margin: 0;
+            text-align: right;
+            color: #fff;
+        }
+    }
+
+    .fps-gpu {
+        padding-top: 6px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+        font-size: 11px;
+        color: rgba(255, 255, 255, 0.45);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .fps-hint {
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+        color: rgba(255, 255, 255, 0.35);
+    }
+
+    &.mini {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 4px 8px;
+
+        .fps-value {
+            font-size: 16px;
+            min-width: 3ch; // room for 144, so the graph stands still as the rate changes
+        }
+    }
+
+    &.full {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        width: 236px;
+
+        .fps-value {
+            font-size: 24px;
+        }
+
+        .fps-ms,
+        .fps-top,
+        .fps-mid {
+            display: flex;
+        }
+
+        .fps-sub,
+        .fps-gpu,
+        .fps-hint {
+            display: block;
+        }
+
+        .fps-rows {
+            display: grid;
+        }
+    }
+
+    // Mini has no room for the hint: it shows only to say the copy happened
+    &.said .fps-hint {
+        display: block;
+        color: v.$color-primary;
+    }
 }
 
 // ============================================
