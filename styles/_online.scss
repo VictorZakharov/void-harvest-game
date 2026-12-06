@@ -1,59 +1,77 @@
 // ============================================
 // ONLINE CO-OP — lobby modal + level-up picks panel
 // ============================================
+// The lobby: a profile row (name, colour), then either the three ways in
+// (host, quick match, a friend's code) or the room: its code bar, a card a
+// seat (the player's colour along its edge, host and ready state) beside
+// the party's chat (styles/_chat.scss), and Ready / Start / Leave.
 
 @use 'variables' as v;
 @use 'hud-theme' as hud;
 
+$online-muted: rgba(v.$color-white, 0.55);
+$ready-green: #5dff9a;
+$wait-amber: #ffb347;
+
 #online-modal .modal-content {
-    width: min(560px, 92vw);
+    width: min(760px, 94vw);
+    max-width: none;
+    padding: 26px 30px 24px;
+    box-sizing: border-box;
     @include hud.modal-chrome;
     animation: hud-modal-rise 0.3s ease-out;
 
     h2 {
-        @include hud.modal-title;
+        @include hud.modal-title(26px);
+        letter-spacing: 6px;
+        margin: 0 0 6px;
     }
+
+    // In a room the chat takes a column of its own
+    &.in-room {
+        width: min(1000px, 96vw);
+    }
+}
+
+.online-header {
+    text-align: center;
+    margin-bottom: 18px;
 }
 
 .online-tagline {
     font-family: v.$font-ui;
-    font-size: 15px;
-    letter-spacing: 1px;
-    color: rgba(v.$color-white, 0.6);
-    margin-bottom: v.$spacing-xl;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 2.5px;
+    text-transform: uppercase;
+    color: $online-muted;
+    margin: 0;
 }
 
-.online-section {
+.online-label {
+    @include hud.section-label(11px);
+    display: block;
+}
+
+// Your name and colour, side by side (stacked on a narrow screen)
+.online-profile {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: flex-end;
+    gap: 14px 28px;
+    padding: 12px 18px;
+    margin-bottom: 18px;
+    background: rgba(v.$color-black, 0.25);
+    border: 1px solid rgba(v.$color-white, 0.06);
+    border-radius: 4px;
+}
+
+.online-field {
     display: flex;
     flex-direction: column;
-    align-items: center;
-    gap: v.$spacing-lg;
-}
-
-.online-actions {
-    display: flex;
-    gap: v.$spacing-md;
-    align-items: stretch; // the primary and its neighbour stand the same height
-}
-
-.online-name-row {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: v.$spacing-md;
-    margin-bottom: v.$spacing-md;
-
-    .label-mono {
-        margin: 0;
-        width: 96px;
-        text-align: right;
-    }
-
-    // The name and colour rows line their fields up on one edge
-    > :last-child {
-        width: 248px;
-        box-sizing: border-box;
-    }
+    gap: 6px;
+    text-align: left;
 }
 
 .online-name-input {
@@ -61,15 +79,18 @@
     padding: 8px 12px;
     font-family: v.$font-ui;
     font-size: 16px;
+    font-weight: 600;
     letter-spacing: 1px;
     color: v.$color-white;
     background: rgba(v.$color-black, 0.5);
     border: 1px solid rgba(v.$color-primary, 0.45);
     border-radius: v.$border-radius-md;
     outline: none;
+    box-sizing: border-box;
 
     &:focus {
         border-color: v.$color-primary;
+        box-shadow: 0 0 0 3px rgba(v.$color-primary, 0.12);
     }
 
     &::placeholder {
@@ -77,16 +98,69 @@
     }
 }
 
+.online-section {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+// ---- the ways in ----
+.online-paths {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+}
+
+.online-path {
+    @include hud.panel;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 18px 16px 16px;
+    text-align: center;
+
+    .btn {
+        margin: auto 0 0;
+        min-width: 160px;
+        white-space: nowrap;
+    }
+
+    .btn-large {
+        padding: 12px 24px;
+        font-size: 16px;
+    }
+}
+
+.online-path-title {
+    @include hud.section-heading(12px);
+    align-self: stretch;
+    color: rgba(v.$color-primary, 0.85);
+}
+
+.online-path-text {
+    font-family: v.$font-ui;
+    font-size: 14px;
+    color: $online-muted;
+    margin: 0 0 6px;
+    min-height: 2.4em;
+}
 
 .online-join-row {
     display: flex;
-    gap: v.$spacing-sm;
+    gap: 8px;
     align-items: center;
+    margin-top: auto;
+
+    .btn {
+        margin: 0;
+        min-width: 0;
+    }
 }
 
 .online-code-input {
-    width: 130px;
-    padding: 9px 12px;
+    width: 120px;
+    padding: 9px 10px;
     font-family: v.$font-display;
     font-size: 18px;
     letter-spacing: 6px;
@@ -97,9 +171,11 @@
     border: 1px solid rgba(v.$color-primary, 0.45);
     border-radius: v.$border-radius-md;
     outline: none;
+    box-sizing: border-box;
 
     &:focus {
         border-color: v.$color-primary;
+        box-shadow: 0 0 0 3px rgba(v.$color-primary, 0.12);
     }
 
     &::placeholder {
@@ -107,71 +183,170 @@
     }
 }
 
-.online-code-row {
+// ---- the room ----
+.online-room-bar {
+    @include hud.panel;
     display: flex;
     align-items: center;
-    gap: v.$spacing-md;
+    gap: 18px;
+    padding: 12px 20px;
+}
 
-    .label-mono {
-        margin: 0;
-    }
+.online-code-block,
+.online-count-block {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    text-align: left;
+}
+
+.online-count-block {
+    margin-left: auto;
+    text-align: right;
 }
 
 .online-code {
     font-family: v.$font-display;
-    font-size: 26px;
+    font-size: 28px;
     letter-spacing: 8px;
     color: v.$color-white;
+    text-shadow: 0 0 10px rgba(v.$color-primary, 0.35);
+    user-select: all;
+}
+
+.online-count {
+    @include hud.value-readout(22px);
+}
+
+.online-code-actions {
+    display: flex;
+    gap: 8px;
+
+    .btn {
+        margin: 0;
+    }
+}
+
+.online-room-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    gap: 16px;
+    align-items: stretch;
+}
+
+.online-room-main {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
 }
 
 .online-roster {
-    width: 100%;
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: v.$spacing-sm;
+    gap: 10px;
 }
 
-.online-slot {
-    @include hud.panel(color-mix(in srgb, var(--seat-color, #{v.$color-primary}) 45%, transparent));
-    display: flex;
+// A player's card: their colour down the left edge and on the seat badge
+.online-card {
+    --seat-color: #{rgba(v.$color-white, 0.25)};
+    @include hud.panel(color-mix(in srgb, var(--seat-color) 50%, transparent));
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    column-gap: 12px;
+    row-gap: 8px;
     align-items: center;
-    gap: 10px;
-    padding: 10px 14px;
-    min-height: 44px;
+    padding: 12px 14px 12px 16px;
+    min-height: 84px;
+    box-sizing: border-box;
     text-align: left;
+    animation: online-card-in 0.3s ease-out;
 
-    .online-dot {
-        width: 12px;
-        height: 12px;
-        border-radius: 50%;
-        flex-shrink: 0;
-        background: var(--seat-color, rgba(v.$color-white, 0.15));
-    }
-
-    .online-name {
-        font-family: v.$font-ui;
-        font-size: 15px;
-        font-weight: 600;
-        color: v.$color-white;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        flex: 1;
+    // the colour bar along the left edge
+    &::after {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 14px;
+        bottom: 0;
+        width: 3px;
+        background: var(--seat-color);
+        box-shadow: 0 0 10px color-mix(in srgb, var(--seat-color) 60%, transparent);
     }
 
     &.empty {
-        opacity: 0.45;
+        animation: none;
 
-        .online-dot {
-            background: transparent;
-            border: 1px dashed rgba(v.$color-white, 0.4);
+        &::after {
+            display: none;
         }
 
-        .online-name {
-            font-weight: 400;
-            color: rgba(v.$color-white, 0.6);
+        .online-card-seat {
+            color: rgba(v.$color-white, 0.35);
+            background: transparent;
+            border: 1px dashed rgba(v.$color-white, 0.25);
+        }
+
+        .online-card-name {
+            font-weight: 500;
+            color: rgba(v.$color-white, 0.45);
         }
     }
+}
+
+@keyframes online-card-in {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+}
+
+.online-card-seat {
+    grid-row: 1 / span 2;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    box-sizing: border-box;
+    font-family: v.$font-display;
+    font-size: 13px;
+    font-weight: 700;
+    color: #04121a;
+    background: var(--seat-color);
+    border-radius: 4px;
+    box-shadow: 0 0 12px color-mix(in srgb, var(--seat-color) 40%, transparent);
+}
+
+.online-card-id {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    min-width: 0;
+}
+
+.online-card-name {
+    font-family: v.$font-ui;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    color: v.$color-white;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
+}
+
+.online-card-sub {
+    font-family: v.$font-ui;
+    font-size: 13px;
+    color: rgba(v.$color-white, 0.35);
+}
+
+.online-card-tags {
+    display: inline-flex;
+    gap: 4px;
 }
 
 .online-tag {
@@ -189,10 +364,61 @@
         color: v.$color-primary;
         background: rgba(v.$color-primary, 0.12);
     }
+}
+
+// Ready, not ready, host or reconnecting: a pill under the name
+.online-card-state {
+    grid-column: 2;
+    white-space: nowrap;
+    justify-self: start;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: v.$font-ui;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+
+    &::before {
+        content: '';
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: currentColor;
+    }
+
+    &.ready {
+        color: $ready-green;
+
+        &::before {
+            box-shadow: 0 0 6px currentColor;
+        }
+    }
+
+    &.host {
+        color: v.$color-primary;
+    }
+
+    &.waiting {
+        color: rgba(v.$color-white, 0.45);
+
+        &::before {
+            background: transparent;
+            border: 1px solid currentColor;
+            box-sizing: border-box;
+        }
+    }
 
     &.away {
-        color: #ffaa44;
-        background: rgba(#ffaa44, 0.12);
+        color: $wait-amber;
+        animation: online-pulse 1.2s ease-in-out infinite;
+    }
+}
+
+@keyframes online-pulse {
+    50% {
+        opacity: 0.45;
     }
 }
 
@@ -201,35 +427,228 @@
     flex-wrap: wrap;
     justify-content: center;
     gap: 6px 16px;
+    padding: 10px 12px;
     font-family: v.$font-ui;
     font-size: 13px;
-    color: rgba(v.$color-white, 0.55);
+    color: $online-muted;
+    background: rgba(v.$color-black, 0.25);
+    border: 1px solid rgba(v.$color-white, 0.06);
+    border-radius: 4px;
 
     b {
         color: rgba(v.$color-white, 0.85);
         font-weight: 600;
     }
+
+    &.hint-touch {
+        display: none;
+    }
+}
+
+// On touch the hint names the thumbs, not the mouse and keys
+body.touch {
+    .online-controls-hint.hint-mouse {
+        display: none;
+    }
+
+    .online-controls-hint.hint-touch {
+        display: flex;
+    }
+}
+
+.online-chat-slot {
+    display: flex;
+    min-height: 240px;
 }
 
 .online-room-actions {
     display: flex;
-    gap: v.$spacing-md;
+    flex-wrap: wrap;
+    gap: 12px;
     align-items: stretch;
     justify-content: center;
+
+    .btn {
+        margin: 0;
+    }
+}
+
+// A guest's Ready: outlined until pressed, then filled green
+.online-ready-btn {
+    min-width: 200px;
+    color: $ready-green;
+    background: rgba($ready-green, 0.06);
+    border-color: rgba($ready-green, 0.6);
+    box-shadow: none;
+
+    &::before {
+        background: linear-gradient(90deg, transparent, rgba($ready-green, 0.25), transparent);
+    }
+
+    &:hover {
+        color: v.$color-white;
+        background: rgba($ready-green, 0.16);
+        border-color: $ready-green;
+        box-shadow: 0 0 16px rgba($ready-green, 0.3);
+    }
+
+    &.on {
+        color: #04140a;
+        background: $ready-green;
+        border-color: $ready-green;
+        box-shadow: 0 0 18px rgba($ready-green, 0.4);
+
+        &:hover {
+            color: #04140a;
+            background: #8affb8;
+        }
+    }
+}
+
+#online-start-btn {
+    min-width: 200px;
 }
 
 .online-wait {
+    text-align: center;
     font-family: v.$font-ui;
     font-size: 14px;
     letter-spacing: 1px;
-    color: rgba(v.$color-white, 0.6);
+    color: $online-muted;
+    margin-top: -4px;
 }
 
 .online-status {
-    margin-top: v.$spacing-lg;
+    margin-top: 14px;
+    text-align: center;
     font-family: v.$font-ui;
     font-size: 14px;
     color: #ffcc66;
+}
+
+// Narrow screens (a phone held upright, a small tablet): one column
+@media (max-width: 720px) {
+    #online-modal .modal-content {
+        padding: 22px 16px 18px;
+    }
+
+    .online-paths {
+        grid-template-columns: 1fr;
+    }
+
+    .online-path-text {
+        min-height: 0;
+    }
+
+    .online-room-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .online-chat-slot {
+        min-height: 200px;
+    }
+
+    .online-room-bar {
+        flex-wrap: wrap;
+        gap: 10px 14px;
+        padding: 10px 14px;
+    }
+
+    .online-code {
+        font-size: 22px;
+        letter-spacing: 5px;
+    }
+}
+
+@media (max-width: 460px) {
+    .online-roster {
+        grid-template-columns: 1fr;
+    }
+
+    .online-card {
+        min-height: 0;
+    }
+}
+
+// Short screens (a phone held sideways, 260-400 css px tall): everything
+// tighter, so the menu needs less zoom to fit (js/ui/ScreenFit.js)
+@media (max-height: 500px) {
+    #online-modal .modal-content {
+        padding: 14px 20px 14px;
+
+        h2 {
+            font-size: 22px;
+            margin-bottom: 0;
+        }
+    }
+
+    .online-header {
+        margin-bottom: 10px;
+    }
+
+    .online-tagline {
+        display: none;
+    }
+
+    .online-profile {
+        padding: 8px 14px;
+        margin-bottom: 10px;
+        align-items: center;
+    }
+
+    .online-field {
+        flex-direction: row;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .online-section {
+        gap: 10px;
+    }
+
+    .online-room-bar {
+        padding: 8px 16px;
+    }
+
+    .online-code {
+        font-size: 22px;
+    }
+
+    .online-roster {
+        gap: 8px;
+    }
+
+    .online-card {
+        min-height: 0;
+        padding: 8px 12px 8px 14px;
+        row-gap: 4px;
+    }
+
+    .online-card-seat {
+        width: 32px;
+        height: 32px;
+    }
+
+    .online-controls-hint {
+        padding: 6px 10px;
+    }
+
+    .online-chat-slot {
+        min-height: 0;
+    }
+
+    #chat.lobby .chat-log {
+        min-height: 80px;
+        max-height: 150px;
+    }
+
+    .online-path {
+        padding: 12px;
+    }
+
+    .online-path-text {
+        min-height: 0;
+    }
 }
 
 // Pause menu online: the world keeps running, so no Restart

@@ -377,6 +377,16 @@ export class Sfx {
         e.tone(out, { type: 'triangle', freq: 1250, t: e.now, dur: 0.035, peak: 0.05 });
     }
 
+    /** A teammate's chat line: a soft two-note blip (js/ui/ChatPanel.js) */
+    chat() {
+        const e = this.e;
+        if (!e.gate('chat', 0.25, 1, 0.2)) return;
+        const out = e.out(0.45, 0, 0.08);
+        const t = e.now;
+        e.tone(out, { type: 'sine', freq: 880, t, dur: 0.07, peak: 0.07 });
+        e.tone(out, { type: 'sine', freq: 1320, t: t + 0.07, dur: 0.1, peak: 0.06 });
+    }
+
     uiClick() {
         const e = this.e;
         if (!e.gate('uiClick', 0.04, 2, 0.12)) return;

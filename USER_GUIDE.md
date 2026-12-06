@@ -79,7 +79,8 @@ Welcome to Void Harvest, a fast-paced twin-stick roguelite where you fight waves
 
 ### Online Co-op (up to 4 players)
 - **Where:** the globe button, "Online Co-op", on the start screen, in every version of the game (vh.wellscoped.dev and Cassette). It shows only while the co-op server is up.
-- **Joining:** one player presses **Create Room** and shares the 5-letter code or invite link; the others type the code and press **Join** (or use **Quick Match**). The host presses **Start Run** once everyone is in.
+- **Joining:** one player presses **Create Room** and shares the 5-letter code or invite link; the others type the code and press **Join** (or use **Quick Match**). Each guest presses **Ready**; the host presses **Start Run** once every guest is ready.
+- **Chat:** type to your party in the room's chat column in the lobby, and while everyone picks at a level-up (press **Enter**, or tap **Chat**; Enter sends, Esc closes it). It is hidden during the fight itself. Messages are up to 200 characters, 5 every 5 seconds.
 - **Gameplay:**
   - Everyone has their own camera and moves with WASD and the mouse as in single player.
   - **Same skills for everyone:** Light Radius is offered to every player; the local-2P-only Personal Light is not.

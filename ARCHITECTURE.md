@@ -38,6 +38,8 @@ js/
 │   ├── NetHost.js                 - Host: world snapshots under a byte budget, applies peers' judged events
 │   ├── NetClient.js               - Peer: mirrors the world, runs enemy AI, judges its own hits/contacts/shots
 │   ├── NetLevelUp.js              - Simultaneous level-up rounds (pause, live picks, 2 s summary, ramp)
+│   ├── chatRules.mjs              - Chat rules (200 characters, 5 lines in 5 s, cleaning; shared with server/)
+│   ├── chat.js                    - The party's chat lines (ChatLog): checked on send, cleaned and held again on receipt
 │   ├── nickname.js                - Lobby nickname: cleaned, kept for the tab's session
 │   ├── protocol.js                - Binary wire format (snapshots, peer reports + events)
 │   ├── timeline.js                - Teammate playout: Timeline/Track/Smoother (from Last Stand)
@@ -83,7 +85,7 @@ js/
 ├── ui-hud.js                - In-game overlay (health, XP bar, mini-map)
 ├── ui-levelup.js            - Level-up choice modal logic
 ├── ui-meta.js               - Meta-progression and upgrade menu logic
-├── ui-online.js             - Online lobby modal (create/join/quick match, roster, start)
+├── ui-online.js             - Online lobby modal (create/join/quick match; the room: code, player cards with ready/host, chat column, Ready/Start/Leave)
 ├── ui-modals.js             - Shared modal system (e.g., In-game Guide)
 ├── ui-pause.js              - High-level orchestrator for the pause menu
 ├── ui-templates.js          - HTML template strings for UI components
@@ -117,7 +119,7 @@ Subsystems are encapsulated in managers to keep the main loop clean:
 ### 4. Componentized UI
 The UI is modularized into the `js/ui/` directory. Complex elements like stat-rows-with-tooltips are rendered via `UIStatItem.render()`, allowing for consistent styling and behavior across different modal screens.
 
-Phones and tablets: `js/ui/TouchControls.js` (sticks and buttons that drive `InputHandler`), `js/ui/ScreenFit.js` (menus and HUD fitted to any screen) and `js/ui/Pwa.js` with `scripts/pwa-plugin.js` (installable app, offline play). See AGENTS.md.
+Online co-op's chat: `js/ui/ChatPanel.js` (docked in the lobby, the corner at a level-up round, hidden mid-fight). Phones and tablets: `js/ui/TouchControls.js` (sticks and buttons that drive `InputHandler`), `js/ui/ScreenFit.js` (menus and HUD fitted to any screen) and `js/ui/Pwa.js` with `scripts/pwa-plugin.js` (installable app, offline play). See AGENTS.md.
 
 ### 5. Procedural Generation
 To minimize asset load times and repository size, the game generates its own textures (`texture-generator.js`) and sprites (`sprites.js`) at runtime using HTML5 Canvas.

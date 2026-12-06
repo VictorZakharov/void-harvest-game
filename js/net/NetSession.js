@@ -13,13 +13,17 @@ import { NetClient } from './NetClient.js';
 import { NetLevelUp } from './NetLevelUp.js';
 import { MSG_SNAPSHOT, MSG_STATE, decodeState } from './protocol.js';
 import { SEAT_COLORS, cleanColor } from './util.js';
+import { ChatLog } from './chat.js';
+import { CASSETTE_CHAT } from './chatRules.mjs';
 import { prewarmTeammates } from '../ShaderWarmup.js';
 import { startTicker } from './steadySteps.js';
 import { BIOMES } from '../biomes.js';
 import { Player } from '../entities/Player.js';
 import { CANVAS_WIDTH, CANVAS_HEIGHT } from '../constants.js';
 
-export const PROTOCOL_VERSION = 3; // 2: peers judge their own hits, contacts and shots taken; 3: players' cursor lights
+// 2: peers judge their own hits, contacts and shots taken; 3: players' cursor lights;
+// 4: the lobby's ready state (hi.ready) and the party's chat ({ t: 'chat', text })
+export const PROTOCOL_VERSION = 4;
 export const MAX_ONLINE_PLAYERS = 4;
 const REVIVE_RANGE = 100;
 const REVIVE_TIME = 2 * 60;
@@ -41,6 +45,13 @@ export class NetSession {
         this.onChange = null; // lobby UI refresh hook
         this.onNotice = null; // lobby UI message hook
         this._unsubs = [];
+        /** the party's chat (js/net/chat.js; drawn by js/ui/ChatPanel.js) */
+        this.chat = new ChatLog();
+        /** ours: a guest's Ready in the lobby (the host is always ready); the host starts once every guest is */
+        this.ready = false;
+        /** ids already in the room as we came in (no "joined" line for them) */
+        this._present = new Set();
+        this._chatSentAt = -Infinity;
     }
 
     get isHost() { return !!(this.room && this.room.isHost); }
@@ -84,6 +95,71 @@ export class NetSession {
         return clean;
     }
 
+    /** Whether a lobby player is ready: the host always; a guest once they press Ready. */
+    readyOf(p) {
+        if (!p || !this.room) return false;
+        if (p.host) return true;
+        if (p.id === this.room.self.id) return this.ready;
+        return !!(this.peers.get(p.id) || {}).ready;
+    }
+
+    /** Sets our Ready (a guest's, before a run) and tells the room. */
+    setReady(ready) {
+        ready = !!ready;
+        if (ready === this.ready) return ready;
+        this.ready = ready;
+        if (this.room && !this.inRun) this._hello();
+        this._changed();
+        return ready;
+    }
+
+    // ---- chat ----
+
+    /** Whether the party may chat now: in the lobby, and in a run only while everyone picks at a level-up (never mid-fight). */
+    chatAllowed() {
+        if (!this.room) return false;
+        if (!this.inRun) return true;
+        const g = this.game;
+        return this.levelUp.active && g.state === 'paused' && !this.menuOpen();
+    }
+
+    /** Who a chat line is from: their id, name and colour as the lobby shows them. */
+    _speaker(p) {
+        return { id: p.id, name: this.displayName(p), color: this.colorOf(p) };
+    }
+
+    /**
+     * We say `text` to the party: 'sent' (shown here and sent), 'empty',
+     * 'tooFast' (over the burst; on Cassette, also under a second since the
+     * last) or 'closed' (no room, or mid-fight).
+     */
+    say(text) {
+        const room = this.room;
+        if (!room || !this.chatAllowed()) return 'closed';
+        const cassette = typeof room.chat === 'function';
+        const { result, clean } = this.chat.check(text, cassette ? CASSETTE_CHAT.gapMs : 0);
+        if (result !== 'sent') return result;
+        try {
+            // Cassette's own chat (filtered by Cassette, blockable, reportable); else a room message
+            if (cassette) room.chat(clean);
+            else room.send({ t: 'chat', text: clean });
+        } catch (e) {
+            console.warn('[net] chat failed', e && e.code);
+            this.chat.note('The message could not be sent.');
+            return 'closed';
+        }
+        this._chatSentAt = this.chat.now();
+        const me = room.self;
+        this.chat.mine(me ? this._speaker(me) : { id: '', name: this.nickname || 'You', color: this.color }, clean);
+        return 'sent';
+    }
+
+    _onChat(text, from) {
+        if (!from || !this.room || (this.room.self && from.id === this.room.self.id)) return;
+        const p = this.room.players.find(q => q.id === from.id) || from;
+        this.chat.heard(this._speaker(p), text);
+    }
+
     /** Lobby view of the room: seat order, with the host flag. */
     get lobbyPlayers() {
         if (!this.room) return [];
@@ -99,6 +175,9 @@ export class NetSession {
         if (kind === 'join') room = await this.rooms.join(code);
         else if (kind === 'quick') room = await this.rooms.quickMatch(opts);
         else room = await this.rooms.create(opts);
+        this.chat.clear();
+        this.ready = false;
+        this._present = new Set(room.players.map(p => p.id));
         this._bind(room);
         this._hello();
         this._changed();
@@ -111,6 +190,8 @@ export class NetSession {
         this._unbind();
         this.room = null;
         this.peers.clear();
+        this.chat.clear();
+        this.ready = false;
         this._detachGame();
         if (room) {
             try { room.leave(); } catch (e) { /* already closed */ }
@@ -128,6 +209,15 @@ export class NetSession {
         on('away', () => this._changed());
         on('back', () => this._changed());
         on('close', (reason) => this._onClose(reason));
+        // Cassette's rooms have a chat of their own (filtered, with block and report): use it
+        if (typeof room.chat === 'function') {
+            on('chat', (text, from) => this._onChat(text, from));
+            on('error', (code) => {
+                const recent = this.chat.now() - this._chatSentAt < 2000;
+                if (code === 'bad_chat') this.chat.note('That message was not sent.');
+                else if (code === 'rate' && recent) this.chat.note('Too fast: wait a moment.');
+            });
+        }
     }
 
     _unbind() {
@@ -148,6 +238,7 @@ export class NetSession {
     /** Tells the room our version, nickname and permanent upgrades (they ride along into runs). */
     _hello() {
         const hi = { t: 'hi', v: PROTOCOL_VERSION, meta: this.game.metaProgress.upgrades || {} };
+        if (this.ready) hi.ready = true;
         if (this.nickname) hi.name = this.nickname;
         if (this.color) hi.color = this.color;
         this.send(hi);
@@ -182,8 +273,9 @@ export class NetSession {
         }
         if (!data || typeof data.t !== 'string') return;
         switch (data.t) {
-            case 'hi':
-                this.peers.set(from.id, { meta: data.meta || {}, v: data.v, name: cleanNickname(data.name), color: cleanColor(data.color) });
+            case 'hi': {
+                const known = this.peers.has(from.id);
+                this.peers.set(from.id, { meta: data.meta || {}, v: data.v, name: cleanNickname(data.name), color: cleanColor(data.color), ready: data.ready === true });
                 // Joined a room running another version: leave before a run
                 // starts that this copy of the game can't follow
                 if (from.host && !this.isHost && data.v !== PROTOCOL_VERSION && !this.inRun) {
@@ -191,7 +283,13 @@ export class NetSession {
                     this._notice('That room runs a different version of the game.');
                     return;
                 }
+                if (!known && !this._present.has(from.id)) this.chat.note(`${this.displayName(from)} joined the room`);
                 this._changed();
+                break;
+            }
+            case 'chat':
+                // Over a relay or LocalRooms (Cassette's chat comes as its own event)
+                if (typeof this.room.chat !== 'function') this._onChat(data.text, from);
                 break;
             case 'start':
                 if (!this.isHost && from && from.host) this._startRun(data);
@@ -227,6 +325,11 @@ export class NetSession {
     }
 
     _onLeave(player) {
+        if (player && this.room && !(this.room.self && player.id === this.room.self.id)) {
+            this.chat.note(`${this.displayName(player)} left the room`);
+            this._present.delete(player.id);
+            this.peers.delete(player.id);
+        }
         if (this.inRun) {
             if (this.isHost) this.host.onPlayerLeft(player.seat);
             else if (player.host || player.seat === this.runHostSeat) this._hostLost();
@@ -248,6 +351,8 @@ export class NetSession {
         this._unbind();
         this.room = null;
         this.peers.clear();
+        this.chat.clear();
+        this.ready = false;
         if (!wasInRun) this._notice(reason === 'kicked' ? 'You were removed from the room.' : 'The room closed.');
         this._changed();
     }
@@ -256,10 +361,11 @@ export class NetSession {
 
     canStart() {
         if (!this.isHost || this.inRun || this.lobbyPlayers.length < 1) return false;
-        // Every peer must have said hello on our version (a mismatched one leaves on its own)
+        // Every peer must have said hello on our version (a mismatched one
+        // leaves on its own) and pressed Ready
         const selfId = this.room.self.id;
         return this.lobbyPlayers.every(p => p.id === selfId ||
-            (this.peers.has(p.id) && this.peers.get(p.id).v === PROTOCOL_VERSION));
+            (this.peers.has(p.id) && this.peers.get(p.id).v === PROTOCOL_VERSION && this.peers.get(p.id).ready));
     }
 
     hostStart() {

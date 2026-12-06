@@ -1,0 +1,267 @@
+// ============================================
+// ONLINE CO-OP — the party's chat (js/ui/ChatPanel.js)
+// ============================================
+// One element, #chat, in two places: docked in the lobby's chat column
+// (.lobby: always open, the lines kept to scroll back through), and at a
+// level-up round in the bottom left corner over the cards (.levelup: shut,
+// the newest few lines, Enter opening the box; on touch a Chat button;
+// .open, the box to type in).
+// Each line `Name: text`, the name in the colour its player picked, lit a
+// little to read over the dark panel (as Last Stand's).
+
+@use 'variables' as v;
+@use 'hud-theme' as hud;
+
+$chat-text: #f4f1ea;
+$chat-muted: rgba(v.$color-white, 0.45);
+
+#chat {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-family: v.$font-ui;
+    text-align: left;
+    box-sizing: border-box;
+
+    &.hidden {
+        display: none;
+    }
+}
+
+.chat-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.chat-title {
+    @include hud.section-heading(11px);
+    flex: 1;
+}
+
+.chat-unread {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: #04121a;
+    background: v.$color-primary;
+    padding: 1px 6px;
+    border-radius: 3px;
+
+    &.hidden {
+        display: none;
+    }
+}
+
+.chat-log {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(v.$color-primary, 0.35) transparent;
+}
+
+.chat-line {
+    font-size: 15px;
+    line-height: 1.3;
+    color: $chat-text;
+    overflow-wrap: anywhere;
+    text-shadow: 0 1px 1px #000, 0 0 3px rgba(0, 0, 0, 0.6);
+    animation: chat-line-in 0.2s ease-out;
+
+    .chat-name {
+        font-weight: 700;
+        color: color-mix(in srgb, var(--name-color, #7cc0ff) 72%, #fff);
+    }
+
+    &.note {
+        font-style: italic;
+        color: $chat-muted;
+    }
+}
+
+@keyframes chat-line-in {
+    from {
+        opacity: 0;
+        transform: translateY(3px);
+    }
+}
+
+.chat-form {
+    display: flex;
+    gap: 6px;
+    margin: 0;
+}
+
+.chat-input {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 10px;
+    font-family: v.$font-ui;
+    font-size: 15px;
+    font-weight: 500;
+    color: v.$color-white;
+    background: rgba(v.$color-black, 0.55);
+    border: 1px solid rgba(v.$color-primary, 0.4);
+    border-radius: v.$border-radius-md;
+    outline: none;
+
+    &:focus {
+        border-color: v.$color-primary;
+        box-shadow: 0 0 0 3px rgba(v.$color-primary, 0.12);
+    }
+
+    &::placeholder {
+        color: rgba(v.$color-white, 0.3);
+    }
+}
+
+.chat-send {
+    flex-shrink: 0;
+    padding: 0 12px;
+    font-family: v.$font-ui;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: v.$color-primary;
+    background: rgba(v.$color-primary, 0.08);
+    border: 1px solid rgba(v.$color-primary, 0.5);
+    border-radius: v.$border-radius-md;
+    cursor: pointer;
+
+    &:hover {
+        color: v.$color-white;
+        background: rgba(v.$color-primary, 0.18);
+    }
+
+    .chat-enter {
+        opacity: 0.6;
+        margin-left: 2px;
+    }
+}
+
+.chat-opener {
+    display: none;
+    align-self: flex-start;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    font-family: v.$font-ui;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: rgba(v.$color-white, 0.8);
+    background: rgba(6, 12, 20, 0.7);
+    border: 1px solid rgba(v.$color-primary, 0.4);
+    border-radius: 4px;
+    cursor: pointer;
+    pointer-events: auto;
+
+    svg {
+        width: 16px;
+        height: 16px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linejoin: round;
+    }
+
+    &:hover {
+        color: v.$color-white;
+        border-color: v.$color-primary;
+    }
+}
+
+// ---- docked in the lobby ----
+#chat.lobby {
+    @include hud.panel;
+    flex: 1;
+    min-width: 0;
+    padding: 12px 14px;
+
+    .chat-log {
+        flex: 1;
+        min-height: 120px;
+        max-height: 260px;
+        padding-right: 4px;
+    }
+}
+
+// ---- at a level-up round: the corner over the cards ----
+#chat.levelup {
+    position: fixed;
+    left: 16px;
+    bottom: 16px;
+    z-index: v.$z-modal + 10;
+    width: min(380px, 44vw);
+    zoom: var(--hud, 1);
+    pointer-events: none;
+
+    .chat-head,
+    .chat-form {
+        display: none;
+    }
+
+    // shut: the newest few lines, over the scene, and the Chat button
+    .chat-log {
+        overflow: hidden;
+        pointer-events: none;
+    }
+
+    .chat-line:not(:nth-last-child(-n + 4)) {
+        display: none;
+    }
+
+    // (a keyboard opens it with Enter, as Last Stand's: no button; on touch, the Chat button below)
+    &.open {
+        padding: 12px 14px;
+        pointer-events: auto;
+        background: rgba(5, 10, 17, 0.9);
+        border: 1px solid rgba(v.$color-primary, 0.35);
+        border-radius: 4px;
+        box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
+
+        .chat-head,
+        .chat-form {
+            display: flex;
+        }
+
+        .chat-log {
+            max-height: 200px;
+            overflow-y: auto;
+            pointer-events: auto;
+        }
+
+        .chat-line {
+            display: block;
+        }
+
+        .chat-opener {
+            display: none;
+        }
+    }
+}
+
+// Touch: the field at 16 px (a phone's keyboard doesn't zoom the page), Send alone, the button says Chat
+body.touch #chat {
+    .chat-input {
+        font-size: 16px;
+    }
+
+    .chat-enter {
+        display: none;
+    }
+
+    .chat-opener {
+        padding: 10px 16px;
+    }
+
+    &.levelup:not(.open) .chat-opener {
+        display: inline-flex;
+    }
+}

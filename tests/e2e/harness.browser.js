@@ -86,6 +86,8 @@
         }
         await H.wait(() => H.W.every(w => w.game.ui.online.session && w.game.ui.online.session.lobbyPlayers.length === H.W.length),
             'everyone in the lobby');
+        // Every guest presses Ready: the host can start only then
+        guests.forEach(w => w.document.getElementById('online-ready-btn').click());
         await H.wait(() => host.game.ui.online.session.canStart(), 'host able to start');
         return code;
     };

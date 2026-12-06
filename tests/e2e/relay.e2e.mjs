@@ -195,6 +195,17 @@ test('relay at 200±60 ms: guests join from the invite link, walk, and play a le
             const all = H.W.map(w => H.text(w, '#online-roster') || '');
             return all.every(t => ['Host', 'Ann', 'Bo'].every(name => t.includes(name))) ? all : null;
         }, 'every lobby to list Host, Ann and Bo', 20000).catch(() => H.W.map(w => H.text(w, '#online-roster')));
+        // Chat over the relay: Ann says hi; Bo's game, modified, floods 10 lines (the relay passes 5)
+        const chatLog = (w) => [...w.document.querySelectorAll('#chat .chat-line')].map(l => l.textContent.replace(/\s+/g, ' ').trim());
+        const annSaid = H.W[1].game.ui.online.session.say('hi over the relay');
+        const boRoom = H.W[2].game.ui.online.session.room;
+        for (let i = 0; i < 10; i++) boRoom.send({ t: 'chat', text: `flood ${i}` });
+        await H.wait(() => [0, 2].every(i => chatLog(H.W[i]).includes('Ann: hi over the relay')), 'Ann\'s line over the relay', 20000);
+        await H.wait(() => chatLog(H.W[0]).includes('Bo: flood 4'), 'Bo\'s lines over the relay', 20000);
+        await new Promise(res => setTimeout(res, 800));
+        const chat = { annSaid, flood: [0, 1].map(i => chatLog(H.W[i]).filter(l => l.startsWith('Bo: flood')).length) };
+        // The guests press Ready; then the host can start
+        H.W.slice(1).forEach(w => w.document.getElementById('online-ready-btn').click());
         await H.wait(() => host.game.ui.online.session.canStart(), 'host able to start');
         await H.start();
         H.godMode();
@@ -222,10 +233,13 @@ test('relay at 200±60 ms: guests join from the invite link, walk, and play a le
         await H.stepUntil(() => H.W.every(w => w.game.state === 'playing'), 'play to resume', 900);
         await H.step(150);
         const builds = H.W.map(w => JSON.stringify([...w.game.players].sort((a, b) => a.netSeat - b.netSeat).map(p => p.skills)));
-        return { code, rosters, walked: truth.x - x0, seen, paused, builds, relayed: H.W.map(w => w.game.net.rooms.connected) };
+        return { code, rosters, chat, walked: truth.x - x0, seen, paused, builds, relayed: H.W.map(w => w.game.net.rooms.connected) };
     }, q);
     assert.deepEqual(r.relayed, [true, true, true]);
     r.rosters.forEach(t => ['Host', 'Ann', 'Bo'].forEach(name => assert.ok((t || '').includes(name), `both joined from the link (roster: ${t})`)));
+    assert.equal(r.chat.annSaid, 'sent');
+    assert.deepEqual(r.chat.flood, [5, 5], 'a flood shows 5 lines');
+    assert.equal(server.relay.stats().chatDropped, 5, 'the relay itself dropped the 5 over the burst');
     assert.ok(r.walked > 100, `Ann walked (${Math.round(r.walked)})`);
     r.seen.forEach((d, i) => assert.ok(d < 2, `game ${i} sees Ann where she is (${d.toFixed(2)} off)`));
     assert.deepEqual(r.paused, ['paused', 'paused', 'paused'], 'the round pauses everyone');
