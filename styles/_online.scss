@@ -33,7 +33,7 @@
 .online-actions {
     display: flex;
     gap: v.$spacing-md;
-    align-items: center;
+    align-items: stretch; // the primary and its neighbour stand the same height
 }
 
 .online-name-row {
@@ -214,7 +214,7 @@
 .online-room-actions {
     display: flex;
     gap: v.$spacing-md;
-    align-items: center;
+    align-items: stretch;
     justify-content: center;
 }
 
