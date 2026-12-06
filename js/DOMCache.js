@@ -2,6 +2,9 @@
  * Centralized DOM element cache to avoid repeated getElementById calls.
  * All UI elements are queried once during initialization and cached for reuse.
  */
+/** What setHTML last wrote to an element */
+const WRITTEN = new WeakMap();
+
 export class DOMCache {
     constructor() {
         // Modals & Screens
@@ -193,7 +196,8 @@ export class DOMCache {
      * @param {string} text - The text to set.
      */
     setText(element, text) {
-        if (element) element.textContent = text;
+        // The HUD calls this every frame: an equal write still replaced the text node and made the browser lay out
+        if (element && element.textContent !== text) element.textContent = text;
     }
 
     /**
@@ -202,7 +206,14 @@ export class DOMCache {
      * @param {string} html - The HTML to set.
      */
     setHTML(element, html) {
-        if (element) element.innerHTML = html;
+        if (!element) return;
+        // Only when it changed: the HUD calls this every frame, and an equal write still rebuilt every node (its
+        // badges' backdrop blurs included), which made a late run's frames slow. What we wrote is kept with the
+        // first node it made, so a write by anyone else (innerHTML directly) is never mistaken for ours.
+        const last = WRITTEN.get(element);
+        if (last && last.html === html && last.first === element.firstChild && last.count === element.childNodes.length) return;
+        element.innerHTML = html;
+        WRITTEN.set(element, { html, first: element.firstChild, count: element.childNodes.length });
     }
 
     /**

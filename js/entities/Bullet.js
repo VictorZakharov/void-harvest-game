@@ -36,7 +36,10 @@ export class Bullet extends Entity {
         this.vx = Math.cos(angle) * speed;
         this.vy = Math.sin(angle) * speed;
 
-        this.mesh = this.createMesh();
+        // How it is drawn: BulletInstancedRenderer draws every shot of a colour together
+        let look = this.isPlayer ? '#ffff00' : (this.enemyType === 'ice' ? '#66ccff' : '#ff0000');
+        if (this.isPlayer && this.color) look = this.color; // a player's own colour
+        this.look = look;
     }
 
     update(timeScale = 1.0) {
@@ -60,32 +63,23 @@ export class Bullet extends Entity {
         // Replaced by 3D
     }
 
-    createMesh() {
-        // Initialize Static Cache if needed
+    /**
+     * The tracer's and (a player's shot) the floor glow's materials for a colour, made once a colour. A tracer is a
+     * long thin box, HDR-bright (toneMapped:false) so the bloom pass makes it glow; a player's shot also lights the
+     * floor under it with a glow plane.
+     * @returns {{ tracer: THREE.Material, glow: THREE.Material|null }}
+     */
+    static materialsFor(colorStr, isPlayer) {
         if (!Bullet.geometry) {
             // Tracer Geometry: Long thin box. Length 40, Width 2, Height 2.
             Bullet.geometry = new THREE.BoxGeometry(40, 2, 2);
-
             // Floor Glow Geometry: Horizontal plane
             Bullet.glowGeometry = new THREE.PlaneGeometry(1, 1);
-
             Bullet.materials = {};
             Bullet.glowMaterials = {};
         }
-
-        let colorStr = this.isPlayer ? '#ffff00' : (this.enemyType === 'ice' ? '#66ccff' : '#ff0000');
-
-        // Override with dynamic color if provided (and player)
-        if (this.isPlayer && this.color) {
-            colorStr = this.color;
-        }
-
-        // Parse hex safely
         const colorHex = new THREE.Color(colorStr).getHex();
-
-        // Cache Material
         if (!Bullet.materials[colorStr]) {
-            // toneMapped:false keeps tracers HDR-bright so the bloom pass makes them glow
             Bullet.materials[colorStr] = new THREE.MeshBasicMaterial({
                 color: colorHex,
                 transparent: true,
@@ -94,9 +88,7 @@ export class Bullet extends Entity {
                 toneMapped: false
             });
         }
-
-        // Cache Glow Material and Texture
-        if (this.isPlayer && !Bullet.glowMaterials[colorStr]) {
+        if (isPlayer && !Bullet.glowMaterials[colorStr]) {
             const map = SpriteGenerator.createGradientTexture(64, colorStr);
             Bullet.glowMaterials[colorStr] = new THREE.MeshBasicMaterial({
                 map: new THREE.CanvasTexture(map),
@@ -108,32 +100,9 @@ export class Bullet extends Entity {
                 toneMapped: false
             });
         }
-
-        const group = new THREE.Group();
-
-        // Add Fake Floor Light (Horizontal Plane)
-        if (this.isPlayer) {
-            const floorGlow = new THREE.Mesh(Bullet.glowGeometry, Bullet.glowMaterials[colorStr]);
-            // Bullet is at Y=10. Ground is at Y=0. Relative Y = -9.5 puts it at Abs Y = 0.5
-            floorGlow.position.set(0, -9.5, 0);
-            floorGlow.rotation.x = -Math.PI / 2;
-            floorGlow.scale.set(140, 50, 1);
-            group.add(floorGlow);
-        }
-
-        // Tracer
-        const tracer = new THREE.Mesh(Bullet.geometry, Bullet.materials[colorStr]);
-        group.add(tracer);
-
-        return group;
+        return { tracer: Bullet.materials[colorStr], glow: isPlayer ? Bullet.glowMaterials[colorStr] : null };
     }
 
-    updateMesh() {
-        if (this.mesh) {
-            this.mesh.position.set(this.x + this.width / 2, this.yHeight, this.y + this.height / 2);
-            // Rotate to face velocity
-            // Velocity angle is -this.angle (standard canvas inverted Y)
-            this.mesh.rotation.y = -this.angle;
-        }
-    }
+    /** Drawn by BulletInstancedRenderer from x, y, yHeight and angle */
+    updateMesh() {}
 }

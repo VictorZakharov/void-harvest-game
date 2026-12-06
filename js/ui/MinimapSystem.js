@@ -1,6 +1,9 @@
 import { CANVAS_WIDTH, CANVAS_HEIGHT, ENEMY_SPRITE_COLORS } from '../constants.js';
 import { lightSources, visibilityAt, visibilityRadius } from '../visibility.js';
 
+/** Least time between two pictures of the minimap */
+const MIN_REDRAW_MS = 12;
+
 // Item dot colors (match Item.js mesh colors)
 const ITEM_COLORS = {
     xp: '#00cc44',
@@ -56,6 +59,12 @@ export class MinimapSystem {
 
         const player = game.player;
         if (!player) return;
+
+        // At most about 72 times a second (every other frame at 144 Hz, every frame at 60): each new picture of
+        // this canvas costs the browser its upload and compositing too, 2-3 ms a frame with a late run's swarm
+        const now = performance.now();
+        if (now - (this.drawnAt || 0) < MIN_REDRAW_MS) return;
+        this.drawnAt = now;
 
         const ctx = this.ctx;
         const dpr = this.dpr;
@@ -140,20 +149,48 @@ export class MinimapSystem {
             ctx.stroke();
         }
 
+        // The dots are drawn a path a colour (and a fade step), one fill each: a fill a dot made the minimap
+        // 5 ms of a frame with a late run's 1,500 drops and 500 foes on the map
+        // A dot on a half pixel another dot of its colour already covers is skipped (a pile of drops is one dot)
+        const dots = this.dots || (this.dots = new Map());
+        for (const d of dots.values()) { d.n = 0; d.seen.clear(); }
+        const dot = (color, alpha, x, y, r) => {
+            const key = alpha === 1 ? color : `${color}|${alpha}`;
+            let d = dots.get(key);
+            if (!d) dots.set(key, d = { color, alpha, xs: [], n: 0, seen: new Set() });
+            const cell = Math.round(x * 2) * 1024 + Math.round(y * 2);
+            if (d.seen.has(cell)) return;
+            d.seen.add(cell);
+            d.xs[d.n * 3] = x; d.xs[d.n * 3 + 1] = y; d.xs[d.n * 3 + 2] = r;
+            d.n++;
+        };
+        const flush = () => {
+            for (const d of dots.values()) {
+                if (!d.n) continue;
+                ctx.fillStyle = d.color;
+                ctx.globalAlpha = d.alpha;
+                ctx.beginPath();
+                for (let i = 0; i < d.n * 3; i += 3) {
+                    ctx.moveTo(d.xs[i] + d.xs[i + 2], d.xs[i + 1]);
+                    ctx.arc(d.xs[i], d.xs[i + 1], d.xs[i + 2], 0, Math.PI * 2);
+                }
+                ctx.fill();
+                d.n = 0;
+            }
+            ctx.globalAlpha = 1;
+        };
+
         // Items/powerups: always visible, ignore fog of war
         const items = game.itemManager ? game.itemManager.items : [];
         for (const item of items) {
             const p = toMap(item.x, item.y);
             if (p.x < -4 || p.x > size + 4 || p.y < -4 || p.y > size + 4) continue;
-            ctx.fillStyle = ITEM_COLORS[item.type] || '#ffffff';
-            ctx.globalAlpha = item.type === 'xp' ? 0.75 : 1;
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, item.type === 'xp' ? 1.5 : 2.5, 0, Math.PI * 2);
-            ctx.fill();
+            const xp = item.type === 'xp';
+            dot(ITEM_COLORS[item.type] || '#ffffff', xp ? 0.75 : 1, p.x, p.y, xp ? 1.5 : 2.5);
         }
-        ctx.globalAlpha = 1;
+        flush();
 
-        // Enemies: fog of war applies (same rule + fade band as the 3D renderer)
+        // Enemies: fog of war applies (same rule + fade band as the 3D renderer; its fade in 10 steps)
         if (lights.length > 0) {
             for (const enemy of game.enemies) {
                 if (enemy.isDying) continue; // corpses are not threats
@@ -164,26 +201,20 @@ export class MinimapSystem {
                 if (p.x < -4 || p.x > size + 4 || p.y < -4 || p.y > size + 4) continue;
 
                 const col = ENEMY_SPRITE_COLORS[enemy.type];
-                ctx.fillStyle = col ? col.main : '#ff0000';
-                ctx.globalAlpha = alpha;
-                ctx.beginPath();
-                ctx.arc(p.x, p.y, enemy.type === 'tank' ? 3 : 2, 0, Math.PI * 2);
-                ctx.fill();
+                dot(col ? col.main : '#ff0000', Math.ceil(alpha * 10) / 10, p.x, p.y, enemy.type === 'tank' ? 3 : 2);
             }
-            ctx.globalAlpha = 1;
+            flush();
         }
 
         // Enemy projectiles (player shots intentionally excluded)
         const bullets = game.bulletManager ? game.bulletManager.bullets : [];
-        ctx.fillStyle = '#ff8844';
         for (const bullet of bullets) {
             if (bullet.isPlayer) continue;
             const p = toMap(bullet.x, bullet.y);
             if (p.x < -2 || p.x > size + 2 || p.y < -2 || p.y > size + 2) continue;
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, 1.2, 0, Math.PI * 2);
-            ctx.fill();
+            dot('#ff8844', 1, p.x, p.y, 1.2);
         }
+        flush();
 
         // Players: facing cone + dot
         for (const p of game.players) {

@@ -469,3 +469,93 @@
         background: rgba(255, 214, 140, 0.08);
     }
 }
+
+// ============================================
+// WORLD VIEW - hide the pane to see (and screenshot) the frozen world;
+// the pill, Esc, or a click / tap anywhere brings it back
+// ============================================
+
+.gameover-hide-btn {
+    position: absolute;
+    top: 20px;
+    right: 68px;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: none;
+    color: rgba(v.$color-primary, 0.8);
+    cursor: pointer;
+    z-index: 10;
+    transition: color 0.2s ease, opacity 0.25s ease;
+    touch-action: manipulation;
+
+    &:hover,
+    &:focus-visible {
+        color: v.$color-white;
+    }
+}
+
+.gameover-show-pill {
+    @include hud.quiet-pill(38px);
+    position: absolute;
+    left: 0;
+    right: 0;
+    width: fit-content;
+    margin: 0 auto;
+    bottom: max(28px, calc(env(safe-area-inset-bottom) + 16px));
+    background: rgba(v.$color-black, 0.55);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.25s ease, visibility 0s linear 0.25s, border-color 0.2s ease;
+
+    .btn {
+        gap: 10px;
+        padding: 0 18px;
+        touch-action: manipulation;
+
+        &:hover {
+            color: v.$color-white;
+        }
+    }
+
+    .key-hint {
+        font-size: 11px;
+        padding: 1px 6px;
+        border: 1px solid rgba(v.$color-white, 0.35);
+        border-radius: 4px;
+        color: rgba(v.$color-white, 0.6);
+        letter-spacing: 0.5px;
+    }
+}
+
+#gameover-modal {
+    transition: background-color 0.25s ease;
+
+    .modal-content {
+        transition: opacity 0.25s ease;
+    }
+
+    &.world-view {
+        background: transparent;
+        cursor: pointer;
+
+        .modal-content,
+        .modal-close-btn,
+        .gameover-hide-btn {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .gameover-show-pill {
+            opacity: 1;
+            visibility: visible;
+            pointer-events: auto;
+            transition: opacity 0.25s ease, visibility 0s, border-color 0.2s ease;
+        }
+    }
+}

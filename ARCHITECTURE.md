@@ -13,7 +13,8 @@ js/
 │   └── Sfx.js                     - Synthesized sound effects (in key with the music)
 ├── entities/
 │   ├── bullet-manager.js          - Pooled management of all projectiles
-│   ├── Bullet.js                  - Individual projectile logic and 3D mesh
+│   ├── BulletInstancedRenderer.js - Every shot drawn by instanced pools, one per look (tracer + player-shot glow)
+│   ├── Bullet.js                  - Individual projectile logic (drawn by BulletInstancedRenderer)
 │   ├── enemy-spawner.js           - Difficulty scaling and wave-based spawning
 │   ├── Enemy.js                   - Enemy logic/AI state (no rendering)
 │   ├── EnemyInstancedAnimation.js - CPU-side animation state calculator
@@ -22,10 +23,11 @@ js/
 ├── EnemyManager.js            - Logic manager for enemy updates/behavior
 │   ├── EnemyMeshFactory.js        - Visual asset generation for enemies
 │   ├── Entity.js                  - Base class for all physical game objects
-│   ├── ExplosionRing.js           - Visual effect for periodic explosions
+│   ├── ExplosionRing.js           - Explosion ring state (drawn by particle-manager's ring pool)
 │   ├── item-manager.js            - Spawning and collection of XP/Health packs
-│   ├── Item.js                    - Logical item representation and visual behavior
-│   ├── particle-manager.js        - High-performance effect system
+│   ├── Item.js                    - Logical item representation and its pose/animation (no mesh)
+│   ├── ItemInstancedRenderer.js   - Every pickup drawn by instanced pools per type (body, lit body, XP arcs and tips)
+│   ├── particle-manager.js        - Sparks and explosion rings, each drawn by one instanced pool
 │   ├── Player.js                  - Player movement, logic, and skill application
 │   ├── PlayerMeshFactory.js       - Procedural mesh generation for player
 │   └── PlayerVisuals.js           - Three.js rendering component for the player
@@ -57,7 +59,8 @@ js/
 │   ├── UIStatItem.js        - Component for interactive stat rows/tooltips
 │   ├── UIUtils.js           - Shared UI formatting and helper functions
 │   ├── UI3DRenderer.js      - 3D rendering context for UI elements (cards)
-│   ├── HealthBarSystem.js   - Optimized planar HTML overlay for health bars
+│   ├── HealthBarSystem.js   - Enemy health bars as two instanced pools (back + coloured fill), billboarded
+│   ├── GameoverWorldView.js - Death screen's eye button: hides the menu to show the frozen world; pill, Esc or a tap brings it back
 │   ├── RunLoading.js        - The loading screen while a run gets ready: the biome's ground in the dark with a light wandering over it (drawn once, moved by transform), its name, a tip, and a bar that glides over the warm-up's time-weighted progress (speed-capped, no CSS animation) and the stage with its count; warmed in the menu so its first showing builds no GPU programs
 │   └── canvasRect.js        - The game canvas's page rect, cached until resize/scroll (reading it each frame forced a layout)
 ├── biomes.js                - Environment configuration (fog, ground, weather)
@@ -135,6 +138,7 @@ To support massive enemy counts (up to 2500 active entities) without dropping fr
 - **`EnemyInstancedRenderer`**: Manages a single draw call per mesh part (Body, Eyes, Limbs, Gun).
 - **`EnemyInstancedAnimation`**: CPU-side matrix calculations for walking/shooting animations, updated directly into the instance buffer.
 - This decoupling allows the `Enemy` logical class to remain lightweight, while the renderer handles the heavy lifting of matrix composition.
+- Pickups (`ItemInstancedRenderer`), shots (`BulletInstancedRenderer`), sparks and explosion rings (`particle-manager`) and enemy health bars (`HealthBarSystem`) follow the same rule: logic objects hold data only, and each kind is drawn by a pool whose draw count does not grow with how many there are. A pool is in the scene from the start (so ShaderWarmup compiles it), hidden while empty, and grows by doubling with the same geometry and material (no new program). Per-object meshes here once cost 500-3000 draws a frame late in a run.
 
 ### 8. Spatial Hashing & Physics
 Collision detection is cached via a **Spatial Hash Grid** (`SpatialHash.js`).

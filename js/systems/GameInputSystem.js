@@ -58,6 +58,12 @@ export class GameInputSystem {
     }
 
     togglePause() {
+        // Game over with the menu hidden: Esc brings the menu back
+        const worldView = this.ui.gameoverWorldView;
+        if (worldView && worldView.active) {
+            worldView.show();
+            return;
+        }
         // Online co-op: ESC opens/closes the menu, the world keeps going
         if (this.game.net) {
             if (this.ui.dom.pauseModal.classList.contains('hidden')) {

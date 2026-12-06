@@ -1,215 +1,145 @@
 import * as THREE from 'three';
 import { visibilityAt } from '../visibility.js';
 
+/** Most bars shown at once (bars past it wait for a free slot: 2 draws hold them all) */
+const MAX_BARS = 1024;
+const BAR_W = 24;
+const BAR_H = 5.0;
+const INSET = 0.4;
+
+const _pos = new THREE.Vector3();
+const _offset = new THREE.Vector3();
+const _scale = new THREE.Vector3();
+const _matrix = new THREE.Matrix4();
+const _color = new THREE.Color();
+const _noTurn = new THREE.Quaternion();
+
 /**
- * Manages all enemy health bar visuals.
- * Replaces the decentralized EnemyVisuals logic.
+ * The foes' health bars: a damaged foe in light shows one over its head, green to red, for a second after it was
+ * last hit or seen.
+ *
+ * Drawn as two instanced meshes (the backs, then the fills), so all the bars on screen are 2 draws. They were a
+ * group of two meshes per foe, each fill with its own material: a late run's swarm drew 250-300 bars, 2 draws and a
+ * material switch each, and their cost grew with the foes on screen.
  */
 export class HealthBarSystem {
     constructor(scene) {
         this.scene = scene;
-        this.bars = new Map(); // Map<Enemy, THREE.Object3D>
+        /** @type {Map<Enemy, {lastHealth:number, visibilityTimer:number}>} */
+        this.bars = new Map();
 
-        // Shared Materials for batching efficiency
-        this.bgMat = new THREE.MeshBasicMaterial({
-            color: 0x000000,
-            transparent: true,
-            opacity: 0.5,
-            depthTest: false, // Ensure visibility on top
-            depthWrite: false
-        });
+        const onTop = { transparent: true, depthTest: false, depthWrite: false };
+        this.bgMat = new THREE.MeshBasicMaterial({ color: 0x000000, opacity: 0.5, ...onTop });
+        // white: each fill's colour is its instance colour
+        this.fgMat = new THREE.MeshBasicMaterial({ color: 0xffffff, opacity: 1.0, ...onTop });
 
-        this.fgMat = new THREE.MeshBasicMaterial({
-            color: 0x00ff00,
-            transparent: true,
-            opacity: 1.0,
-            depthTest: false,
-            depthWrite: false
-        });
+        this.bgGeo = new THREE.PlaneGeometry(BAR_W, BAR_H);
+        this.fgGeo = new THREE.PlaneGeometry(BAR_W - INSET, BAR_H - INSET);
+        this.fgGeo.translate((BAR_W - INSET) / 2, 0, 0); // pivot left: the fill shrinks toward its left end
 
-        // Geometries
-        const hbWidth = 24;
-        const hbHeight = 5.0;
-
-        this.bgGeo = new THREE.PlaneGeometry(hbWidth, hbHeight);
-
-        this.fgGeo = new THREE.PlaneGeometry(hbWidth - 0.4, hbHeight - 0.4);
-        this.fgGeo.translate((hbWidth - 0.4) / 2, 0, 0); // Pivot left
+        const pool = (geo, mat, order) => {
+            const mesh = new THREE.InstancedMesh(geo, mat, MAX_BARS);
+            mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+            mesh.frustumCulled = false; // its bounds are the template's: the bars are placed map-wide
+            mesh.renderOrder = order;   // over the world, the fills over their backs
+            mesh.count = 0;
+            mesh.visible = false;       // an empty pool would still draw
+            mesh.name = 'healthBars';
+            scene.add(mesh);
+            return mesh;
+        };
+        this.bgMesh = pool(this.bgGeo, this.bgMat, 999);
+        this.fgMesh = pool(this.fgGeo, this.fgMat, 1000);
+        // Instance colour from the start: three adds it at the first setColorAt, which changes the program (the
+        // run's shader warm-up compiles the program the bars draw with)
+        this.fgMesh.setColorAt(0, _color.setRGB(1, 1, 1));
+        this.fgMesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
     }
 
     /**
-     * Creates a health bar for the given enemy.
-     * @param {Enemy} enemy 
+     * Starts tracking the enemy's bar (hidden until it is hurt and seen).
+     * @param {Enemy} enemy
      */
     register(enemy) {
         if (this.bars.has(enemy)) return;
-
-        const group = new THREE.Group();
-
-        const bg = new THREE.Mesh(this.bgGeo, this.bgMat);
-        bg.position.y = 0; // Pivot is now handled by group position
-
-        const fg = new THREE.Mesh(this.fgGeo, this.fgMat.clone()); // Clone for unique color
-        fg.position.set(-(24 - 0.4) / 2, 0, 0.1); // Relative to bg center
-
-        bg.add(fg);
-        group.add(bg);
-
-        // Ensure drawing on top
-        group.renderOrder = 999;
-        bg.renderOrder = 999;
-        fg.renderOrder = 999;
-
-        // Store reference to foreground directly on group for easy access
-        group.userData = {
-            foreground: fg,
-            background: bg,
-            lastHealth: enemy.health,
-            visibilityTimer: 0
-        };
-        group.visible = false;
-
-        this.scene.add(group);
-        this.bars.set(enemy, group);
+        this.bars.set(enemy, { lastHealth: enemy.health, visibilityTimer: 0 });
     }
 
     /**
-     * Removes the health bar for the enemy.
-     * @param {Enemy} enemy 
+     * Stops showing the enemy's bar.
+     * @param {Enemy} enemy
      */
     unregister(enemy) {
-        const group = this.bars.get(enemy);
-        if (group) {
-            this.scene.remove(group);
-            // Dispose logic?
-            // Geometries are shared, materials are shared (except fg clone? handle later)
-            // Ideally we reuse objects (Pooling), but for now:
-            group.userData.foreground.material.dispose();
-            this.bars.delete(enemy);
-        }
+        this.bars.delete(enemy);
     }
 
     /**
-     * Updates all active health bars.
+     * Places every bar that shows this frame.
      * @param {THREE.Camera} camera
      * @param {{x:number,z:number,r:number}[]|null} lights - Where enemies show (visibility.js).
      * @param {Array<Enemy>} activeEnemies - List of currently active enemies for reconciliation.
      */
     update(camera, lights, activeEnemies) {
-        // Reconciliation: Detect and remove orphans
-        // We create a Set of active enemy IDs (or objects) to verify validity
-        // Optimization: Only run reconciliation check periodically or if counts mismatch?
-        // But for reliability with < 1000 enemies, Set construction is fast enough.
-        let activeSet = null;
-        if (activeEnemies) {
-            activeSet = new Set(activeEnemies);
-        }
+        // Orphans (removed from the game without unregister) are dropped
+        const activeSet = activeEnemies ? new Set(activeEnemies) : null;
 
         // Time constant approx for 60fps (1.0 scale)
         const DECAY_RATE = 1.0 / 60.0;
-        const toRemove = [];
+        const q = camera ? camera.quaternion : _noTurn;
+        let n = 0;
 
-        for (const [enemy, group] of this.bars) {
-            // Check 1: Health (Dead)
-            if (enemy.health <= 0) {
-                group.visible = false;
-                toRemove.push(enemy);
+        for (const [enemy, bar] of this.bars) {
+            if (enemy.health <= 0 || (activeSet && !activeSet.has(enemy))) {
+                this.bars.delete(enemy); // deleting the current entry is safe while iterating a Map
                 continue;
             }
 
-            // Check 2: Orphaned (Removed from game but stuck in UI)
-            if (activeSet && !activeSet.has(enemy)) {
-                group.visible = false;
-                toRemove.push(enemy);
-                continue;
-            }
+            // Hit (also in the dark): show for a second
+            if (enemy.health < bar.lastHealth) bar.visibilityTimer = 1.0;
+            bar.lastHealth = enemy.health;
 
-            // Detect Damage (Hit in darkness logic)
-            if (enemy.health < group.userData.lastHealth) {
-                // Enemy took damage, show bar for 1 second
-                group.userData.visibilityTimer = 1.0;
-                group.userData.lastHealth = enemy.health;
-            } else if (enemy.health > group.userData.lastHealth) {
-                // Healed? Just update tracker
-                group.userData.lastHealth = enemy.health;
-            }
-
-            // Check Light Visibility
             // In any light (the cursor's or a teammate's): refresh the timer
             if (lights && visibilityAt(lights, enemy.x + enemy.width / 2, enemy.y + enemy.height / 2) > 0) {
-                group.userData.visibilityTimer = 1.0;
+                bar.visibilityTimer = 1.0;
             }
+            if (bar.visibilityTimer > 0) bar.visibilityTimer -= DECAY_RATE;
 
-            // Decay Timer
-            if (group.userData.visibilityTimer > 0) {
-                // If we don't have delta time passed in, assume 1 frame at 60fps? 
-                // Or rely on it checking next frame. 
-                // Update logic requires delta time (dt) for smooth interpolation.
-                // game.js calls `this.healthBarSystem.update(this.rendering.camera3D, this.player)`. 
-                // It doesn't pass dt.
-                // Changing signature to include dt would be cleaner, but let's assume 1/60 for now or passed via wrapper.
-                // Let's rely on the fact that 1.0 = 1 second in this logic IF we decrement by dt/60 or similar.
-                // Decrement health bar visibility timer (approx 16ms per frame).
-                // Better: Decrement by 1/60. 
-                group.userData.visibilityTimer -= DECAY_RATE;
-            }
+            // Only damaged foes show a bar, while the timer runs
+            if (!(enemy.health < enemy.maxHealth && bar.visibilityTimer > 0) || n >= MAX_BARS) continue;
 
-            // Position
-            // Tank is tall (~75), others ~60. 
+            // Tank is tall (~75), others ~60
             let heightOffset = 70;
             if (enemy.type === 'tank') heightOffset = 90;
             if (enemy.type === 'shooter') heightOffset = 75;
+            _pos.set(enemy.x + enemy.width / 2, heightOffset, enemy.y + enemy.height / 2);
 
-            group.position.set(enemy.x + enemy.width / 2, heightOffset, enemy.y + enemy.height / 2);
+            // Billboard: the back centred, the fill from its left inner edge, a hair in front
+            _matrix.compose(_pos, q, _scale.set(1, 1, 1));
+            this.bgMesh.setMatrixAt(n, _matrix);
 
-            // Update Height
-            if (group.userData.background) {
-                group.userData.background.position.y = 0;
-            }
-
-            const isDamaged = enemy.health < enemy.maxHealth;
-            // Visible if: (Damaged AND (Timer > 0))
-            // We only show full health bars if explicitly requested, but usually only damaged ones.
-            // Default behavior: Hide full health bars, show damaged ones.
-            // So Timer applies to DAMAGED bars visibility.
-
-            if (isDamaged && group.userData.visibilityTimer > 0) {
-                group.visible = true;
-
-                // Percent stuff
-                const pct = Math.max(0, enemy.health / enemy.maxHealth);
-                const fg = group.userData.foreground;
-
-                fg.scale.x = pct;
-
-                // Color tint (Green -> Red)
-                // Lightness 0.4 keeps luminance under the bloom threshold so bars don't glow
-                const hue = pct * 0.3;
-                fg.material.color.setHSL(hue, 1, 0.4);
-
-                // Billboard
-                if (camera) {
-                    group.quaternion.copy(camera.quaternion);
-                }
-            } else {
-                group.visible = false;
-            }
+            const pct = Math.max(0, enemy.health / enemy.maxHealth);
+            _offset.set(-(BAR_W - INSET) / 2, 0, 0.1).applyQuaternion(q).add(_pos);
+            _matrix.compose(_offset, q, _scale.set(pct, 1, 1));
+            this.fgMesh.setMatrixAt(n, _matrix);
+            // Green -> red. Lightness 0.4 keeps luminance under the bloom threshold so bars don't glow
+            this.fgMesh.setColorAt(n, _color.setHSL(pct * 0.3, 1, 0.4));
+            n++;
         }
 
-        // Process removals
-        for (const enemy of toRemove) {
-            this.unregister(enemy);
+        for (const mesh of [this.bgMesh, this.fgMesh]) {
+            mesh.count = n;
+            mesh.visible = n > 0;
+            if (n > 0) mesh.instanceMatrix.needsUpdate = true;
         }
+        if (n > 0) this.fgMesh.instanceColor.needsUpdate = true;
     }
 
-    /**
-     * Clears all health bars from the scene.
-     */
+    /** Forgets every bar (a new run). */
     clear() {
-        for (const [enemy, group] of this.bars) {
-            this.scene.remove(group);
-            if (group.userData.foreground.material) group.userData.foreground.material.dispose();
-        }
         this.bars.clear();
+        for (const mesh of [this.bgMesh, this.fgMesh]) {
+            mesh.count = 0;
+            mesh.visible = false;
+        }
     }
 }
