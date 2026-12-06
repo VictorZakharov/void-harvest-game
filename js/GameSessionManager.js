@@ -70,6 +70,7 @@ export class GameSessionManager {
         game.state = 'playing';
         // An Esc or Space pressed in the menus is still latched: without this
         // the run's first frame read it and opened the pause menu (or froze)
+        game.lateShaders = 0; // the FPS overlay's "Shaders (+N)": counted from the warm-up's end
         if (game.input) {
             game.input.escapePressed = false;
             game.input.spacePressed = false;

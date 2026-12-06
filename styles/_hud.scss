@@ -561,37 +561,24 @@
     position: absolute;
     top: 10px;
     left: 12px;
-    padding: 6px 9px;
-    background: rgba(4, 8, 14, 0.62);
-    border: 1px solid rgba(v.$color-primary, 0.18);
+    padding: 8px 10px;
+    background: rgba(4, 8, 14, 0.78);
+    border: 1px solid rgba(v.$color-primary, 0.28);
     border-radius: 4px;
     pointer-events: auto; // a click copies the performance report
     cursor: pointer;
+    font-family: v.$font-ui;
     font-variant-numeric: tabular-nums;
+    color: rgba(255, 255, 255, 0.55);
     transition: border-color 0.15s;
 
     &:hover {
-        border-color: rgba(v.$color-primary, 0.45);
+        border-color: rgba(v.$color-primary, 0.6);
     }
 
-    .fps-hint {
-        display: none;
-        font-family: v.$font-ui;
-        font-size: 10px;
-        font-weight: 600;
-        letter-spacing: 1px;
-        text-transform: uppercase;
-        color: rgba(255, 255, 255, 0.35);
-    }
-
-    &.full .fps-hint {
-        display: block;
-    }
-
-    // Mini has no room for the hint: it shows only to say the copy happened
-    &.said .fps-hint {
-        display: block;
-        color: v.$color-primary;
+    b {
+        color: #fff;
+        font-weight: 700;
     }
 
     .fps-head {
@@ -608,36 +595,100 @@
     }
 
     .fps-unit {
-        font-family: v.$font-ui;
         font-size: 10px;
         font-weight: 600;
         letter-spacing: 1.5px;
         color: rgba(255, 255, 255, 0.45);
     }
 
+    // frame time beside the rate: p50 over p95, right-aligned
+    .fps-ms {
+        display: none;
+        margin-left: auto;
+        flex-direction: column;
+        align-items: flex-end;
+        font-size: 11px;
+        font-weight: 600;
+        line-height: 1.15;
+    }
+
+    .fps-graph-wrap {
+        position: relative;
+    }
+
     .fps-graph {
         display: block;
     }
 
-    .fps-times {
+    // the graph's scale, at its top and middle guide lines
+    .fps-top,
+    .fps-mid {
         display: none;
-        font-family: v.$font-ui;
-        font-size: 11px;
+        position: absolute;
+        right: 0;
+        font-size: 9px;
         font-weight: 600;
-        color: rgba(255, 255, 255, 0.5);
+        line-height: 1;
+        color: rgba(255, 255, 255, 0.4);
+    }
 
-        i {
-            font-style: normal;
-            letter-spacing: 1px;
-            text-transform: uppercase;
-            font-size: 9px;
-            color: rgba(255, 255, 255, 0.35);
+    .fps-top {
+        top: 2px;
+    }
+
+    .fps-mid {
+        top: calc(50% + 1px);
+    }
+
+    .fps-sub,
+    .fps-rows,
+    .fps-gpu,
+    .fps-hint {
+        display: none;
+    }
+
+    .fps-sub {
+        font-size: 12px;
+        font-weight: 600;
+        padding-bottom: 6px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .fps-rows {
+        grid-template-columns: auto 1fr;
+        column-gap: 14px;
+        row-gap: 1px;
+        margin: 0;
+        font-size: 12px;
+        font-weight: 600;
+
+        dt {
+            color: rgba(255, 255, 255, 0.5);
         }
 
-        b {
-            color: rgba(255, 255, 255, 0.85);
-            font-weight: 600;
+        dd {
+            margin: 0;
+            text-align: right;
+            color: #fff;
         }
+    }
+
+    .fps-gpu {
+        padding-top: 6px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+        font-size: 11px;
+        color: rgba(255, 255, 255, 0.45);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .fps-hint {
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+        color: rgba(255, 255, 255, 0.35);
     }
 
     &.mini {
@@ -655,17 +706,34 @@
     &.full {
         display: flex;
         flex-direction: column;
-        gap: 5px;
+        gap: 6px;
+        width: 236px;
 
         .fps-value {
-            font-size: 20px;
+            font-size: 24px;
         }
 
-        .fps-times {
+        .fps-ms,
+        .fps-top,
+        .fps-mid {
             display: flex;
-            justify-content: space-between;
-            gap: 10px;
         }
+
+        .fps-sub,
+        .fps-gpu,
+        .fps-hint {
+            display: block;
+        }
+
+        .fps-rows {
+            display: grid;
+        }
+    }
+
+    // Mini has no room for the hint: it shows only to say the copy happened
+    &.said .fps-hint {
+        display: block;
+        color: v.$color-primary;
     }
 }
 

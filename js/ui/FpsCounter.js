@@ -1,7 +1,9 @@
-// The frame-rate overlay in the top-left corner, after Last Stand's performance overlay: three sizes, chosen in the
-// pause menu's FPS pill (Off | Mini | Full) and kept in metaProgress.fpsCounter.
+// The frame-rate overlay in the top-left corner, laid out as Last Stand's performance overlay: three sizes, chosen in
+// the pause menu's FPS pill (Off | Mini | Full) and kept in metaProgress.fpsCounter.
 //   Mini: the frame rate and its graph, in a row.
-//   Full: the frame rate, the average frame time, the 1% low and the slowest frame, over a larger graph.
+//   Full: the frame rate with the frame time (p50, p95), the graph with its scale, the 15 s average and the 1% low,
+//   then the game's numbers: CPU (our update + render a frame), GPU (a timer query, js/ui/GpuTimer.js), draws,
+//   triangles, shaders (+ compiled mid-run), geometries and textures, the canvas, and enemies / shots / effects.
 // The graph covers the last 15 s, one point per half second; its colour says how the game is running (steady, dropping,
 // low), and the number stays white.
 //
@@ -17,22 +19,22 @@ export const FPS_SIZES = ['off', 'mini', 'full'];
 const BUCKET_MS = 500;
 const WINDOW_MS = 15000;
 const BUCKETS = WINDOW_MS / BUCKET_MS;
-const GRAPH = { mini: [96, 24], full: [168, 40] };
-const GUIDES = [30, 60, 144];
+const GRAPH = { mini: [96, 24], full: [214, 40] };
 // the graph's colour by the latest frame rate (Last Stand's steady / dropping / low)
 const COLOUR = { steady: '#00e5ff', warn: '#ffb347', bad: '#ff5a5a' };
-const colourFor = fps => (fps >= 50 ? COLOUR.steady : fps >= 30 ? COLOUR.warn : COLOUR.bad);
-const HINT = 'Click to copy report';
+const HINT = 'Click to copy a report';
 // Long animation frames: the browser's own account of a slow frame (Chrome and Edge)
 const LONG_FRAMES = 'long-animation-frame';
 const longFramesSeen = () => (globalThis.PerformanceObserver?.supportedEntryTypes || []).includes(LONG_FRAMES);
+const kilo = n => (n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}k` : String(n));
 const percentile = (sorted, q) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))] : 0);
 
 export class FpsCounter {
     /**
      * @param {HTMLElement|null} el the #fps-counter element (its parts are built here)
-     * @param {{ describe?: () => string[], frameContext?: () => string }} [game] the report's lines about the game, and
-     *   a few words on what one frame had on screen (kept for the slow ones)
+     * @param {{ describe?: () => string[], frameContext?: () => string, live?: () => object }} [game] the report's
+     *   lines about the game, a few words on what one frame had on screen (kept for the slow ones), and the Full
+     *   overlay's rows: { gpu, calls, tris, progs, late, geo, tex, canvas, ents, gpuName }
      */
     constructor(el, game = {}) {
         this.game = game;
@@ -58,13 +60,26 @@ export class FpsCounter {
         if (!el) return;
         el.textContent = '';
         el.innerHTML = `
-            <div class="fps-head"><b class="fps-value">--</b><span class="fps-unit">FPS</span></div>
-            <canvas class="fps-graph"></canvas>
-            <div class="fps-times">
-                <span><i>avg</i> <b data-f="avg">--</b> ms</span>
-                <span><i>1% low</i> <b data-f="low">--</b></span>
-                <span><i>max</i> <b data-f="max">--</b> ms</span>
+            <div class="fps-head">
+                <b class="fps-value">--</b><span class="fps-unit">FPS</span>
+                <span class="fps-ms"><span><b data-f="ms">--</b> ms</span><span>P95 <b data-f="p95">--</b></span></span>
             </div>
+            <div class="fps-graph-wrap">
+                <canvas class="fps-graph"></canvas>
+                <span class="fps-top" data-f="top"></span><span class="fps-mid" data-f="mid"></span>
+            </div>
+            <div class="fps-sub">15s avg <b data-f="avg">--</b> · 1% low <b data-f="low">--</b></div>
+            <dl class="fps-rows">
+                <dt>CPU</dt><dd title="The game's own work a frame: update and render"><b data-f="cpu">--</b> ms</dd>
+                <dt>GPU</dt><dd title="The GPU's time for a frame's draws"><b data-f="gpu">--</b> ms</dd>
+                <dt>Draws</dt><dd data-f="calls">--</dd>
+                <dt>Tris</dt><dd data-f="tris">--</dd>
+                <dt>Shaders</dt><dd data-f="progs" title="Shader programs (and how many were compiled mid-run, after the run's warm-up)">--</dd>
+                <dt>Geo / Tex</dt><dd data-f="geotex">--</dd>
+                <dt>Canvas</dt><dd data-f="canvas">--</dd>
+                <dt>Foes / Shots / Fx</dt><dd data-f="ents">--</dd>
+            </dl>
+            <div class="fps-gpu" data-f="gpuName"></div>
             <div class="fps-hint">${HINT}</div>`;
         this.hintEl = el.querySelector('.fps-hint');
         el.title = 'Click to copy a performance report';
@@ -179,8 +194,8 @@ export class FpsCounter {
         const frames = this.recentDetail();
         const ms = frames.map(f => f.ms).sort((a, b) => a - b);
         const avg = ms.length ? ms.reduce((a, b) => a + b, 0) / ms.length : 0;
-        const slowest = ms.slice(Math.floor(ms.length * 0.99));
-        const low = slowest.length ? 1000 / (slowest.reduce((a, b) => a + b, 0) / slowest.length) : 0;
+        // 1% low: the frame rate at the 99th percentile frame time, as the overlay shows it (Last Stand's rule)
+        const low = ms.length ? 1000 / percentile(ms, 0.99) : 0;
         const work = frames.map(f => f.upd + f.rnd).sort((a, b) => a - b);
         const ago = t => `-${((now - t) / 1000).toFixed(1)}s`;
         const worst = [...frames].sort((a, b) => b.ms - a.ms).slice(0, 10).map(f =>
@@ -253,43 +268,72 @@ export class FpsCounter {
     draw() {
         if (!this.ctx || this.size === 'off') return;
         this.valueEl.textContent = this.fps ? String(this.fps) : '--';
-        if (this.size === 'full') this.drawTimes();
-        this.drawGraph();
+        const top = this.scaleTop();
+        if (this.size === 'full') this.drawTimes(top);
+        this.drawGraph(top);
     }
 
-    drawTimes() {
+    /** The game's average work a frame (update + render, ms) over its last `frames` frames. */
+    recentWork(frames = 60) {
+        const len = this.frameMs.length, n = Math.min(frames, this.frameCount);
+        let sum = 0;
+        for (let i = 1; i <= n; i++) {
+            const at = (this.frameAt - i + len) % len;
+            sum += this.frameUpd[at] + this.frameRnd[at];
+        }
+        return n ? sum / n : 0;
+    }
+
+    /** The graph's top (fps), as Last Stand's: the readings' peak rounded up to 30, at least 60. */
+    scaleTop() {
+        return Math.ceil(Math.max(60, ...this.history) / 30) * 30;
+    }
+
+    drawTimes(top) {
+        const f = this.fields;
         const frames = this.recentFrames();
-        if (!frames.length) return;
-        const sorted = Float32Array.from(frames).sort();
-        const avg = frames.reduce((a, b) => a + b, 0) / frames.length;
-        // 1% low: the frame rate of the slowest 1% of frames, as benchmarks give it
-        const slowest = sorted.subarray(Math.floor(sorted.length * 0.99));
-        const slowAvg = slowest.reduce((a, b) => a + b, 0) / slowest.length;
-        this.fields.avg.textContent = avg.toFixed(1);
-        this.fields.low.textContent = String(Math.round(1000 / slowAvg));
-        this.fields.max.textContent = sorted[sorted.length - 1].toFixed(0);
+        if (frames.length) {
+            const sorted = Float32Array.from(frames).sort();
+            const avg = frames.reduce((a, b) => a + b, 0) / frames.length;
+            // 1% low: the frame rate at the 99th percentile frame time (Last Stand's rule)
+            f.ms.textContent = percentile(sorted, 0.5).toFixed(1);
+            f.p95.textContent = percentile(sorted, 0.95).toFixed(1);
+            f.avg.textContent = String(Math.round(1000 / avg));
+            f.low.textContent = String(Math.round(1000 / percentile(sorted, 0.99)));
+        }
+        f.top.textContent = String(top);
+        f.mid.textContent = String(top / 2);
+        f.cpu.textContent = this.recentWork().toFixed(2);
+        const live = this.game.live ? this.game.live() : null;
+        if (!live) return;
+        f.gpu.textContent = Number.isFinite(live.gpu) ? live.gpu.toFixed(2) : 'n/a';
+        f.calls.textContent = kilo(live.calls);
+        f.tris.textContent = kilo(live.tris);
+        f.progs.textContent = `${live.progs} (+${live.late})`;
+        f.geotex.textContent = `${live.geo} / ${live.tex}`;
+        f.canvas.textContent = live.canvas;
+        f.ents.textContent = live.ents;
+        f.gpuName.textContent = live.gpuName;
     }
 
-    drawGraph() {
+    drawGraph(top) {
         const [W, H] = GRAPH[this.size];
         const ctx = this.ctx, h = this.history;
         ctx.clearRect(0, 0, W, H);
-        // the scale: the lowest guide above the readings, so 60 Hz and 144 Hz screens both fill the graph
-        const peak = Math.max(30, ...h);
-        const top = GUIDES.find(g => g >= peak * 0.95) ?? Math.ceil(peak / 30) * 30;
-        // (a fifth of headroom: at the screen's own rate the line runs below the top, not along it)
-        const y = v => H - 1 - Math.min(v / (top * 1.2), 1) * (H - 3);
+        const y = v => H - 1 - Math.min(v / top, 1) * (H - 2);
 
+        // guides at the scale's top and middle, as the labels say
         ctx.lineWidth = 1;
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
-        for (const g of GUIDES) {
-            if (g > top) continue;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+        for (const g of [top, top / 2]) {
             const gy = Math.round(y(g)) + 0.5;
             ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke();
         }
         if (h.length < 2) return;
 
-        const colour = colourFor(this.fps);
+        // amber when the last seconds dropped well below the 15 s average, red under 30 (Last Stand's rule)
+        const avg = h.reduce((a, b) => a + b, 0) / h.length;
+        const colour = this.fps < 30 ? COLOUR.bad : this.fps < avg * 0.75 ? COLOUR.warn : COLOUR.steady;
         const step = W / (BUCKETS - 1);
         const x0 = W - (h.length - 1) * step;
         const trace = () => h.forEach((v, i) => (i ? ctx.lineTo(x0 + i * step, y(v)) : ctx.moveTo(x0, y(v))));

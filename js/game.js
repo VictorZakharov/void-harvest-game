@@ -47,6 +47,7 @@ import { DownedLevelUpDustSystem } from './systems/DownedLevelUpDustSystem.js';
 import { GameSessionManager } from './GameSessionManager.js';
 import { RunLoading } from './ui/RunLoading.js';
 import { warmStatusMessage } from './ShaderWarmup.js';
+import { GpuTimer } from './ui/GpuTimer.js';
 import { EnemyManager } from './entities/EnemyManager.js';
 import { audio } from './audio/index.js';
 
@@ -416,10 +417,18 @@ export class Game {
       t2 = performance.now();
     }
 
+    const gl = this.rendering && this.rendering.renderer;
     if (this.state !== 'start') {
       if (!t2) t2 = performance.now(); // Handle case where update wasn't called (paused)
+      // The FPS overlay's GPU, draws and triangles rows: the whole frame's (three's own counts start
+      // over at every render() call, and post-processing makes several)
+      if (gl) { gl.info.autoReset = false; gl.info.reset(); }
+      if (this.ui && !this.ui.gpuTimer && gl && this.ui.fpsCounter) this.ui.gpuTimer = new GpuTimer(gl.getContext());
+      if (this.ui && this.ui.gpuTimer) this.ui.gpuTimer.begin();
       this.render3D(dt);
+      if (this.ui && this.ui.gpuTimer) this.ui.gpuTimer.end();
       t3 = performance.now();
+      if (gl) this.frameDraws = { calls: gl.info.render.calls, tris: gl.info.render.triangles };
     }
 
     // The FPS overlay's report: what this frame did, and the shaders it compiled
@@ -427,6 +436,8 @@ export class Game {
       const progs = this.rendering?.renderer?.info.programs?.length ?? 0;
       const made = Math.max(0, progs - (this.lastProgramCount ?? progs));
       this.lastProgramCount = progs;
+      // compiled mid-run, after the run's warm-up: each one a stall the warm-up should have taken
+      if (made && this.state !== 'start' && !this.warmingShaders) this.lateShaders = (this.lateShaders || 0) + made;
       this.ui.fpsCounter.work(t1 && t2 ? t2 - t1 : 0, t2 && t3 ? t3 - t2 : 0, made);
     }
 

@@ -13,6 +13,16 @@ import { escapeHtml } from './net/util.js';
 import { canvasRect as readCanvasRect } from './ui/canvasRect.js';
 import { OnlineUI } from './ui-online.js';
 import { FpsCounter } from './ui/FpsCounter.js';
+import { GpuTimer } from './ui/GpuTimer.js';
+
+/** The GPU as the browser names it, without ANGLE's wrapping ("ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x...) ...)"). */
+function gpuNameOf(renderer) {
+  const gl = renderer.getContext();
+  const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+  const raw = String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+  const angle = raw.match(/^ANGLE \([^,]*, (.*?)(?: \(0x[0-9a-f]+\))?(?: Direct3D.*| OpenGL.*| Metal.*| Vulkan.*)?, [^,]*\)$/i);
+  return angle ? angle[1].trim() : raw;
+}
 import { SegmentedControl } from './ui/SegmentedControl.js';
 import { ColorPicker } from './ui/ColorPicker.js';
 
@@ -154,6 +164,25 @@ export class UIManager {
         if (game.skillCardEffect?.isPlaying()) bits.push('card effect');
         return bits.join(', ');
       },
+      live: () => {
+        const r = game.rendering?.renderer;
+        if (!r) return null;
+        if (!this.gpuName) this.gpuName = gpuNameOf(r);
+        const gl = r.getContext(), info = r.info;
+        const draws = game.frameDraws || { calls: 0, tris: 0 };
+        return {
+          gpu: this.gpuTimer ? this.gpuTimer.ms : NaN,
+          calls: draws.calls,
+          tris: draws.tris,
+          progs: info.programs?.length ?? 0,
+          late: game.lateShaders || 0,
+          geo: info.memory.geometries,
+          tex: info.memory.textures,
+          canvas: `${gl.drawingBufferWidth}×${gl.drawingBufferHeight} @${r.getPixelRatio().toFixed(2)}`,
+          ents: `${count(game.enemies)} / ${count(game.bulletManager?.bullets)} / ${count(game.particleManager?.particles)}`,
+          gpuName: `WebGL 2 · ${this.gpuName}`
+        };
+      },
       describe: () => {
         const r = game.rendering?.renderer;
         const lines = [];
@@ -161,9 +190,11 @@ export class UIManager {
           const info = r.info, gl = r.getContext();
           const dbg = gl.getExtension('WEBGL_debug_renderer_info');
           const gpu = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
-          // (not draw calls: three counts them per render() call, and the last one is post-processing's quad)
-          lines.push(`Shader programs ${info.programs?.length ?? '?'} | geometries ${info.memory.geometries}`
-            + ` | textures ${info.memory.textures}`);
+          const draws = game.frameDraws || { calls: 0, tris: 0 };
+          lines.push(`CPU ${this.fpsCounter.recentWork().toFixed(2)} ms | GPU ${this.gpuTimer && Number.isFinite(this.gpuTimer.ms) ? this.gpuTimer.ms.toFixed(2) + ' ms' : 'n/a'}`
+            + ` | draw calls ${draws.calls} | triangles ${draws.tris}`);
+          lines.push(`Shader programs ${info.programs?.length ?? '?'} (compiled mid-run ${game.lateShaders || 0})`
+            + ` | geometries ${info.memory.geometries} | textures ${info.memory.textures}`);
           lines.push(`Canvas ${gl.drawingBufferWidth}x${gl.drawingBufferHeight} | pixel ratio ${r.getPixelRatio()} | GPU ${gpu}`);
         }
         lines.push(`State ${game.state} | biome ${game.currentBiome?.name ?? '-'} | wave ${game.wave ?? '-'}`
@@ -173,6 +204,7 @@ export class UIManager {
         return lines;
       }
     });
+    this.gpuTimer = null; // made by the game loop once the renderer is (it comes after the UI)
     this.fpsCounter.setSize(this.game.metaProgress.fpsCounter || 'off');
     this.fpsSize = new SegmentedControl(document.getElementById('fps-counter-size'), {
       value: this.fpsCounter.size,
