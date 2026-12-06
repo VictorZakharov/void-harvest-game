@@ -14,7 +14,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rng } from './obstacles.js';
 
-const SNOW = new THREE.Color(0xf2f6ff);
+// under the bloom threshold where the cursor light is brightest (pure white snow lit up glowed)
+const SNOW = new THREE.Color(0xd6dde8);
 
 /** Gives a geometry a flat vertex colour picked per vertex by `pick(x, y, z, ny)`. */
 function paint(geo, pick) {
@@ -67,9 +68,11 @@ function rockGeo(seed, tall, colors) {
         pos.setY(i, (y + 0.3) * tall); // a third sunk in the ground: no flat-cut band at its foot
     }
     return paint(g, (x, y, z, ny) => {
-        // Caps (moss, snow) on the upward faces, patchy unless the cap is full cover
-        const h = Math.abs(Math.sin(x * 12.9898 + z * 78.233 + y * 37.719) * 43758.5453) % 1;
-        if (colors.cap && ny > (colors.capNy ?? 0.45) && y > tall * 0.5 && h < (colors.capShare ?? 1)) return colors.cap;
+        // Caps (moss, snow) on the upward faces; a partial cap in a few smooth patches across the top (a
+        // random pick per face read as a checkerboard)
+        const n = Math.sin(x * 2.3 + seed) + Math.sin(z * 1.9 + seed * 0.7) + Math.sin((x + z) * 1.3);
+        const patch = (colors.capShare ?? 1) >= 1 || n > 1.4 - (colors.capShare ?? 1) * 3;
+        if (colors.cap && ny > (colors.capNy ?? 0.45) && y > tall * 0.5 && patch) return colors.cap;
         return ((Math.floor((x + z) * 3) & 1) ? colors.a : colors.b);
     });
 }
@@ -79,7 +82,8 @@ function pillarGeo(broken) {
     const dark = new THREE.Color(0x6f685f);
     const moss = new THREE.Color(0x4f6a38);
     const parts = [];
-    const base = new THREE.BoxGeometry(2.15, 0.12, 2.15);
+    // round plinth and capital: square slabs on a shaft leaning in the camera's perspective read as an I-beam
+    const base = new THREE.CylinderGeometry(1.12, 1.2, 0.12, 10);
     base.translate(0, 0.06, 0);
     parts.push(paint(base, () => dark));
     const shaft = new THREE.CylinderGeometry(0.85, 1, 1, 8, 4, false);
@@ -88,11 +92,12 @@ function pillarGeo(broken) {
         // A jagged snapped top
         const pos = shaft.attributes.position;
         const rand = rng(7);
-        for (let i = 0; i < pos.count; i++) if (pos.getY(i) > 0.99) pos.setY(i, 0.82 + rand() * 0.3);
+        for (let i = 0; i < pos.count; i++) if (pos.getY(i) > 0.99) pos.setY(i, 0.86 + rand() * 0.18);
     }
-    parts.push(paint(shaft, (x, y) => (y < 0.25 ? moss : (Math.floor(y * 6) & 1 ? stone : stone.clone().multiplyScalar(0.92)))));
+    // moss climbing the foot unevenly (a level band read as a cut)
+    parts.push(paint(shaft, (x, y, z) => (y < 0.16 + 0.1 * Math.sin(Math.atan2(z, x) * 3 + 1) ? moss : (Math.floor(y * 6) & 1 ? stone : stone.clone().multiplyScalar(0.92)))));
     if (!broken) {
-        const cap = new THREE.BoxGeometry(1.95, 0.12, 1.95);
+        const cap = new THREE.CylinderGeometry(1.05, 0.88, 0.14, 10);
         cap.translate(0, 1.07, 0);
         parts.push(paint(cap, () => stone));
     }
@@ -166,29 +171,39 @@ function pineGeo() {
 function mesaGeo(seed) {
     // (radius, height) up the profile: talus, cliff foot, cliff, under the cap, caprock lip, top
     // the talus a steep lumpy apron (a wide even flare read as a hat's brim)
-    const profile = [[0.86, 0], [0.8, 0.06], [0.72, 0.15], [0.67, 0.26], [0.64, 0.55], [0.62, 0.8], [0.67, 0.85], [0.65, 0.96], [0.59, 1.0], [0.3, 1.01], [0, 1.0]];
-    const segs = 22;
+    const profile = [[0.76, 0], [0.72, 0.06], [0.68, 0.15], [0.65, 0.26], [0.63, 0.55], [0.61, 0.8], [0.65, 0.85], [0.63, 0.96], [0.58, 1.0], [0.3, 1.01], [0, 1.0]];
+    const segs = 11; // few sides: angular faces, not a turned drum
     const rand = rng(seed);
-    // buttresses and gullies: a few deep cuts down the cliff, the rest of the outline only ragged
-    const erode = [];
-    for (let i = 0; i < segs; i++) erode.push(rand() < 0.22 ? 0.88 + rand() * 0.04 : 0.93 + rand() * 0.14);
-    // its footprint is no circle: two and three lobes, turned by the seed (a round one read as a drum)
-    const p2 = rand() * Math.PI * 2, p3 = rand() * Math.PI * 2;
-    const lobe = (a) => 1 + 0.17 * Math.sin(2 * a + p2) + 0.09 * Math.sin(3 * a + p3);
-    const shake = profile.map(() => profile.map(() => 0)).map(() => Array.from({ length: segs }, () => (rand() - 0.5) * 0.05));
     const pos = [];
-    const at = (k, i) => {
-        const [r, y] = profile[k];
-        const a = (i / segs) * Math.PI * 2;
-        // the foot's talus spreads evenly; the gullies cut deeper up the cliff
-        const e = r === 0 ? 1 : (1 + (erode[i % segs] - 1) * Math.min(1, 0.3 + y) + shake[k][i % segs] * (y < 0.27 ? 2.5 : 1)) * lobe(a);
-        return [Math.cos(a) * r * e, y, Math.sin(a) * r * e];
-    };
-    for (let k = 0; k < profile.length - 1; k++) {
-        for (let i = 0; i < segs; i++) {
-            const a = at(k, i), b = at(k, i + 1), c = at(k + 1, i), d = at(k + 1, i + 1);
-            pos.push(...a, ...c, ...b, ...b, ...c, ...d);
+    // one butte at (cx, cz), `size` across and `tall` high
+    const butte = (cx, cz, size, tall) => {
+        // buttresses and gullies: a few deep cuts down the cliff, the rest of the outline only ragged
+        const erode = [];
+        for (let i = 0; i < segs; i++) erode.push(rand() < 0.22 ? 0.88 + rand() * 0.04 : 0.93 + rand() * 0.14);
+        // its footprint is no circle: two and three lobes, turned by the seed (a round one read as a drum)
+        const p2 = rand() * Math.PI * 2, p3 = rand() * Math.PI * 2;
+        const lobe = (a) => 1 + 0.17 * Math.sin(2 * a + p2) + 0.09 * Math.sin(3 * a + p3);
+        const shake = profile.map(() => Array.from({ length: segs }, () => (rand() - 0.5) * 0.05));
+        const at = (k, i) => {
+            const [r, y] = profile[k];
+            const a = (i / segs) * Math.PI * 2;
+            // the foot's talus spreads evenly; the gullies cut deeper up the cliff
+            const e = r === 0 ? 1 : (1 + (erode[i % segs] - 1) * Math.min(1, 0.3 + y) + shake[k][i % segs] * (y < 0.27 ? 2.5 : 1)) * lobe(a);
+            return [cx + Math.cos(a) * r * e * size, y * tall, cz + Math.sin(a) * r * e * size];
+        };
+        for (let k = 0; k < profile.length - 1; k++) {
+            for (let i = 0; i < segs; i++) {
+                const a = at(k, i), b = at(k, i + 1), c = at(k + 1, i), d = at(k + 1, i + 1);
+                pos.push(...a, ...c, ...b, ...b, ...c, ...d);
+            }
         }
+    };
+    // a formation of fused sandstone stacks of different heights (one round butte read as a drum or a
+    // muffin however it was eroded); every stack's cliffs stay inside the circle that blocks
+    const turn = rand() * Math.PI * 2;
+    butte(0, 0, 0.62, 1);
+    for (const [ang, dist, size, tall] of [[0, 0.42, 0.5, 0.74], [2.3, 0.45, 0.44, 0.55], [4.1, 0.4, 0.42, 0.38]]) {
+        butte(Math.cos(turn + ang) * dist, Math.sin(turn + ang) * dist, size, tall);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -198,7 +213,7 @@ function mesaGeo(seed) {
     const top = new THREE.Color(0x9a6040);
     const c = new THREE.Color();
     return paint(g, (x, y, z, ny) => {
-        if (ny > 0.8 && y > 0.9) return c.copy(top).multiplyScalar(0.92 + hash3(x, y, z) * 0.14);
+        if (ny > 0.8 && y > 0.3) return c.copy(top).multiplyScalar(0.92 + hash3(x, y, z) * 0.14);
         if (y > 0.8) return cap;
         if (y < 0.27) return c.copy(talus).multiplyScalar(0.9 + hash3(x, y, z) * 0.15);
         // strata warped round the butte, three soft bands, each face a touch varied
@@ -213,18 +228,17 @@ function mesaGeo(seed) {
  * alternate in and out, so the ribs catch the light in stripes.
  */
 function ribbed(radius, y0, y1) {
-    const g = new THREE.CylinderGeometry(radius, radius * 1.05, y1 - y0, 12, 3, true);
+    const g = new THREE.CylinderGeometry(radius, radius * 1.05, y1 - y0, 16, 3, true);
     const pos = g.attributes.position;
     for (let i = 0; i < pos.count; i++) {
         const a = Math.atan2(pos.getZ(i), pos.getX(i));
-        const k = Math.round((a / (Math.PI * 2)) * 12);
-        const rib = (k & 1) ? 0.84 : 1;
+        const k = Math.round((a / (Math.PI * 2)) * 16);
+        const rib = (k & 1) ? 0.9 : 1;
         pos.setX(i, pos.getX(i) * rib);
         pos.setZ(i, pos.getZ(i) * rib);
     }
     g.translate(0, (y0 + y1) / 2, 0);
-    const dome = new THREE.SphereGeometry(radius, 12, 4, 0, Math.PI * 2, 0, Math.PI / 2);
-    dome.scale(1, 0.8, 1);
+    const dome = new THREE.SphereGeometry(radius, 16, 5, 0, Math.PI * 2, 0, Math.PI / 2);
     dome.translate(0, y1, 0);
     return mergeGeometries([g.toNonIndexed(), dome.toNonIndexed()]);
 }
@@ -239,7 +253,7 @@ function cactusGeo() {
     const light = new THREE.Color(0x5f9447);
     const groove = new THREE.Color(0x355c2c);
     const ribs = (x, y, z) => {
-        const k = Math.round((Math.atan2(z, x) / (Math.PI * 2)) * 24);
+        const k = Math.round((Math.atan2(z, x) / (Math.PI * 2)) * 32);
         if (k & 1) return groove; // between ribs
         return x > 0 ? light : green;
     };
@@ -374,7 +388,8 @@ const sandTime = { value: 0 };
 function quicksandMaterial() {
     // Its own smooth surface over the dunes (their ripples stop at its lip: drawn as a darkening of them it
     // read as a cloud's shadow), the lip fading into the sand so it has no cut-out edge
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    // matte: a shinier surface caught the sky's light and read pale as cream whatever its colour
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     mat.onBeforeCompile = (shader) => {
         shader.uniforms.uSandTime = sandTime;
         shader.vertexShader = `varying vec2 vSand;\n${shader.vertexShader}`.replace(
@@ -387,17 +402,19 @@ function quicksandMaterial() {
             {
                 float r = length(vSand);
                 float a = atan(vSand.y, vSand.x);
-                vec3 lip = vec3(0.66, 0.5, 0.27);
-                vec3 wet = vec3(0.4, 0.28, 0.14);
-                vec3 deep = vec3(0.09, 0.055, 0.03);
+                // darker than the dunes throughout (paler, it read as a mound of cream); linear values, so
+                // they show about twice as light: the lip is a wet umber, the middle near black
+                vec3 lip = vec3(0.17, 0.095, 0.035);
+                vec3 wet = vec3(0.075, 0.04, 0.015);
+                vec3 deep = vec3(0.01, 0.006, 0.003);
                 vec3 c = mix(wet, lip, smoothstep(0.62, 0.86, r));
                 c = mix(deep, c, smoothstep(0.0, 0.5, r));
                 // three spiral arms drawn in toward the middle, a quarter turn a minute
                 float arm = sin(a * 3.0 + log(r + 0.05) * 5.0 + uSandTime * 0.026);
                 float armAmt = smoothstep(-0.2, 0.8, arm) * smoothstep(0.05, 0.25, r) * (1.0 - smoothstep(0.62, 0.8, r));
-                c *= 1.0 - 0.45 * armAmt;
+                c *= 1.0 - 0.5 * armAmt;
                 diffuseColor.rgb *= c;
-                diffuseColor.a *= 1.0 - smoothstep(0.86, 0.98, r);
+                diffuseColor.a *= 1.0 - smoothstep(0.93, 0.99, r);
             }`
         );
     };
