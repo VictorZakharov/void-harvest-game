@@ -51,6 +51,17 @@ A twin-stick shooter roguelite built with vanilla JavaScript and Three.js, featu
 - **SPACE** - Quick Freeze
 - **M** - Mute/Unmute all sound
 
+On a phone or tablet (turned sideways):
+
+- **Left thumb** - Move
+- **Right thumb** - Drag the light ahead of you, behind or to the side (it starts on you; let go near you to centre it). The game aims and fires by itself
+- **Two fingers** - Zoom and turn the camera
+- **Buttons on the right** - Full screen, freeze and pause
+
+The game goes full screen at the first tap or click, with a **Back to window** prompt for a few seconds; the pause menu's **Fullscreen** button switches it back and forth.
+
+The game installs as an app from the start screen's **Install** button and plays offline once installed.
+
 ## Development
 
 ### Setup

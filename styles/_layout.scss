@@ -9,6 +9,7 @@
     width: 100%;
     max-width: v.$game-max-width;
     height: 100vh;
+    height: 100dvh; // the height a phone's browser actually shows (its bars taken off)
     max-height: v.$game-max-height;
     background: v.$color-black;
     box-shadow: v.$glow-cyan-lg;
@@ -24,10 +25,8 @@
 
 #ui-overlay {
     position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
+    // clear of a phone's notch and rounded corners (0 elsewhere: index.html's viewport-fit=cover)
+    inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
     pointer-events: none;
 }
 

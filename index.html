@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Void Harvest - Roguelite</title>
 </head>
 
@@ -194,6 +194,10 @@
                             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7" /></svg>
                             <span class="btn-label">Main Menu</span>
                         </button>
+                        <button id="fullscreen-pause-btn" class="btn action-btn" data-fullscreen>
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+                            <span class="btn-label">Fullscreen</span>
+                        </button>
                         <button id="resume-btn" class="btn action-btn primary">
                             <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" stroke="none"><path d="M7 4.5v15l12.5-7.5z" /></svg>
                             <span class="btn-label">Resume</span>
@@ -363,6 +367,25 @@
                                     </div>
                                     <span class="label">Orbit</span>
                                 </div>
+                            </div>
+                        </div>
+                        <!-- On a phone or tablet (body.touch): the touch controls instead -->
+                        <div class="controls-visual touch-visual">
+                            <div class="keyboard-section">
+                                <div class="touch-demo-stick"><div class="knob"></div></div>
+                                <div class="key-label">Move<br>left thumb</div>
+                            </div>
+                            <div class="keyboard-section">
+                                <div class="touch-demo-stick aim"><div class="knob"></div></div>
+                                <div class="key-label">Move the light<br>right thumb</div>
+                            </div>
+                            <div class="keyboard-section">
+                                <div class="touch-demo-auto">AUTO</div>
+                                <div class="key-label">Fires by itself<br>at the nearest</div>
+                            </div>
+                            <div class="keyboard-section">
+                                <div class="touch-demo-pinch"><span></span><span></span></div>
+                                <div class="key-label">Zoom &amp; turn<br>two fingers</div>
                             </div>
                         </div>
                     </div>
@@ -545,8 +568,10 @@
                         <section class="cfg-section">
                             <div class="cfg-head">
                                 <h3>Starting skills</h3>
-                                <p class="cfg-hint"><kbd class="keycap">Left click</kbd> level up
+                                <p class="cfg-hint mouse-hint"><kbd class="keycap">Left click</kbd> level up
                                     <kbd class="keycap">Right click</kbd> level down</p>
+                                <p class="cfg-hint touch-hint"><kbd class="keycap">Tap</kbd> level up
+                                    <kbd class="keycap">Hold</kbd> level down</p>
                             </div>
                             <div id="custom-skill-config"></div>
                         </section>

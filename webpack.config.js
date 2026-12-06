@@ -2,6 +2,7 @@ const path = require('path');
 const webpack = require('webpack');
 const HtmlWebpackPlugin = require('html-webpack-plugin');
 const MiniCssExtractPlugin = require('mini-css-extract-plugin');
+const { PwaPlugin } = require('./scripts/pwa-plugin.js');
 
 // Cassette (cassette.gg) needs its SDK as the very first script in <head>
 // (it swaps browser storage for cloud saves before anything reads it) and
@@ -78,12 +79,15 @@ module.exports = (env = {}, argv) => {
                 // Shader error checks (getProgramInfoLog on each program's first
                 // use) make the driver finish compiling on the spot: dev only
                 __DEV__: JSON.stringify(!isProduction),
+                // The site's build installs as an app and plays offline (scripts/pwa-plugin.js, js/ui/Pwa.js)
+                __PWA__: JSON.stringify(isProduction && !isCassette),
             }),
             ...(isCassette ? [new CassettePlugin()] : []),
             new HtmlWebpackPlugin({
                 template: './index.html',
                 inject: 'body',
             }),
+            ...(isProduction && !isCassette ? [new PwaPlugin()] : []),
             ...(isProduction ? [
                 new MiniCssExtractPlugin({
                     filename: 'styles.[contenthash:8].css',

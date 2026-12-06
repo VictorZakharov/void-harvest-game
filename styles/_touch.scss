@@ -1,0 +1,445 @@
+// ============================================
+// Touch controls (phones and tablets): js/ui/TouchControls.js
+// ============================================
+// The layer covers the play area under the HUD and the modals. It takes
+// touches only while a run is on screen with touch in use (body.touch and
+// .live); otherwise the page under it is as on the desktop.
+@use 'variables' as v;
+
+#touch-layer {
+    position: absolute;
+    inset: 0;
+    display: none;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+body.touch #touch-layer.live {
+    display: block;
+}
+
+// A stick: a ring where the thumb went down, the knob under the thumb
+.touch-stick {
+    --r: calc(56px * var(--touch-scale, 1));
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.12s;
+
+    &.on {
+        opacity: 1;
+    }
+
+    &::before {
+        content: '';
+        position: absolute;
+        left: calc(var(--r) * -1);
+        top: calc(var(--r) * -1);
+        width: calc(var(--r) * 2);
+        height: calc(var(--r) * 2);
+        border-radius: 50%;
+        border: 2px solid rgba(v.$color-primary, 0.35);
+        background: radial-gradient(circle, rgba(v.$color-primary, 0.08), rgba(4, 10, 16, 0.25) 70%);
+    }
+
+    .touch-knob {
+        position: absolute;
+        left: calc(var(--r) * -0.45);
+        top: calc(var(--r) * -0.45);
+        width: calc(var(--r) * 0.9);
+        height: calc(var(--r) * 0.9);
+        border-radius: 50%;
+        background: rgba(v.$color-primary, 0.35);
+        border: 2px solid rgba(v.$color-primary, 0.8);
+    }
+
+    // the right thumb moves the light: lamp-warm
+    &.aim::before {
+        border-color: rgba(255, 214, 140, 0.4);
+        background: radial-gradient(circle, rgba(255, 214, 140, 0.08), rgba(16, 12, 4, 0.25) 70%);
+    }
+
+    &.aim .touch-knob {
+        background: rgba(255, 214, 140, 0.35);
+        border-color: rgba(255, 226, 170, 0.85);
+    }
+}
+
+// Full screen, freeze and pause, on the right edge under the minimap
+// (TouchControls.layoutButtons sets their top; a row where a column won't fit above the XP bar)
+.touch-buttons {
+    position: absolute;
+    right: calc(12px + env(safe-area-inset-right, 0px));
+    top: 50%;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+
+    &.row {
+        flex-direction: row;
+    }
+}
+
+.touch-btn {
+    width: calc(46px * var(--touch-scale, 1));
+    height: calc(46px * var(--touch-scale, 1));
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid rgba(v.$color-primary, 0.45);
+    background: rgba(4, 10, 16, 0.6);
+    color: v.$color-primary;
+    touch-action: manipulation;
+
+    svg {
+        width: 50%;
+        height: 50%;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2.4;
+        stroke-linecap: round;
+    }
+
+    &:active {
+        background: rgba(v.$color-primary, 0.25);
+    }
+}
+
+// Co-op revive on touch: the prompt is the button to hold
+body.touch .revive-prompt {
+    pointer-events: auto;
+    touch-action: none;
+    padding: 12px 22px;
+    border: 1px solid rgba(v.$color-primary, 0.6);
+    border-radius: 8px;
+    background: rgba(4, 10, 16, 0.7);
+
+    .key-hint {
+        display: none;
+    }
+}
+
+// ---- The start screen's controls card (and the custom game's skill hint): keyboard and mouse, or touch ----
+.controls-visual.touch-visual,
+#custom-modal .cfg-hint.touch-hint {
+    display: none;
+}
+
+body.touch {
+    #custom-modal .cfg-hint.mouse-hint {
+        display: none;
+    }
+
+    #custom-modal .cfg-hint.touch-hint {
+        display: flex;
+    }
+
+    .controls-visual:not(.touch-visual) {
+        display: none;
+    }
+
+    .controls-visual.touch-visual {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 24px 40px;
+    }
+
+    // Two players on one device need a keyboard or a pad each
+    #start-screen .main-menu-pill #multiplayer-btn,
+    #custom-modal .cfg-section:has(#custom-2p-check) {
+        display: none;
+    }
+}
+
+.touch-demo-stick {
+    position: relative;
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    border: 2px solid rgba(v.$color-primary, 0.4);
+    background: radial-gradient(circle, rgba(v.$color-primary, 0.1), rgba(4, 10, 16, 0.3) 70%);
+
+    .knob {
+        position: absolute;
+        left: 30%;
+        top: 14%;
+        width: 40%;
+        height: 40%;
+        border-radius: 50%;
+        background: rgba(v.$color-primary, 0.35);
+        border: 2px solid rgba(v.$color-primary, 0.85);
+    }
+
+    &.aim {
+        border-color: rgba(255, 214, 140, 0.45);
+        background: radial-gradient(circle, rgba(255, 214, 140, 0.1), rgba(16, 12, 4, 0.3) 70%);
+
+        .knob {
+            left: 50%;
+            top: 30%;
+            background: rgba(255, 214, 140, 0.35);
+            border-color: rgba(255, 226, 170, 0.9);
+        }
+    }
+}
+
+.touch-demo-auto {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: v.$font-ui;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    color: rgba(255, 170, 170, 0.9);
+    border: 2px dashed rgba(255, 136, 136, 0.45);
+}
+
+.touch-demo-pinch {
+    position: relative;
+    width: 64px;
+    height: 64px;
+
+    span {
+        position: absolute;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: rgba(v.$color-white, 0.12);
+        border: 2px solid rgba(v.$color-white, 0.5);
+
+        &:first-child {
+            left: 4px;
+            bottom: 4px;
+        }
+
+        &:last-child {
+            right: 4px;
+            top: 4px;
+        }
+    }
+
+    // the fingers' path, apart and back
+    &::before {
+        content: '';
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 70px;
+        height: 2px;
+        background: linear-gradient(90deg, transparent, rgba(v.$color-white, 0.35), transparent);
+        transform: translate(-50%, -50%) rotate(-45deg);
+    }
+}
+
+// ---- Held upright mid-run: turn sideways (TouchControls.holdForTurn) ----
+#turn-notice {
+    position: absolute;
+    inset: 0;
+    z-index: v.$z-modal + 5;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    background: rgba(2, 6, 10, 0.92);
+    font-family: v.$font-ui;
+    text-align: center;
+
+    svg {
+        width: 96px;
+        height: 96px;
+        fill: none;
+        stroke-width: 2.5;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+
+    .phone {
+        stroke: v.$color-primary;
+        transform-origin: 32px 28px;
+        animation: turn-phone 2.2s ease-in-out infinite;
+    }
+
+    .arrow {
+        stroke: rgba(v.$color-white, 0.5);
+    }
+
+    .turn-title {
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: 1.5px;
+        text-transform: uppercase;
+        color: v.$color-primary;
+    }
+
+    .turn-sub {
+        font-size: 14px;
+        letter-spacing: 1px;
+        color: rgba(v.$color-white, 0.55);
+    }
+}
+
+body.turn-hold #turn-notice {
+    display: flex;
+}
+
+@keyframes turn-phone {
+    0%, 25% { transform: rotate(0deg); }
+    60%, 100% { transform: rotate(-90deg); }
+}
+
+// ---- Narrow screens (a phone held upright): the start screen's footer stacks ----
+@media (max-width: 600px) and (orientation: portrait) {
+    #start-screen .start-actions {
+        flex-direction: column-reverse;
+        align-items: stretch;
+        gap: v.$spacing-lg;
+
+        .speed-controls-group {
+            justify-content: center;
+        }
+
+        .main-buttons-group {
+            align-items: stretch;
+        }
+
+        // the pill across the row, Start Game taking what's left
+        .main-menu-pill {
+            display: flex;
+            width: 100%;
+
+            .pill-main {
+                flex: 1;
+                padding-left: 12px;
+                padding-right: 12px;
+            }
+        }
+    }
+
+    // the touch card two by two
+    body.touch .controls-visual.touch-visual .keyboard-section {
+        flex: 0 0 40%;
+    }
+}
+
+// ---- Install (js/ui/Pwa.js): phones and tablets that haven't installed the game ----
+.install-wrap {
+    position: relative;
+    z-index: 130; // its steps over the title below
+    display: none;
+}
+
+body.touch .install-wrap {
+    display: block;
+}
+
+.install-steps {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    z-index: 120;
+    width: 240px;
+    padding: 12px 14px;
+    background: #040c12;
+    border: 1px solid rgba(v.$color-primary, 0.45);
+    border-radius: 6px;
+    font-family: v.$font-ui;
+    font-size: 15px;
+    line-height: 1.4;
+    text-align: left;
+    color: rgba(v.$color-white, 0.85);
+
+    &.hidden {
+        display: none;
+    }
+
+    b {
+        color: v.$color-primary;
+    }
+}
+
+// ---- A new version is ready (js/ui/Pwa.js) ----
+#update-toast {
+    position: absolute;
+    left: 50%;
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+    z-index: v.$z-modal-meta + 10;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 10px 8px 16px;
+    background: rgba(4, 12, 18, 0.95);
+    border: 1px solid rgba(v.$color-primary, 0.5);
+    border-radius: 6px;
+    font-family: v.$font-ui;
+    font-size: 15px;
+    color: rgba(v.$color-white, 0.85);
+    zoom: var(--hud, 1);
+
+    .update-close {
+        background: none;
+        border: none;
+        color: rgba(v.$color-white, 0.6);
+        font-size: 22px;
+        line-height: 1;
+        cursor: pointer;
+    }
+}
+
+// ---- Full screen (js/ui/AutoFullScreen.js) ----
+// left out where the page can't go full screen (an iPhone's Safari)
+[data-fullscreen].cant {
+    display: none !important;
+}
+
+// the touch button's arrows say which way it goes
+.touch-full .go-out,
+.touch-full.on .go-in {
+    display: none;
+}
+
+.touch-full.on .go-out {
+    display: block;
+}
+
+// "Back to window" for 10 s after the page went full screen on its own
+#full-prompt {
+    position: absolute;
+    left: 50%;
+    top: calc(12px + env(safe-area-inset-top, 0px));
+    transform: translateX(-50%);
+    z-index: v.$z-modal-meta + 20;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 8px 6px 16px;
+    background: rgba(4, 12, 18, 0.95);
+    border: 1px solid rgba(v.$color-primary, 0.5);
+    border-radius: 6px;
+    font-family: v.$font-ui;
+    font-size: 15px;
+    color: rgba(v.$color-white, 0.85);
+    zoom: var(--hud, 1);
+
+    &.hidden {
+        display: none;
+    }
+}
+
+// in a run, under the HUD's stats bar and the wave's count rather than over them
+body:has(#start-screen.hidden) #full-prompt {
+    top: calc(118px + env(safe-area-inset-top, 0px));
+}

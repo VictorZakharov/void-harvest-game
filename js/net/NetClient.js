@@ -445,8 +445,10 @@ export class NetClient {
 
         // Aim: mouse, or autoshoot at the nearest visible enemy
         const target = g.rendering.getMouseWorldPosition(g.input.mouseX, g.input.mouseY);
-        let aimX = target.x;
-        let aimZ = target.z;
+        // (on touch the mouse is the light, and the aim with no enemy is ahead of the player: TouchControls)
+        const touchAim = g.input.touchAim && g.rendering.getMouseWorldPosition(g.input.touchAim.x, g.input.touchAim.y);
+        let aimX = touchAim ? touchAim.x : target.x;
+        let aimZ = touchAim ? touchAim.z : target.z;
         let autoFiring = false;
         if (g.autoshootEnabled && g.autoshootOverrideTimer <= 0) {
             const nearest = g.targetingSystem.findTarget(me);

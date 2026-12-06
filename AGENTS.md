@@ -50,6 +50,15 @@ The Pause Screen logic has been extracted from the generic modals file to improv
 - **Visuals**: `game.js/draw()` renders a blue vignette that grows with stacks.
 - **Logic**: `player.slowEffects` array.
 
+### 📱 Phones, tablets and the installable app
+-   **Touch** (`js/ui/TouchControls.js`): a phone or tablet starts in touch mode (`body.touch`), and the mode follows the last input (a touch on; mouse movement or a key off, but typing in a text box stays touch). The left thumb moves (`input.stick`, analog in `Player.update`), the right thumb drags the light (the virtual mouse, `input.setPointerAt`) from where it is, kept relative to the way the player heads and centred on the player by default, and the game always fires by itself (with no enemy the player faces its heading: `input.touchAim`). Two fingers zoom and turn: on one half, or put down together anywhere. Local 2P is hidden on touch.
+-   **Fit** (`js/ui/ScreenFit.js`): `--hud` zooms the in-run HUD (1 at 1280x720 and up, 0.55 on a phone); each menu zooms only as far as it must to fit; the guide and custom game (full-height menus that scroll inside) take the screen's scale. A desktop window is untouched: `tests/e2e/touch.e2e.mjs` checks it.
+-   **Full screen** (`js/ui/AutoFullScreen.js`, after Last Stand's `autoFullScreen.ts`): asked at the first gesture (a mouse's press, a finger's lift, a key but Esc), desktop and phone alike, then a "Back to window" prompt for 10 s; Back is kept in the cookie `void-harvest-auto-full-screen` until the player goes full screen by hand (`[data-fullscreen]` controls: the pause menu's Fullscreen, the touch HUD's button). Never where the page can't (iPhone Safari, a frame without allowfullscreen), in fullscreen display mode, under `navigator.webdriver` or with `?fullscreen=0`; `?fullscreen=1` forces it for tests. In full screen Esc stays the game's: locked where the Keyboard Lock API exists, elsewhere leaving full screen unasked counts as Esc.
+-   **Windowed phones**: a phone's browser bars leave 260-330 css px of height. The page uses `dvh` (100vh is the height with the bars hidden, which put the page's foot under them), the start screen has a short-screen layout (`max-height: 480px`), and the touch buttons sit under the minimap, in a row where a column won't fit above the XP bar (`TouchControls.layoutButtons`). Check 844x320, 740x300, 667x320 and 568x260 too.
+-   **Upright**: menus play upright; a run waits behind the turn notice until the phone turns (`game.turnHold`, off line only: online the run goes on).
+-   **PWA** (`scripts/pwa-plugin.js`, `js/ui/Pwa.js`, `pwa/`): the site's build only (not dev, not Cassette). `sw.js` precaches every built file but source maps; the page is network-first, so a deploy reaches players on their next load, with a "new version" toast for open pages. Test with `npm run build` and `node server/site.mjs --port <p> --public dist` (the dev server has no worker). Dokci's image (`server/Dockerfile`) copies the build's inputs one by one: a new file or folder the webpack build reads goes there too, or the PR preview fails with `compose_apply_failed` (check with `docker build -f server/Dockerfile .`).
+-   **Tests**: `tests/e2e/touch.e2e.mjs` (real CDP touches at 844x390 and 384x832, with a canary). Check layouts at 844x390, 360x740, 384x832, 1180x820, 820x1180 and a desktop size.
+
 ## ⚡ Quick Task Cheatsheet
 
 ### "Add a new Skill"
@@ -68,3 +77,9 @@ The Pause Screen logic has been extracted from the generic modals file to improv
 
 ## 🧪 Testing
 -   **Custom Game Mode**: Use the "Custom Game" button on the start screen to test specific enemy interactions or skill builds immediately without playing 10 minutes.
+
+## 📸 Pull requests and screenshots
+-   **Attach PR screenshots with `gh pr create --attach` or `gh pr edit --attach`; never push them to a branch** (no `pr-N-screenshots` branches). Write the body with Markdown image references to the local files, for example `![Pause, after](./pause-after.png)`, and pass each file as `--attach ./pause-after.png`. gh uploads each file and points the reference at the upload.
+-   gh rewrites Markdown `![alt](./file.png)` references only, not HTML `<img src>`. For a sized image, upload first, then put the uploaded `https://github.com/user-attachments/assets/...` URL into the `<img>`.
+-   Keep attached files in the body file's own folder with flat names (`before-pause.png`, not `before/pause.png`): gh on Windows rejects paths in subfolders.
+-   After uploading, count the `user-attachments` links against the files you sent: a file can be skipped without an error.

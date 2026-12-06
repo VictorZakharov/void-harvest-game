@@ -88,8 +88,8 @@ export class GameSessionManager {
         game.autoshootOverrideTimer = 0;
 
         // Show Hint at start (Always, unless training mode), once the run
-        // shows: not over its loading bar
-        if (game.ui.showStatusMessage && !game.trainingMode) {
+        // shows: not over its loading bar. Not on touch: no Q key, and autoshoot is always on there
+        if (game.ui.showStatusMessage && !game.trainingMode && !document.body.classList.contains('touch')) {
             const warmup = game.shaderWarmup;
             const hint = () => {
                 if (game.shaderWarmup !== warmup || game.state !== 'playing') return; // another run, or over

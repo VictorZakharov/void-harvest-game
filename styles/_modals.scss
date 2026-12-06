@@ -218,8 +218,9 @@
     // can grow arbitrarily without crowding it.
     .start-header {
         display: grid;
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: 1fr auto auto; // Upgrades | (Install, phones: js/ui/Pwa.js) Guide
         align-items: center;
+        column-gap: v.$spacing-md;
         row-gap: v.$spacing-md;
         margin-bottom: v.$spacing-md;
 
@@ -237,9 +238,14 @@
             justify-self: start;
         }
 
-        #guide-btn {
+        .install-wrap {
             grid-row: 1;
             grid-column: 2;
+        }
+
+        #guide-btn {
+            grid-row: 1;
+            grid-column: 3;
             justify-self: end;
         }
     }
@@ -291,7 +297,8 @@
     }
 
     #meta-btn,
-    #guide-btn {
+    #guide-btn,
+    #install-btn {
         padding: 8px 16px;
         font-size: 16px;
         z-index: 100;

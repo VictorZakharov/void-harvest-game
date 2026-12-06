@@ -204,6 +204,7 @@ export class Player extends Entity {
     // Movement
     let ivx = 0;
     let ivy = 0;
+    let analog = false; // the touch stick: its length is the speed, diagonals included
 
     const scheme = this.controls || (this.id === 0 ? 'wasd' : this.id === 1 ? 'arrows' : 'none');
 
@@ -213,6 +214,12 @@ export class Player extends Entity {
       if (input.keys['s']) ivy = effectiveSpeed;
       if (input.keys['a']) ivx = -effectiveSpeed;
       if (input.keys['d']) ivx = effectiveSpeed;
+      const stick = input.stick;
+      if (stick && (stick.x || stick.y) && !ivx && !ivy) {
+        ivx = stick.x * effectiveSpeed;
+        ivy = stick.y * effectiveSpeed;
+        analog = true;
+      }
     }
     // Player 2 (Arrow Keys)
     else if (scheme === 'arrows') {
@@ -226,7 +233,7 @@ export class Player extends Entity {
     ivx *= timeScale;
     ivy *= timeScale;
 
-    if (ivx !== 0 && ivy !== 0) {
+    if (!analog && ivx !== 0 && ivy !== 0) {
       ivx *= 0.707;
       ivy *= 0.707;
     }
