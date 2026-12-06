@@ -56,7 +56,9 @@ On a phone or tablet (turned sideways):
 - **Left thumb** - Move
 - **Right thumb** - Aim and shoot (without it, the game aims and fires by itself)
 - **Two fingers** - Zoom and turn the camera
-- **Buttons on the right** - Freeze and pause
+- **Buttons on the right** - Full screen, freeze and pause
+
+The game goes full screen at the first tap or click, with a **Back to window** prompt for a few seconds; the pause menu's **Fullscreen** button switches it back and forth.
 
 The game installs as an app from the start screen's **Install** button and plays offline once installed.
 

@@ -36,7 +36,8 @@ export class ScreenFit {
         addEventListener('orientationchange', later);
         visualViewport?.addEventListener('resize', later);
         // A menu fits when it shows and whenever its content changes size.
-        const shown = new MutationObserver(later);
+        // (a menu shown is fitted at once, before the frame is drawn: never a frame at full size)
+        const shown = new MutationObserver(() => this.fitAll());
         const sized = new ResizeObserver(later);
         for (const c of this.contents) {
             shown.observe(c.parentElement, { attributes: true, attributeFilter: ['class'] });

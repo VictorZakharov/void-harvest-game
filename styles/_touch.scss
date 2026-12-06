@@ -72,15 +72,19 @@ body.touch #touch-layer.live {
     }
 }
 
-// Pause and freeze, on the right edge under the minimap
+// Full screen, freeze and pause, on the right edge under the minimap
+// (TouchControls.layoutButtons sets their top; a row where a column won't fit above the XP bar)
 .touch-buttons {
     position: absolute;
     right: calc(12px + env(safe-area-inset-right, 0px));
     top: 50%;
-    transform: translateY(-50%);
     display: flex;
     flex-direction: column;
     gap: 12px;
+
+    &.row {
+        flex-direction: row;
+    }
 }
 
 .touch-btn {
@@ -393,4 +397,49 @@ body.touch .install-wrap {
         line-height: 1;
         cursor: pointer;
     }
+}
+
+// ---- Full screen (js/ui/AutoFullScreen.js) ----
+// left out where the page can't go full screen (an iPhone's Safari)
+[data-fullscreen].cant {
+    display: none !important;
+}
+
+// the touch button's arrows say which way it goes
+.touch-full .go-out,
+.touch-full.on .go-in {
+    display: none;
+}
+
+.touch-full.on .go-out {
+    display: block;
+}
+
+// "Back to window" for 10 s after the page went full screen on its own
+#full-prompt {
+    position: absolute;
+    left: 50%;
+    top: calc(12px + env(safe-area-inset-top, 0px));
+    transform: translateX(-50%);
+    z-index: v.$z-modal-meta + 20;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 8px 6px 16px;
+    background: rgba(4, 12, 18, 0.95);
+    border: 1px solid rgba(v.$color-primary, 0.5);
+    border-radius: 6px;
+    font-family: v.$font-ui;
+    font-size: 15px;
+    color: rgba(v.$color-white, 0.85);
+    zoom: var(--hud, 1);
+
+    &.hidden {
+        display: none;
+    }
+}
+
+// in a run, under the HUD's stats bar and the wave's count rather than over them
+body:has(#start-screen.hidden) #full-prompt {
+    top: calc(118px + env(safe-area-inset-top, 0px));
 }

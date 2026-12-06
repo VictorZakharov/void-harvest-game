@@ -20,3 +20,39 @@
     justify-content: safe center;
     align-items: safe center;
 }
+
+// A short screen (a phone held sideways, its browser's bars showing): the start
+// screen sheds its spacing, so it fits at a larger size before it must shrink.
+@media (max-height: 480px) {
+    #start-screen {
+        .modal-content {
+            padding-top: 20px;
+            padding-bottom: 20px;
+
+            > p {
+                margin-bottom: 10px;
+            }
+        }
+
+        .start-header {
+            margin-bottom: 4px;
+        }
+
+        .controls-info {
+            margin: 8px 0;
+            padding: 12px 20px;
+
+            .controls-title {
+                margin-bottom: 4px;
+            }
+        }
+
+        .controls-visual {
+            margin: 6px 0;
+        }
+
+        .start-actions {
+            margin-top: 14px;
+        }
+    }
+}

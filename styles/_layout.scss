@@ -9,6 +9,7 @@
     width: 100%;
     max-width: v.$game-max-width;
     height: 100vh;
+    height: 100dvh; // the height a phone's browser actually shows (its bars taken off)
     max-height: v.$game-max-height;
     background: v.$color-black;
     box-shadow: v.$glow-cyan-lg;

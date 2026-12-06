@@ -40,6 +40,10 @@ export class TouchControls {
             <div class="touch-stick move"><div class="touch-knob"></div></div>
             <div class="touch-stick aim"><div class="touch-knob"></div></div>
             <div class="touch-buttons">
+                <button type="button" class="touch-btn touch-full" data-act="full" data-fullscreen aria-label="Full screen">
+                    <svg class="go-in" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+                    <svg class="go-out" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /></svg>
+                </button>
                 <button type="button" class="touch-btn" data-act="freeze" aria-label="Freeze time">
                     <svg viewBox="0 0 24 24"><path d="M12 2v20M4 6l16 12M20 6L4 18" /></svg>
                 </button>
@@ -231,6 +235,27 @@ export class TouchControls {
         knob.style.transform = `translate(${f.x - f.x0}px, ${f.y - f.y0}px)`;
     }
 
+    /**
+     * The buttons under the minimap, clear of it and of the XP bar below: a column, or a row
+     * on a short screen (a phone held sideways with its browser's bars showing). Laid out
+     * again only when the screen or the minimap changes.
+     */
+    layoutButtons() {
+        const mm = document.getElementById('minimap-container');
+        const mmShown = !!mm && !mm.classList.contains('hidden');
+        const key = `${window.innerWidth}x${window.innerHeight} ${mmShown} ${document.documentElement.style.getPropertyValue('--hud')}`;
+        if (key === this.buttonsKey) return;
+        this.buttonsKey = key;
+        const box = this.layer.querySelector('.touch-buttons');
+        const at = this.layer.getBoundingClientRect();
+        const top = (mmShown ? mm.getBoundingClientRect().bottom : at.top) - at.top + 12;
+        const xp = document.querySelector('#p1-panel .stat-bar.xp');
+        const floor = (xp && xp.offsetParent ? xp.getBoundingClientRect().top : at.bottom) - at.top - 12;
+        box.style.top = `${Math.round(top)}px`;
+        box.classList.remove('row');
+        if (box.getBoundingClientRect().bottom - at.top > floor) box.classList.add('row');
+    }
+
     /** The touch controls' size: larger on tablets, never under the phone's. */
     touchScale() {
         return Math.max(1, Math.min(1.5, Math.min(window.innerWidth, window.innerHeight) / 420));
@@ -255,6 +280,7 @@ export class TouchControls {
         const input = this.input;
         this.layer.classList.toggle('live', playing);
         if (!playing) return;
+        this.layoutButtons();
         const scale = this.touchScale();
         if (scale !== this.shownScale) { this.shownScale = scale; this.layer.style.setProperty('--touch-scale', scale.toFixed(3)); }
 

@@ -19,6 +19,8 @@ body {
     justify-content: center;
     align-items: center;
     min-height: 100vh;
+    // a phone's browser bars: 100vh is the height with them hidden, so the page's foot sat under them
+    min-height: 100dvh;
 }
 
 // Utility Classes
