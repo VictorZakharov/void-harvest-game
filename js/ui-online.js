@@ -23,7 +23,7 @@ const ERRORS = {
     full: 'That room is full.',
     locked: 'That room is already playing.',
     version_mismatch: 'That room runs a different version of the game.',
-    invalid_room: 'Room codes are 5 letters.',
+    invalid_room: 'Room codes are 5 characters.',
     rate: 'Too many tries. Wait a moment and try again.',
     rooms_off: 'Online play is not available here.',
     unavailable: 'Online play is unavailable right now. Try again soon.',
@@ -86,7 +86,8 @@ export class OnlineUI {
             this.render();
         };
         this.el('online-code-input').oninput = (e) => {
-            e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 5);
+            // Letters and digits: Cassette's codes have digits too ("5 characters with no vowels", e.g. V3G83)
+            e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
         };
         this.el('online-start-btn').onclick = () => {
             if (this.session) this.session.hostStart();

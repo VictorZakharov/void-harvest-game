@@ -62,6 +62,15 @@ const FAKE_SDK = `(() => {
             async list() { return []; },
         },
     };
+    // Rooms only when a test asks (sessionStorage 'fake-rooms'): a join records its code and finds no room
+    if (sessionStorage.getItem('fake-rooms')) {
+        client.rooms = {
+            available: true, username: null, invited: null,
+            async create() { throw Object.assign(new Error('no'), { code: 'unavailable' }); },
+            async quickMatch() { throw Object.assign(new Error('no'), { code: 'unavailable' }); },
+            async join(code) { calls.push(['join', code]); throw Object.assign(new Error('no'), { code: 'not_found' }); },
+        };
+    }
     window.Cassette = {
         ready: Promise.resolve(client),
         init: async () => client,
@@ -112,7 +121,7 @@ after(async () => {
 });
 
 /** A fresh page of the Cassette build; `signedIn` sets who the stand-in says is playing. */
-async function open({ signedIn = true } = {}) {
+async function open({ signedIn = true, rooms = false } = {}) {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const errors = [];
     await ctx.route('https://cassette.gg/**', (route) => route.request().url().endsWith('/sdk/v2-shim.js')
@@ -120,6 +129,7 @@ async function open({ signedIn = true } = {}) {
         : route.abort());
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errors.push(String(e)));
+    if (rooms) await page.addInitScript(() => sessionStorage.setItem('fake-rooms', '1'));
     if (signedIn) await page.addInitScript(() => sessionStorage.setItem('fake-player', JSON.stringify({ id: 'p-me000042', username: 'me' })));
     await page.goto(`${BASE}/?fullscreen=0`);
     await page.waitForFunction(() => window.game && window.game.cassette && window.game.ui, null, { timeout: 90000 });
@@ -328,6 +338,19 @@ test('No One Left Behind: holding E over a downed partner in local co-op', { tim
             await page.keyboard.up('e');
         }
         await page.waitForFunction(() => window.__fake.calls.some(c => c[0] === 'unlock' && c[1] === 'lifeline'), null, { timeout: 5000 });
+        assert.deepEqual(errors, []);
+    } finally { await ctx.close(); }
+});
+
+test('the join box keeps digits: Cassette\'s room codes have them ("5 characters with no vowels", e.g. V3G83)', { timeout: 180000 }, async () => {
+    const { ctx, page, errors } = await open({ rooms: true });
+    try {
+        await page.click('#online-btn');
+        await page.fill('#online-code-input', 'v3g83');
+        assert.equal(await page.inputValue('#online-code-input'), 'V3G83');
+        await page.click('#online-join-btn');
+        await page.waitForFunction(() => window.__fake.calls.some(c => c[0] === 'join'), null, { timeout: 10000 });
+        assert.deepEqual((await calls(page, 'join')).map(c => c[1]), ['V3G83'], 'the whole code reaches Cassette');
         assert.deepEqual(errors, []);
     } finally { await ctx.close(); }
 });

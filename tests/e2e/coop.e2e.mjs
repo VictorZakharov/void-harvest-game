@@ -116,7 +116,7 @@ test('lobby: four players fill the room; only the host can start; a bad code is 
     assert.deepEqual(r.wait, [false, true, true, true]);
     assert.deepEqual(r.codeShown, [r.code, r.code, r.code, r.code]);
     assert.equal(r.badCode, 'No room with that code.');
-    assert.equal(r.shortCode, 'Room codes are 5 letters.');
+    assert.equal(r.shortCode, 'Room codes are 5 characters.');
     await noErrors();
 });
 
