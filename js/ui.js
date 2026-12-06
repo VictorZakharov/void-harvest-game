@@ -14,6 +14,7 @@ import { canvasRect as readCanvasRect } from './ui/canvasRect.js';
 import { OnlineUI } from './ui-online.js';
 import { FpsCounter } from './ui/FpsCounter.js';
 import { GpuTimer } from './ui/GpuTimer.js';
+import { GameoverWorldView } from './ui/GameoverWorldView.js';
 
 /** The GPU as the browser names it, without ANGLE's wrapping ("ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x...) ...)"). */
 function gpuNameOf(renderer) {
@@ -445,6 +446,9 @@ export class UIManager {
       this.dom.closeGameoverX.onclick = exitGameOver;
     }
 
+    // The menu's View Scene button hides the pane to see the frozen world (pill / Esc / tap brings it back)
+    this.gameoverWorldView = new GameoverWorldView(this.dom.gameoverModal);
+
     this.dom.resetMetaBtn.onclick = () => {
       this.showResetConfirmation();
     };
@@ -564,6 +568,11 @@ export class UIManager {
 
         // 6. Game Over Screen -> Main Menu
         if (this.dom.gameoverModal && !this.dom.gameoverModal.classList.contains('hidden')) {
+          // Menu hidden to look at the world: Esc only brings it back
+          if (this.gameoverWorldView && this.gameoverWorldView.active) {
+            this.gameoverWorldView.show();
+            return;
+          }
           if (this.game.net) {
             this.online.backToLobby();
             return;

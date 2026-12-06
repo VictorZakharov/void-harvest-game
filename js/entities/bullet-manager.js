@@ -1,3 +1,4 @@
+import { BulletInstancedRenderer } from './BulletInstancedRenderer.js';
 import { Bullet } from './Bullet.js';
 import { PARTICLE_COUNT_HIT, POLAR_VORTEX_RADIUS, PLAYER_GUN_OFFSET } from '../constants.js';
 import { EnemyInstancedAnimation } from './EnemyInstancedAnimation.js';
@@ -26,6 +27,8 @@ export class BulletManager {
         this.spatialHash = spatialHash;
         this.callbacks = callbacks;
         this.bullets = [];
+        // Draws every shot (1-2 draws a colour for any number of them)
+        this.renderer = new BulletInstancedRenderer(scene);
 
         // Online co-op host: js/net records spawns/removals so peers can
         // replay bullets without a per-frame position stream
@@ -35,13 +38,11 @@ export class BulletManager {
 
     _add(bullet) {
         this.bullets.push(bullet);
-        this.scene.add(bullet.mesh);
         if (this.onSpawn) this.onSpawn(bullet);
     }
 
     _removeAt(i) {
         const bullet = this.bullets[i];
-        this.scene.remove(bullet.mesh);
         this.bullets.splice(i, 1);
         if (this.onRemove) this.onRemove(bullet);
     }
@@ -468,7 +469,7 @@ export class BulletManager {
      * Should be called in the render loop.
      */
     updateMeshes() {
-        this.bullets.forEach(b => b.updateMesh());
+        this.renderer.update(this.bullets);
     }
 
     /**
@@ -476,7 +477,7 @@ export class BulletManager {
      * Useful for game resets or restarting.
      */
     clear() {
-        this.bullets.forEach(b => this.scene.remove(b.mesh));
         this.bullets.length = 0;
+        this.renderer.clear();
     }
 }

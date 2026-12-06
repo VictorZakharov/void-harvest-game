@@ -144,11 +144,10 @@ function updatePlayerStats(player, game, dom, prefix) {
         dom.setHTML(statusContainer, statusHtml);
     }
 
-    // Active Skills
+    // Active Skills: rebuilt only when what they show changes (every frame before: a late run's dozen badges, each
+    // with its backdrop blur, were torn down and made again 144 times a second)
     const skillsContainer = dom[prefix + 'ActiveSkills'];
     if (skillsContainer) {
-        dom.setHTML(skillsContainer, '');
-
         const customSkills = [];
         const earnedSkills = [];
 
@@ -167,8 +166,15 @@ function updatePlayerStats(player, game, dom, prefix) {
             }
         }
 
+        const shown = [...earnedSkills, ...customSkills];
+        const key = `${player.color || ''}|${shown.map(({ skillId, level }) =>
+            `${skillId}:${level}:${game.customSkillIds && game.customSkillIds.has(skillId) ? 1 : 0}`).join(',')}`;
+        if (skillsContainer.dataset.shown === key && skillsContainer.childElementCount === shown.length) return;
+        skillsContainer.dataset.shown = key;
+        dom.setHTML(skillsContainer, '');
+
         // Render
-        [...earnedSkills, ...customSkills].forEach(({ skillId, level, skillDef }) => {
+        shown.forEach(({ skillId, level, skillDef }) => {
             const badge = document.createElement('div');
             const isCustom = game.customSkillIds && game.customSkillIds.has(skillId);
             const cat = skillDef.category || 'defensive';

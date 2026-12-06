@@ -7,21 +7,15 @@
 // browser supports it (KHR_parallel_shader_compile), while the scene isn't
 // drawn: the run shows once its shaders are ready.
 //
-// What's compiled: every material in the scene (enemy instanced meshes and
-// the level-up effect are there from the start, hidden) plus samples of
-// what is only made later (pickups, sparks, explosion rings, bullets), for
-// the run's own lights and for the render target the scene is drawn into.
+// What's compiled: every material in the scene (the instanced pools that
+// draw enemies, pickups, sparks, shots and health bars, and the level-up
+// effect, are there from the start, hidden), for the run's own lights and for the render target the scene is drawn into.
 //
 // The samples are made once and never disposed: three frees a program when
 // the last material using it is disposed, so without them the program of
 // sparks or pickups would go with the last one and be compiled again, mid-
 // run, at the next.
 import * as THREE from 'three';
-import { Item } from './entities/Item.js';
-import { Particle } from './particles.js';
-import { ExplosionRing } from './entities/ExplosionRing.js';
-import { Bullet } from './entities/Bullet.js';
-import { SEAT_COLORS } from './net/util.js';
 
 /** Longest the run waits for shaders; past it, frames draw and compile as before. */
 export const WARMUP_MAX_MS = 4000;
@@ -122,19 +116,10 @@ function* sampleSteps() {
     const group = new THREE.Group();
     group.name = 'shader-warmup-samples';
     group.position.set(-100000, -1000, -100000);
-    for (const type of ['xp', 'health', 'weapon']) {
-        const item = new Item(0, 0, type);
-        item.applyDiscoveredVisuals(); // the lit look: arcs and tips on
-        group.add(item.mesh);
-        yield;
-    }
-    group.add(new Particle(0, 0, '#ffffff', 0, 0).mesh);
-    group.add(new ExplosionRing(0, 0, '#ffffff', 10).mesh);
+    // (pickups: their instanced pools are in the scene from the start, see ItemInstancedRenderer.js)
+    // (sparks and explosion rings: their instanced pools are in the scene from the start, see particle-manager.js)
     yield;
-    // Player shots (one per seat colour, local 2P's default too) and enemy shots
-    for (const color of [null, ...SEAT_COLORS]) group.add(new Bullet(0, 0, 0, 1, 0, true, 0, 100, null, false, {}, color).mesh);
-    group.add(new Bullet(0, 0, 0, 1, 0, false, 0, 100, 'shooter').mesh);
-    group.add(new Bullet(0, 0, 0, 1, 0, false, 0, 100, 'ice').mesh);
+    // (shots: their instanced pools, a colour each, are in the scene from the start: BulletInstancedRenderer.js)
     samples = group;
 }
 

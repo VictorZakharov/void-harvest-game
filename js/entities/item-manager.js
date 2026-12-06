@@ -1,4 +1,5 @@
 import { Item } from './Item.js';
+import { ItemInstancedRenderer } from './ItemInstancedRenderer.js';
 import { HEALTH_DROP_BASE_RATE, HEALTH_RESTORE_AMOUNT } from '../constants.js';
 import { audio } from '../audio/index.js';
 
@@ -24,6 +25,8 @@ export class ItemManager {
         this.metaProgress = metaProgress;
         this.callbacks = callbacks;
         this.items = [];
+        // Draws every pickup (a handful of draws for any number of them)
+        this.renderer = new ItemInstancedRenderer(scene);
 
         // Online co-op host: js/net replays spawns/pickups on peers
         this.onSpawn = null;
@@ -36,7 +39,6 @@ export class ItemManager {
         item.toss(angle, speed, duration);
         item.tossArgs = [angle, speed, duration];
         this.items.push(item);
-        this.scene.add(item.mesh);
         if (this.onSpawn) this.onSpawn(item);
         return item;
     }
@@ -118,8 +120,6 @@ export class ItemManager {
 
                 if (canPickup && item.collidesWith(closest.p)) {
                     this.collect(item, closest.p);
-                    this.scene.remove(item.mesh);
-                    item.dispose();
                     this.items.splice(i, 1);
                     if (this.onRemove) this.onRemove(item, closest.p);
                 }
@@ -170,13 +170,14 @@ export class ItemManager {
      */
     updateMeshes() {
         this.items.forEach(i => i.updateMesh());
+        this.renderer.update(this.items);
     }
 
     /**
      * Clears all items from the scene.
      */
     clear() {
-        this.items.forEach(i => { this.scene.remove(i.mesh); i.dispose(); });
         this.items.length = 0;
+        this.renderer.clear();
     }
 }

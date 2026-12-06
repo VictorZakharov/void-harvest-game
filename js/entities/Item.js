@@ -8,7 +8,7 @@ import { Entity } from './Entity.js';
 
 // Geometries are shared across all items of a type (positions/scales are per-mesh).
 let heartGeometryCache = null;
-function getHeartGeometry() {
+export function getHeartGeometry() {
     if (heartGeometryCache) return heartGeometryCache;
 
     // Classic bezier heart outline (drawn tip-up in shape space, flipped below)
@@ -38,18 +38,30 @@ function getHeartGeometry() {
 }
 
 let essenceCoreGeometryCache = null;
-function getEssenceCoreGeometry() {
+export function getEssenceCoreGeometry() {
     if (!essenceCoreGeometryCache) {
         essenceCoreGeometryCache = new THREE.IcosahedronGeometry(7, 1);
     }
     return essenceCoreGeometryCache;
 }
 
-// Lightning arcs radiating from the essence core
-const ARC_COUNT = 5;         // simultaneous bolts per essence
-const ARC_SEGMENTS = 5;      // jagged segments per bolt
-const ARC_FLOATS = ARC_COUNT * ARC_SEGMENTS * 2 * 3; // line-segment pairs * xyz
+let pyramidGeometryCache = null;
+/** The weapon pickup: a cone with 3 sides (a pyramid) */
+export function getPyramidGeometry() {
+    if (!pyramidGeometryCache) pyramidGeometryCache = new THREE.ConeGeometry(12 * 1.6, 12 * 2.4, 3);
+    return pyramidGeometryCache;
+}
 
+// Lightning arcs radiating from the essence core
+export const ARC_COUNT = 5;         // simultaneous bolts per essence
+const ARC_SEGMENTS = 5;      // jagged segments per bolt
+export const ARC_FLOATS = ARC_COUNT * ARC_SEGMENTS * 2 * 3; // line-segment pairs * xyz
+
+/**
+ * A pickup on the ground: an XP essence, a health heart or a weapon. Its logic (toss, magnet, discovery) and its
+ * pose; ItemManager's ItemInstancedRenderer draws every pickup together from that pose (a handful of draws for any
+ * number of them), as the enemies are drawn.
+ */
 export class Item extends Entity {
     constructor(x, y, type) {
         super(x, y, 12, 12);
@@ -64,7 +76,7 @@ export class Item extends Entity {
         this.tossTimer = 0;
         this.tossDuration = 0;
 
-        // Illumination Memory
+        // Illumination Memory: once lit, a pickup glows (and an essence crackles) from then on
         this.isDiscovered = false;
         // Determine color based on type to store properly
         switch (this.type) {
@@ -74,7 +86,25 @@ export class Item extends Entity {
             default: this.color = 0xffffff;
         }
 
-        this.mesh = this.createMesh();
+        // The pose drawn (updateMesh): where, turned how, how big, and an essence's lightning
+        this.pose = {
+            x: 0, y: 0, z: 0,
+            rotationY: 0,
+            scale: 1,
+            arcOpacity: 0.85
+        };
+        this.anim = {
+            animTime: Math.random() * 100,
+            arcTimer: 0,
+            hoverHeight: type === 'xp' ? 9 : type === 'health' ? 14 : 5,
+            rotationSpeed: type === 'health' ? 0.025 : (Math.random() * 0.1 + 0.05) / 3
+        };
+        if (type === 'xp') {
+            // Lightning arcs (bolt pairs) and their bright tips, around the core (rebuilt every few frames for flicker)
+            this.arcs = new Float32Array(ARC_FLOATS);
+            this.tips = new Float32Array(ARC_COUNT * 3);
+        }
+        this.updateMesh();
     }
 
     /**
@@ -157,105 +187,16 @@ export class Item extends Entity {
         // Replaced by 3D
     }
 
-    /** Frees the pickup's own materials and geometry (the shared heart and core shapes stay). */
-    dispose() {
-        if (!this.mesh) return;
-        const shared = [getHeartGeometry(), getEssenceCoreGeometry()];
-        this.mesh.traverse(o => {
-            if (o.material) o.material.dispose();
-            if (o.geometry && !shared.includes(o.geometry)) o.geometry.dispose();
-        });
-    }
-
-    createMesh() {
-        switch (this.type) {
-            case 'health': return this.createHeartMesh();
-            case 'xp': return this.createEssenceMesh();
-            default: return this.createPyramidMesh();
-        }
-    }
-
-    createPyramidMesh() {
-        // Cone with 3 segments = pyramid/tetrahedron shape (weapon pickups)
-        const geometry = new THREE.ConeGeometry(this.width * 1.6, this.width * 2.4, 3);
-        const material = new THREE.MeshLambertMaterial({ color: this.color });
-        const mesh = new THREE.Mesh(geometry, material);
-        mesh.userData = { rotationSpeed: (Math.random() * 0.1 + 0.05) / 3, hoverHeight: 5 };
-        return mesh;
-    }
-
-    createHeartMesh() {
-        const material = new THREE.MeshLambertMaterial({ color: 0xff2244 });
-        const mesh = new THREE.Mesh(getHeartGeometry(), material);
-        mesh.userData = {
-            rotationSpeed: 0.025,
-            hoverHeight: 14,
-            animTime: Math.random() * 100
-        };
-        return mesh;
-    }
-
-    createEssenceMesh() {
-        const group = new THREE.Group();
-
-        // Glowing core orb
-        const core = new THREE.Mesh(
-            getEssenceCoreGeometry(),
-            new THREE.MeshLambertMaterial({ color: 0x00ff44 })
-        );
-        group.add(core);
-
-        // Lightning arcs (per-item geometry: rebuilt every few frames for flicker)
-        const arcGeometry = new THREE.BufferGeometry();
-        arcGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ARC_FLOATS), 3));
-        const arcMaterial = new THREE.LineBasicMaterial({
-            color: 0xaaffcc,
-            transparent: true,
-            opacity: 0.85,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false,
-            toneMapped: false // arcs bloom once ignited
-        });
-        const arcs = new THREE.LineSegments(arcGeometry, arcMaterial);
-        arcs.visible = false; // ignite on discovery so darkness stays dark
-
-        // Bright tips at the end of each bolt
-        const tipGeometry = new THREE.BufferGeometry();
-        tipGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ARC_COUNT * 3), 3));
-        const tipMaterial = new THREE.PointsMaterial({
-            color: 0xccffdd,
-            size: 4,
-            transparent: true,
-            opacity: 0.9,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false,
-            toneMapped: false,
-            sizeAttenuation: true
-        });
-        const tips = new THREE.Points(tipGeometry, tipMaterial);
-        tips.visible = false;
-        arcs.add(tips);
-        group.add(arcs);
-
-        group.userData = {
-            core,
-            arcs,
-            tips,
-            animTime: Math.random() * 100,
-            arcTimer: 0,
-            hoverHeight: 9
-        };
-        return group;
-    }
+    /** Nothing of its own on the GPU any more (the renderer's pools are shared) */
+    dispose() {}
 
     /**
      * Rebuilds the lightning bolt geometry: each bolt shoots from the core
      * surface outward in a random direction with midpoint jitter.
      */
-    regenerateArcs(ud) {
-        const posAttr = ud.arcs.geometry.attributes.position;
-        const tipAttr = ud.tips.geometry.attributes.position;
-        const pos = posAttr.array;
+    regenerateArcs() {
+        const pos = this.arcs;
+        const tips = this.tips;
         let w = 0;
 
         for (let j = 0; j < ARC_COUNT; j++) {
@@ -272,9 +213,9 @@ export class Item extends Entity {
             const perpX = -dirZ, perpZ = dirX;
 
             let px = dirX * 6, py = vy * 3, pz = dirZ * 6; // start at core surface
-            tipAttr.array[j * 3] = px;
-            tipAttr.array[j * 3 + 1] = py;
-            tipAttr.array[j * 3 + 2] = pz;
+            tips[j * 3] = px;
+            tips[j * 3 + 1] = py;
+            tips[j * 3 + 2] = pz;
 
             for (let s = 1; s <= ARC_SEGMENTS; s++) {
                 const t = s / ARC_SEGMENTS;
@@ -291,35 +232,23 @@ export class Item extends Entity {
             }
 
             if (active) {
-                tipAttr.array[j * 3] = px;
-                tipAttr.array[j * 3 + 1] = py;
-                tipAttr.array[j * 3 + 2] = pz;
+                tips[j * 3] = px;
+                tips[j * 3 + 1] = py;
+                tips[j * 3 + 2] = pz;
             }
         }
-
-        posAttr.needsUpdate = true;
-        tipAttr.needsUpdate = true;
     }
 
+    /** The lit look: it glows from then on, and an essence's lightning shows */
     applyDiscoveredVisuals() {
-        if (!this.mesh) return;
-        this.mesh.traverse(child => {
-            if (child.material && child.material.emissive) {
-                // Set emissive to 50% of base color to ensure minimum 50% brightness
-                child.material.emissive.setHex(this.color);
-                child.material.emissiveIntensity = 0.5;
-            }
-        });
-        if (this.mesh.userData.arcs) {
-            this.mesh.userData.arcs.visible = true;
-            this.mesh.userData.tips.visible = true;
-        }
+        this.isDiscovered = true;
     }
 
+    /** Advances its animation a frame and sets the pose drawn */
     updateMesh() {
-        if (!this.mesh) return;
-        const ud = this.mesh.userData;
-        let hoverY = ud.hoverHeight || 5;
+        const ud = this.anim;
+        const pose = this.pose;
+        let hoverY = ud.hoverHeight;
 
         // Airborne arc while being tossed out of a corpse
         if (this.tossDuration > 0 && this.tossTimer > 0) {
@@ -332,27 +261,28 @@ export class Item extends Entity {
             const t = ud.animTime;
 
             // Pulse the core
-            const pulse = 1 + Math.sin(t * 0.08) * 0.15;
-            ud.core.scale.setScalar(pulse);
+            pose.scale = 1 + Math.sin(t * 0.08) * 0.15;
 
             // Crackle the lightning: rebuild bolts periodically (kept slow to avoid strobing)
-            if (ud.arcs.visible) {
+            if (this.isDiscovered) {
                 ud.arcTimer -= 1;
                 if (ud.arcTimer <= 0) {
-                    this.regenerateArcs(ud);
+                    this.regenerateArcs();
                     ud.arcTimer = 10 + Math.floor(Math.random() * 8);
                 }
                 // Gentle brightness pulse instead of random flicker
-                ud.arcs.material.opacity = 0.75 + Math.sin(t * 0.15) * 0.1;
+                pose.arcOpacity = 0.75 + Math.sin(t * 0.15) * 0.1;
             }
         } else {
-            this.mesh.rotation.y += ud.rotationSpeed;
+            pose.rotationY += ud.rotationSpeed;
             if (this.type === 'health') {
                 ud.animTime += 1;
                 hoverY += Math.sin(ud.animTime * 0.05) * 2.5;
             }
         }
 
-        this.mesh.position.set(this.x + this.width / 2, hoverY, this.y + this.height / 2);
+        pose.x = this.x + this.width / 2;
+        pose.y = hoverY;
+        pose.z = this.y + this.height / 2;
     }
 }

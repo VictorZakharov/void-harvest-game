@@ -350,8 +350,7 @@ export class NetClient {
                 enemyType, false, {}, owner ? owner.color : null);
             b.yHeight = sb.yHeight;
             b.netId = sb.id;
-            bm.bullets.push(b);
-            g.scene.add(b.mesh);
+            bm.bullets.push(b); // drawn by bm.renderer
             this.bulletMap.set(sb.id, b);
             if (!isPlayer) audio.sfx.enemyShot(sb.kind === BK_ICE ? 'ice' : 'shooter', sb.x, sb.y);
         }
@@ -367,7 +366,6 @@ export class NetClient {
         const list = this.game.bulletManager.bullets;
         const i = list.indexOf(b);
         if (i >= 0) list.splice(i, 1);
-        this.game.scene.remove(b.mesh);
     }
 
     _applyItems(snap) {
@@ -378,8 +376,7 @@ export class NetClient {
             const item = new Item(si.x, si.y, ITEM_TYPES[si.type] || 'xp');
             item.toss(si.tossAngle, si.tossSpeed, si.tossDuration);
             item.netId = si.id;
-            im.items.push(item);
-            g.scene.add(item.mesh);
+            im.items.push(item); // drawn by im.renderer
             this.itemMap.set(si.id, item);
         }
         for (const r of snap.itemRemovals) {
@@ -388,8 +385,6 @@ export class NetClient {
             this.itemMap.delete(r.id);
             const i = im.items.indexOf(item);
             if (i >= 0) im.items.splice(i, 1);
-            g.scene.remove(item.mesh);
-            item.dispose();
             if (r.by === mySeat) {
                 if (item.type === 'health') audio.sfx.pickupHealth();
                 else audio.sfx.pickupXP();
@@ -587,7 +582,6 @@ export class NetClient {
             b.update(scale);
             if (b.isOutOfBounds()) {
                 list.splice(i, 1);
-                g.scene.remove(b.mesh);
                 if (b.netId) this.bulletMap.delete(b.netId);
                 continue;
             }
@@ -605,14 +599,12 @@ export class NetClient {
                     }
                     if (b.onHit()) {
                         list.splice(i, 1);
-                        g.scene.remove(b.mesh);
                         break;
                     }
                 }
             } else if (!b.isPlayer && b.netId && standing && b.collidesWith(me)) {
                 this._judgeEnemyShot(b, me);
                 list.splice(i, 1);
-                g.scene.remove(b.mesh);
             }
         }
     }

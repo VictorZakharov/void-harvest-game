@@ -8,6 +8,13 @@
 #gameover-modal .modal-content {
     max-width: 640px;
     @include hud.modal-chrome;
+
+    // Flat, not .btn's translateZ lift: here the lifted buttons (Stats, Main
+    // Menu, View Scene) lost clicks to their row now and then
+    .btn {
+        transform: none;
+        transform-style: flat;
+    }
 }
 
 // Header band: side buttons + centered title
@@ -174,8 +181,8 @@
 // Footer action buttons
 .go-actions {
     display: grid;
-    grid-template-columns: 1.2fr 1fr;
-    gap: 15px;
+    grid-template-columns: 1fr 1fr 1.1fr;
+    gap: 12px;
     margin-top: 4px;
 
     .btn {
@@ -185,8 +192,10 @@
         justify-content: center;
     }
 
-    #gameover-exit-btn {
+    #gameover-exit-btn,
+    #gameover-view-scene-btn {
         padding: 14px 0;
+        white-space: nowrap;
     }
 
     #restart-btn {
@@ -467,5 +476,74 @@
         border-radius: 3px;
         color: #ffd68c;
         background: rgba(255, 214, 140, 0.08);
+    }
+}
+
+// ============================================
+// WORLD VIEW - the menu's View Scene button hides the pane to see (and screenshot) the frozen world;
+// the pill, Esc, or a click / tap anywhere brings it back
+// ============================================
+
+.gameover-show-pill {
+    @include hud.quiet-pill(38px);
+    position: absolute;
+    left: 0;
+    right: 0;
+    width: fit-content;
+    margin: 0 auto;
+    bottom: max(28px, calc(env(safe-area-inset-bottom) + 16px));
+    background: rgba(v.$color-black, 0.55);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.25s ease, visibility 0s linear 0.25s, border-color 0.2s ease;
+
+    .btn {
+        gap: 10px;
+        padding: 0 18px;
+        touch-action: manipulation;
+
+        &:hover {
+            color: v.$color-white;
+        }
+    }
+
+    .key-hint {
+        font-size: 11px;
+        padding: 1px 6px;
+        border: 1px solid rgba(v.$color-white, 0.35);
+        border-radius: 4px;
+        color: rgba(v.$color-white, 0.6);
+        letter-spacing: 0.5px;
+    }
+}
+
+#gameover-modal {
+    transition: background-color 0.25s ease;
+
+    .modal-content {
+        transition: opacity 0.25s ease;
+    }
+
+    &.world-view {
+        background: transparent;
+        cursor: pointer;
+
+        // visibility, not just pointer-events: .btn sets pointer-events: all,
+        // which would keep the invisible buttons clickable
+        .modal-content,
+        .modal-close-btn {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            transition: opacity 0.25s ease, visibility 0s linear 0.25s;
+        }
+
+        .gameover-show-pill {
+            opacity: 1;
+            visibility: visible;
+            pointer-events: auto;
+            transition: opacity 0.25s ease, visibility 0s, border-color 0.2s ease;
+        }
     }
 }
