@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Enemy } from './Enemy.js';
+import { activeField } from '../world/obstacles.js';
 import {
     CANVAS_WIDTH, CANVAS_HEIGHT,
     WAVE_UNLOCK_FAST, WAVE_UNLOCK_SHOOTER, WAVE_UNLOCK_TANK, WAVE_UNLOCK_ICE,
@@ -100,6 +101,13 @@ export class EnemySpawner {
 
         let x = originX + Math.cos(angle) * R;
         let y = originY + Math.sin(angle) * R;
+        // Never inside a rock: step out to its edge (x, y is the enemy's corner)
+        const field = activeField();
+        if (field) {
+            const c = field.clearPoint(x + 20, y + 20, 24);
+            x = c.x - 20;
+            y = c.y - 20;
+        }
 
         const type = this.getEnemyType(wave, customEnemies);
         this.createEnemy(x, y, type, wave);

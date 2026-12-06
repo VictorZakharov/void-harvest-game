@@ -5,6 +5,7 @@ import {
 } from '../constants.js';
 import { SpriteGenerator } from '../sprites.js';
 import { Entity } from './Entity.js';
+import { activeField } from '../world/obstacles.js';
 
 // Geometries are shared across all items of a type (positions/scales are per-mesh).
 let heartGeometryCache = null;
@@ -166,6 +167,18 @@ export class Item extends Entity {
             // Keep drops inside the arena so they stay reachable
             this.x = Math.max(0, Math.min(CANVAS_WIDTH - this.width, this.x));
             this.y = Math.max(0, Math.min(CANVAS_HEIGHT - this.height, this.y));
+            // ...and out of rocks, so they never land inside one
+            const field = activeField();
+            if (field) {
+                const half = this.width / 2;
+                const r = field.resolveCircle(this.x + half, this.y + this.height / 2, half + 4);
+                if (r.hit) {
+                    this.x = r.x - half;
+                    this.y = r.y - this.height / 2;
+                    this.tossVx *= 0.3;
+                    this.tossVy *= 0.3;
+                }
+            }
             return;
         }
 

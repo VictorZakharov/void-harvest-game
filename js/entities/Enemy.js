@@ -4,6 +4,7 @@ import {
 } from '../constants.js';
 import { SpriteGenerator } from '../sprites.js';
 import { Entity } from './Entity.js';
+import { activeField, QUICKSAND_SLOW } from '../world/obstacles.js';
 
 /**
  * Represents an enemy entity with AI, stats, and movement logic.
@@ -116,6 +117,18 @@ export class Enemy extends Entity {
      * @param {number} speedModifier - Multiplier for movement speed.
      * @param {number} [timeScale=1.0] - Global game time scale.
      */
+    /** Pushes this enemy out of any biome obstacle it walked or was knocked into. */
+    collideObstacles() {
+        const field = activeField();
+        if (!field) return;
+        const half = this.width / 2;
+        const r = field.resolveCircle(this.x + half, this.y + this.height / 2, half * 0.85);
+        if (r.hit) {
+            this.x = r.x - half;
+            this.y = r.y - this.height / 2;
+        }
+    }
+
     update(players, speedModifier = 1, timeScale = 1.0) {
         // Update freeze timer
         if (this.freezeTimer > 0) {
@@ -183,9 +196,21 @@ export class Enemy extends Entity {
         }
 
         if (dist > 0 && allowedToMove) {
-            const currentSpeed = this.speed * speedModifier;
-            this.vx = (dx / dist) * currentSpeed;
-            this.vy = (dy / dist) * currentSpeed;
+            let currentSpeed = this.speed * speedModifier;
+            let ux = dx / dist;
+            let uy = dy / dist;
+            // Biome obstacles: walk round what's in the way, wade through quicksand
+            const field = activeField();
+            if (field) {
+                const cx = this.x + this.width / 2;
+                const cy = this.y + this.height / 2;
+                if (field.zoneAt(cx, cy) === 'quicksand') currentSpeed *= QUICKSAND_SLOW;
+                const turn = field.steer(cx, cy, ux, uy, this.width / 2, dist);
+                ux = turn.dx;
+                uy = turn.dy;
+            }
+            this.vx = ux * currentSpeed;
+            this.vy = uy * currentSpeed;
         } else {
             // Stop if too close, not allowed, or is dummy
             if (this.isDummy) {
@@ -205,6 +230,7 @@ export class Enemy extends Entity {
             // Apply time-scaled knockback movement
             this.x += this.knockbackVx * timeScale;
             this.y += this.knockbackVy * timeScale;
+            this.collideObstacles();
             return;
         }
 
@@ -212,6 +238,7 @@ export class Enemy extends Entity {
         // vx/vy are speed * modifiers, so they represent "pixels per frame at 144fps" scaling
         this.x += this.vx * timeScale;
         this.y += this.vy * timeScale;
+        this.collideObstacles();
 
         // Shooter and ice enemy logic
         // States: 

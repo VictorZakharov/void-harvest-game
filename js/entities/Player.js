@@ -18,6 +18,7 @@ import { SpriteGenerator } from '../sprites.js';
 import { Entity } from './Entity.js';
 import { PlayerVisuals } from './PlayerVisuals.js';
 import { audio } from '../audio/index.js';
+import { activeField, ICE_GRIP, QUICKSAND_SLOW } from '../world/obstacles.js';
 
 /**
  * Represents the player character, managing stats, movement, and combat logic.
@@ -129,6 +130,9 @@ export class Player extends Entity {
     // the host's snapshots and update() only moves and aims.
     this.controls = null;
     this.netMirror = false;
+    this.slideVx = 0; // momentum on ice (world units per tick)
+    this.slideVy = 0;
+    this.onZone = null;
     this.netSlow = 0; // host-reported debuff slow (client local player)
   }
 
@@ -243,11 +247,45 @@ export class Player extends Entity {
     this.vx = ivx * cos + ivy * sin;
     this.vy = ivy * cos - ivx * sin;
 
+    // Biome ground: ice keeps momentum, quicksand drags (someone else's
+    // character is moved by their own game, so only ours reads it)
+    const field = this.netRemote ? null : activeField();
+    const zone = field ? field.zoneAt(this.x + this.width / 2, this.y + this.height / 2) : null;
+    this.onZone = zone;
+    if (zone === 'quicksand') {
+      this.vx *= QUICKSAND_SLOW;
+      this.vy *= QUICKSAND_SLOW;
+    }
+    // slideVx/Vy: velocity per unit of time, carried between ticks
+    const ts = timeScale > 0 ? timeScale : 1;
+    if (zone === 'ice') {
+      const grip = 1 - Math.pow(1 - ICE_GRIP, ts);
+      this.slideVx += (this.vx / ts - this.slideVx) * grip;
+      this.slideVy += (this.vy / ts - this.slideVy) * grip;
+      this.vx = this.slideVx * ts;
+      this.vy = this.slideVy * ts;
+    } else {
+      this.slideVx = this.vx / ts;
+      this.slideVy = this.vy / ts;
+    }
+
     this.x += this.vx;
     this.y += this.vy;
 
     this.x = Math.max(0, Math.min(CANVAS_WIDTH - this.width, this.x));
     this.y = Math.max(0, Math.min(CANVAS_HEIGHT - this.height, this.y));
+
+    // Boulders, pillars, trees: slide round them
+    if (field) {
+      const half = this.width / 2;
+      const r = field.resolveCircle(this.x + half, this.y + this.height / 2, half * 0.9);
+      if (r.hit) {
+        this.x = r.x - half;
+        this.y = r.y - this.height / 2;
+        this.slideVx *= 0.4;
+        this.slideVy *= 0.4;
+      }
+    }
 
     // Aiming
     const bounds = this.getBounds();

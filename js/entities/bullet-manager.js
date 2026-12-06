@@ -3,6 +3,7 @@ import { Bullet } from './Bullet.js';
 import { PARTICLE_COUNT_HIT, POLAR_VORTEX_RADIUS, PLAYER_GUN_OFFSET } from '../constants.js';
 import { EnemyInstancedAnimation } from './EnemyInstancedAnimation.js';
 import { audio } from '../audio/index.js';
+import { activeField } from '../world/obstacles.js';
 
 /**
  * Manages all projectiles in the game, including player and enemy bullets.
@@ -383,9 +384,19 @@ export class BulletManager {
                 }
             }
 
+            const fromX = bullet.x, fromY = bullet.y;
             bullet.update(currentScale);
 
             if (bullet.isOutOfBounds()) {
+                this._removeAt(i);
+                continue;
+            }
+
+            // Rocks, pillars and trees stop shots, ours and theirs
+            const field = activeField();
+            const blocked = field && field.segmentHit(fromX, fromY, bullet.x, bullet.y);
+            if (blocked) {
+                this.callbacks.createParticles(blocked.x, blocked.y, bullet.isPlayer ? '#ffd27a' : '#ff8866', 4);
                 this._removeAt(i);
                 continue;
             }

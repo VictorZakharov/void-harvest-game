@@ -20,10 +20,11 @@ import { startTicker } from './steadySteps.js';
 import { BIOMES } from '../biomes.js';
 import { Player } from '../entities/Player.js';
 import { CANVAS_WIDTH, CANVAS_HEIGHT } from '../constants.js';
+import { newSeed } from '../world/obstacles.js';
 
 // 2: peers judge their own hits, contacts and shots taken; 3: players' cursor lights;
 // 4: the lobby's ready state (hi.ready) and the party's chat ({ t: 'chat', text })
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5; // 5: start carries the obstacle layout seed
 export const MAX_ONLINE_PLAYERS = 4;
 const REVIVE_RANGE = 100;
 const REVIVE_TIME = 2 * 60;
@@ -388,6 +389,7 @@ export class NetSession {
             v: PROTOCOL_VERSION,
             biome: pool[Math.floor(Math.random() * pool.length)],
             timeScale: this.game.timeScale,
+            seed: newSeed(),
             hostSeat: this.mySeat,
             roster
         };
@@ -405,6 +407,7 @@ export class NetSession {
         }
         this.runRoster = msg.roster;
         this.runBiome = msg.biome;
+        this.runSeed = Number.isInteger(msg.seed) ? msg.seed >>> 0 : null;
         this.runHostSeat = msg.hostSeat;
         this.inRun = true;
         this.ending = false;

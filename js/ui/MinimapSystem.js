@@ -1,5 +1,6 @@
 import { CANVAS_WIDTH, CANVAS_HEIGHT, ENEMY_SPRITE_COLORS } from '../constants.js';
 import { lightSources, visibilityAt, visibilityRadius } from '../visibility.js';
+import { activeField } from '../world/obstacles.js';
 
 /** Least time between two pictures of the minimap */
 const MIN_REDRAW_MS = 12;
@@ -136,6 +137,31 @@ export class MinimapSystem {
         ctx.lineTo(b3.x, b3.y);
         ctx.closePath();
         ctx.stroke();
+
+        // Terrain: ice and quicksand as faint pools, obstacles as dim stones
+        // (one path a kind; only what falls on the map)
+        const field = activeField();
+        if (field) {
+            const reach = worldRadius * 1.5;
+            const shapes = (list, fill) => {
+                ctx.beginPath();
+                let any = false;
+                for (const o of list) {
+                    if (Math.abs(o.x - cx) > reach + o.r || Math.abs(o.y - cy) > reach + o.r) continue;
+                    const p = toMap(o.x, o.y);
+                    const r = Math.max(1, o.r * scale);
+                    ctx.moveTo(p.x + r, p.y);
+                    ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+                    any = true;
+                }
+                if (!any) return;
+                ctx.fillStyle = fill;
+                ctx.fill();
+            };
+            shapes(field.ice, 'rgba(150, 210, 255, 0.16)');
+            shapes(field.quicksand, 'rgba(170, 120, 60, 0.22)');
+            shapes(field.solids, 'rgba(160, 170, 180, 0.30)');
+        }
 
         // Light circles (the "vision zones" enemies appear inside): the
         // cursor light, and in co-op each teammate's light

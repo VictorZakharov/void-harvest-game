@@ -45,7 +45,7 @@ import { GameInputSystem } from './systems/GameInputSystem.js';
 import { LevelUpEffectSystem } from './systems/LevelUpEffectSystem.js';
 import { SkillCardEffectSystem } from './systems/SkillCardEffectSystem.js';
 import { DownedLevelUpDustSystem } from './systems/DownedLevelUpDustSystem.js';
-import { GameSessionManager } from './GameSessionManager.js';
+import { GameSessionManager, clearObstacles } from './GameSessionManager.js';
 import { RunLoading } from './ui/RunLoading.js';
 import { warmStatusMessage } from './ShaderWarmup.js';
 import { GpuTimer } from './ui/GpuTimer.js';
@@ -224,6 +224,7 @@ export class Game {
 
   reset(commitHistory = false) {
     // Clear existing objects
+    clearObstacles(this);
     if (this.levelUpEffect) this.levelUpEffect.cancel();
     if (this.skillCardEffect) this.skillCardEffect.cancel();
     if (this.downedLevelUpDust) this.downedLevelUpDust.cancel();
@@ -744,6 +745,9 @@ export class Game {
     }
 
     const target = this.lighting.getCursorTarget();
+
+    // Cut props away between the camera and the players this screen steers
+    if (this.obstacleView) this.obstacleView.update(this.net ? [this.player] : this.players);
 
     // Calculate animation delta (0 if paused/frozen)
     const animDelta = (this.state === 'playing' ? this.timeScale * this.timeDilation : 0) * dt;

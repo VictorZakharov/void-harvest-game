@@ -420,6 +420,10 @@ test('start: every game runs the same world with the same four players', T, asyn
         mirrors: H.W.map(w => w.game.player.netMirror),
         p2Panel: H.W.map(w => H.visible(w, 'p2-panel')),
         multiplayer: H.W.map(w => w.game.isMultiplayer),
+        // the biome's rocks, trees and pools, laid out from the host's seed
+        layouts: H.W.map(w => JSON.stringify([w.game.obstacleField.solids.map(s => [s.kind, Math.round(s.x), Math.round(s.y), Math.round(s.r)]),
+            w.game.obstacleField.zones.map(z => [z.kind, Math.round(z.x), Math.round(z.y)])])),
+        solids: H.W.map(w => w.game.obstacleField.solids.length),
         // seat numbers whose torch casts shadows, on each screen
         shadows: H.players().map(list => list.filter(p => p.visuals.spotLight.castShadow).map(p => p.netSeat))
     }));
@@ -431,6 +435,8 @@ test('start: every game runs the same world with the same four players', T, asyn
     assert.equal(new Set(r.colors[0].split(' ')).size, 4, 'four seat colours');
     assert.deepEqual(r.hosts, [true, false, false, false]);
     assert.deepEqual(r.mirrors, [false, true, true, true]);
+    assert.equal(new Set(r.layouts).size, 1, 'everyone walks round the same obstacles');
+    assert.ok(r.solids[0] >= 25, `a field of obstacles: ${r.solids}`);
     assert.deepEqual(r.p2Panel, [false, false, false, false], 'no local-2P panel online');
     assert.deepEqual(r.shadows, [[0], [1], [2], [3]], 'only your own torch casts shadows (one shadow pass, not four)');
     await noErrors();
