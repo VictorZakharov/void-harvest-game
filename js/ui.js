@@ -446,7 +446,7 @@ export class UIManager {
       this.dom.closeGameoverX.onclick = exitGameOver;
     }
 
-    // Eye button: hide the pane to see the frozen world (Esc / tap brings it back)
+    // The menu's View Scene button hides the pane to see the frozen world (pill / Esc / tap brings it back)
     this.gameoverWorldView = new GameoverWorldView(this.dom.gameoverModal);
 
     this.dom.resetMetaBtn.onclick = () => {

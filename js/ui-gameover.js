@@ -1,5 +1,8 @@
 // ==================== GAME OVER SCREEN ====================
 
+// Eye icon for the View Scene button (js/ui/GameoverWorldView.js does the hiding)
+const VIEW_SCENE_ICON = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="vertical-align: middle; margin-right: 8px;"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3.2"/></svg>`;
+
 export function showGameOverStats(game, dom, souls, isVictory = false) {
     // Load previous run stats
     const prevStats = game.loadPreviousStats();
@@ -197,6 +200,7 @@ function renderSummaryView(game, souls, isVictory) {
 
         <div class="go-actions">
             <button id="gameover-exit-btn" class="btn">${backIcon}Main Menu</button>
+            <button id="gameover-view-scene-btn" class="btn" title="Hide this menu to see the scene (Esc or a click brings it back)">${VIEW_SCENE_ICON}View Scene</button>
             <button id="restart-btn" class="btn btn-large">Play Again</button>
         </div>
     `;
@@ -300,6 +304,7 @@ function renderStatsView(game, prevStats, souls, isVictory) {
 
         <div class="go-actions">
             <button id="gameover-exit-btn" class="btn">${backIcon}Main Menu</button>
+            <button id="gameover-view-scene-btn" class="btn" title="Hide this menu to see the scene (Esc or a click brings it back)">${VIEW_SCENE_ICON}View Scene</button>
             <button id="restart-btn" class="btn btn-large">Play Again</button>
         </div>
     `;

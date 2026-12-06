@@ -371,6 +371,8 @@ const deathScreen = (page) => page.evaluate(() => {
     const pill = document.querySelector('.gameover-show-pill');
     const r = content.getBoundingClientRect();
     const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    const exit = document.getElementById('gameover-exit-btn').getBoundingClientRect();
+    const exitHit = document.elementFromPoint(exit.left + exit.width / 2, exit.top + exit.height / 2);
     return {
         state: window.game.state,
         open: !m.classList.contains('hidden'),
@@ -378,7 +380,7 @@ const deathScreen = (page) => page.evaluate(() => {
         pane: getComputedStyle(content).opacity,
         backdrop: getComputedStyle(m).backgroundColor,
         pill: getComputedStyle(pill).visibility,
-        paneTakesTaps: content.contains(hit),
+        paneTakesTaps: content.contains(hit) || content.contains(exitHit),
     };
 });
 
@@ -387,16 +389,25 @@ const WORLD = { state: 'gameover', open: true, worldView: true, pane: '0', backd
 const settle = (page) => page.waitForTimeout(450); // the 0.25 s fades
 const without = (o, k) => { const c = { ...o }; delete c[k]; return c; };
 
-test('death screen on a phone: the eye hides the menu to show the world, a tap anywhere or the pill brings it back', { timeout: 180000 }, async () => {
+test('death screen on a phone: View Scene in the menu (as big as its neighbours) hides the menu, a tap anywhere or the pill brings it back', { timeout: 180000 }, async () => {
     const { ctx, page, touch, errors } = await phone();
     try {
         await startRun(page);
         await dieToMenu(page);
         assert.deepEqual(without(await deathScreen(page), 'backdrop'), MENU);
 
-        await page.tap('#gameover-hide-btn');
+        // The button sits in the menu's action row, as big as Main Menu beside it
+        const size = await page.evaluate(() => {
+            const r = (id) => document.getElementById(id).getBoundingClientRect();
+            const v = r('gameover-view-scene-btn'), m = r('gameover-exit-btn');
+            return { inMenu: !!document.querySelector('#gameover-content .go-actions #gameover-view-scene-btn'), h: v.height, mh: m.height, w: v.width, mw: m.width };
+        });
+        assert.ok(size.inMenu, 'View Scene is in the menu');
+        assert.ok(Math.abs(size.h - size.mh) < 1 && size.w >= size.mw * 0.9, `as big as Main Menu: ${size.w}x${size.h} vs ${size.mw}x${size.mh}`);
+
+        await page.tap('#gameover-view-scene-btn');
         await settle(page);
-        assert.deepEqual(await deathScreen(page), WORLD, 'the eye hides the pane and the backdrop');
+        assert.deepEqual(await deathScreen(page), WORLD, 'View Scene hides the pane and the backdrop');
 
         // A tap on the world (where the pane was) brings the menu back, and does not press what was under it
         await touch('touchStart', [[PHONE.width / 2, PHONE.height / 2, 1]]);
@@ -404,7 +415,7 @@ test('death screen on a phone: the eye hides the menu to show the world, a tap a
         await settle(page);
         assert.deepEqual(without(await deathScreen(page), 'backdrop'), MENU, 'a tap brings the menu back');
 
-        await page.tap('#gameover-hide-btn');
+        await page.tap('#gameover-view-scene-btn');
         await settle(page);
         await page.tap('#gameover-show-btn');
         await settle(page);
@@ -413,7 +424,7 @@ test('death screen on a phone: the eye hides the menu to show the world, a tap a
     } finally { await ctx.close(); }
 });
 
-test('death screen with a mouse: click the eye, Esc brings the menu back (a second Esc still leaves), a new death starts with the menu', { timeout: 180000 }, async () => {
+test('death screen with a mouse: View Scene (summary and stats views), Esc brings the menu back (a second Esc still leaves), a new death starts with the menu', { timeout: 180000 }, async () => {
     const ctx = await browser.newContext({ viewport: { width: 1300, height: 820 } });
     const page = await ctx.newPage();
     const errors = [];
@@ -425,22 +436,34 @@ test('death screen with a mouse: click the eye, Esc brings the menu back (a seco
         await page.evaluate(() => { for (const p of window.game.players) p.armor = 999; });
         await dieToMenu(page);
 
-        await page.click('#gameover-hide-btn');
+        await page.click('#gameover-view-scene-btn');
         await settle(page);
-        assert.deepEqual(await deathScreen(page), WORLD, 'the eye hides the pane and the backdrop');
+        assert.deepEqual(await deathScreen(page), WORLD, 'View Scene hides the pane and the backdrop');
 
         await page.keyboard.press('Escape');
         await settle(page);
         assert.deepEqual(without(await deathScreen(page), 'backdrop'), MENU, 'Esc only brings the menu back');
 
-        await page.click('#gameover-hide-btn');
+        await page.click('#gameover-view-scene-btn');
         await settle(page);
         await page.mouse.click(200, 200);
         await settle(page);
         assert.deepEqual(without(await deathScreen(page), 'backdrop'), MENU, 'a click brings the menu back');
 
+        // The stats view has the button too
+        await page.click('#view-stats-btn');
+        await settle(page);
+        assert.equal(await page.evaluate(() => !!document.querySelector('#gameover-content #view-summary-btn')), true, 'Stats opens the stats view');
+        await page.click('#gameover-view-scene-btn');
+        await settle(page);
+        assert.deepEqual(await deathScreen(page), WORLD, 'View Scene from the stats view');
+        await page.mouse.click(200, 200);
+        await settle(page);
+        assert.equal(await page.evaluate(() => !!document.querySelector('#gameover-content #view-summary-btn')), true, 'back on the stats view it was hidden from');
+        await page.click('#view-summary-btn');
+
         // Hidden when the run ends another way: the next death opens with the menu showing
-        await page.click('#gameover-hide-btn');
+        await page.click('#gameover-view-scene-btn');
         await page.evaluate(() => { window.game.input.escapePressed = false; });
         await page.keyboard.press('Escape'); // back
         await page.keyboard.press('Escape'); // and out to the main menu, as before

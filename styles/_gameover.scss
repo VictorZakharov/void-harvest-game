@@ -8,6 +8,13 @@
 #gameover-modal .modal-content {
     max-width: 640px;
     @include hud.modal-chrome;
+
+    // Flat, not .btn's translateZ lift: here the lifted buttons (Stats, Main
+    // Menu, View Scene) lost clicks to their row now and then
+    .btn {
+        transform: none;
+        transform-style: flat;
+    }
 }
 
 // Header band: side buttons + centered title
@@ -174,8 +181,8 @@
 // Footer action buttons
 .go-actions {
     display: grid;
-    grid-template-columns: 1.2fr 1fr;
-    gap: 15px;
+    grid-template-columns: 1fr 1fr 1.1fr;
+    gap: 12px;
     margin-top: 4px;
 
     .btn {
@@ -185,8 +192,10 @@
         justify-content: center;
     }
 
-    #gameover-exit-btn {
+    #gameover-exit-btn,
+    #gameover-view-scene-btn {
         padding: 14px 0;
+        white-space: nowrap;
     }
 
     #restart-btn {
@@ -471,33 +480,9 @@
 }
 
 // ============================================
-// WORLD VIEW - hide the pane to see (and screenshot) the frozen world;
+// WORLD VIEW - the menu's View Scene button hides the pane to see (and screenshot) the frozen world;
 // the pill, Esc, or a click / tap anywhere brings it back
 // ============================================
-
-.gameover-hide-btn {
-    position: absolute;
-    top: 20px;
-    right: 68px;
-    width: 32px;
-    height: 32px;
-    padding: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: transparent;
-    border: none;
-    color: rgba(v.$color-primary, 0.8);
-    cursor: pointer;
-    z-index: 10;
-    transition: color 0.2s ease, opacity 0.25s ease;
-    touch-action: manipulation;
-
-    &:hover,
-    &:focus-visible {
-        color: v.$color-white;
-    }
-}
 
 .gameover-show-pill {
     @include hud.quiet-pill(38px);
@@ -544,11 +529,14 @@
         background: transparent;
         cursor: pointer;
 
+        // visibility, not just pointer-events: .btn sets pointer-events: all,
+        // which would keep the invisible buttons clickable
         .modal-content,
-        .modal-close-btn,
-        .gameover-hide-btn {
+        .modal-close-btn {
             opacity: 0;
+            visibility: hidden;
             pointer-events: none;
+            transition: opacity 0.25s ease, visibility 0s linear 0.25s;
         }
 
         .gameover-show-pill {

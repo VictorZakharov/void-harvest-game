@@ -60,7 +60,7 @@ js/
 │   ├── UIUtils.js           - Shared UI formatting and helper functions
 │   ├── UI3DRenderer.js      - 3D rendering context for UI elements (cards)
 │   ├── HealthBarSystem.js   - Enemy health bars as two instanced pools (back + coloured fill), billboarded
-│   ├── GameoverWorldView.js - Death screen's eye button: hides the menu to show the frozen world; pill, Esc or a tap brings it back
+│   ├── GameoverWorldView.js - Death menu's View Scene button: hides the menu to show the frozen world; pill, Esc or a tap brings it back
 │   ├── RunLoading.js        - The loading screen while a run gets ready: the biome's ground in the dark with a light wandering over it (drawn once, moved by transform), its name, a tip, and a bar that glides over the warm-up's time-weighted progress (speed-capped, no CSS animation) and the stage with its count; warmed in the menu so its first showing builds no GPU programs
 │   └── canvasRect.js        - The game canvas's page rect, cached until resize/scroll (reading it each frame forced a layout)
 ├── biomes.js                - Environment configuration (fog, ground, weather)
