@@ -45,6 +45,10 @@ export class LightingManager {
         this.cursorLight.shadow.mapSize.height = 2048;
         this.cursorLight.shadow.bias = -0.0005;
         this.cursorLight.shadow.normalBias = 0.02;
+        // The shadow camera's near plane sets how far its depth bias reaches: at three's default 0.5 (far
+        // 3000) the bias above came to about 76 world units 400 out, so a prop's lower part cast nothing and
+        // its shadow began well away from its foot. Nothing is within 30 of the light (it hangs 300 up).
+        this.cursorLight.shadow.camera.near = 30;
         this.scene.add(this.cursorLight);
         this.cursorLight.target.position.set(0, 0, 0);
         this.scene.add(this.cursorLight.target);
@@ -64,6 +68,7 @@ export class LightingManager {
         this.p2Light.shadow.mapSize.width = 1024; // Lower res for secondary light
         this.p2Light.shadow.mapSize.height = 1024;
         this.p2Light.shadow.bias = -0.0005;
+        this.p2Light.shadow.camera.near = 30; // as the cursor light's: a bias that reaches tens of units at 0.5
         this.p2Light.visible = false; // Initially hidden
         this.scene.add(this.p2Light);
         this.p2Light.target.position.set(0, 0, 0);
@@ -78,10 +83,12 @@ export class LightingManager {
             opacity: 0.8,
             side: THREE.DoubleSide,
             blending: THREE.NormalBlending,
-            depthTest: true,
+            // drawn over everything: aimed at a rock or a tree, the ring on the ground behind it was hidden
+            depthTest: false,
             depthWrite: false
         });
         this.reticleShadow = new THREE.Mesh(reticleShadowGeo, reticleShadowMat);
+        this.reticleShadow.renderOrder = 998;
         this.reticleShadow.rotation.x = -Math.PI / 2;
         this.scene.add(this.reticleShadow);
 
@@ -93,11 +100,12 @@ export class LightingManager {
             opacity: 1.0,
             side: THREE.DoubleSide,
             blending: THREE.AdditiveBlending,
-            depthTest: true,
+            depthTest: false,
             depthWrite: false,
             toneMapped: false // Stays HDR-bright so the bloom pass gives it a neon halo
         });
         this.reticle = new THREE.Mesh(reticleGeo, reticleMat);
+        this.reticle.renderOrder = 999;
         this.reticle.rotation.x = -Math.PI / 2;
         this.reticle.position.y = 0.5;
         this.scene.add(this.reticle);

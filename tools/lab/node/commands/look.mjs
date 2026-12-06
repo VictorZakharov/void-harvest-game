@@ -187,7 +187,7 @@ async function props(page, biome, dir, shots) {
             }
             return Object.values(by);
         };
-        return pick(f.solids).concat(pick(f.zones));
+        return pick(f.solids).map(k => ({ ...k, solid: true })).concat(pick(f.zones));
     });
     for (const k of kinds) {
         // stand in front of it (toward the camera) and a little to the side
@@ -197,6 +197,13 @@ async function props(page, biome, dir, shots) {
         const file = join(dir, `${biome}-${k.kind}.png`);
         await page.screenshot({ path: file });
         shots.push(file);
+        if (k.solid && k.r >= 40) {
+            // aimed at the prop itself: the aim ring on the ground behind it must still show
+            await lightAt(page, k.x, k.y);
+            const aim = join(dir, `${biome}-${k.kind}-aimed.png`);
+            await page.screenshot({ path: aim });
+            shots.push(aim);
+        }
     }
 }
 
@@ -280,7 +287,7 @@ export async function run(page, opts, log) {
         if (opts.only.includes('cut')) await cutCheck(page, biome, opts.canary, problems, log);
         if (opts.only.includes('shadow')) await shadows(page, biome, opts.canary, problems, log, shots);
     }
-    if (opts.canary && shadowCanary.tried && !shadowCanary.caught) problems.push('shadow: canary missed: back faces in the shadow map left no gap the check saw on any kind');
+    if (opts.canary && shadowCanary.tried && !shadowCanary.caught) problems.push('shadow: canary missed: a shadow camera near plane of 0.5 left no gap the check saw on any kind');
     log(`\npictures (${shots.length}) in ${dir}`);
     return problems;
 }
@@ -294,17 +301,20 @@ export async function run(page, opts, log) {
 async function shadows(page, biome, canary, problems, log, shots) {
     const kinds = await page.evaluate(() => [...new Set(window.game.obstacleField.solids.map(s => s.kind))]);
     let caught = 0, longOnes = 0;
-    for (const kind of kinds) {
-        const r = await shadowOf(page, kind, join(OUT, 'look', `${biome}-shadow-${kind}.png`));
-        shots.push(join(OUT, 'look', `${biome}-shadow-${kind}.png`));
-        log(`  shadow ${kind}: ${r.profile}  (${r.dark} of ${r.n} steps shaded${r.gap ? `, lit for ${r.gap} steps first` : ''})`);
-        if (r.gap) problems.push(`${biome} shadow: a ${kind}'s shadow starts ${r.gap * 8} units away from its base`);
+    // the cursor light right beside the prop and well away from it (a long shadow showed a gap the near one hid)
+    for (const kind of kinds) for (const away of [40, 240]) {
+        const pic = join(OUT, 'look', `${biome}-shadow-${kind}-${away}.png`);
+        const r = await shadowOf(page, kind, pic, away);
+        shots.push(pic);
+        log(`  shadow ${kind}, light ${away} off: ${r.profile}  (${r.dark} of ${r.n} steps shaded${r.gap ? `, lit for ${r.gap} steps first` : ''})`);
+        if (r.gap) problems.push(`${biome} shadow: a ${kind}'s shadow, lit from ${away} away, starts ${r.gap * 8} units from its base`);
         if (canary && r.dark >= 3) {
             longOnes++;
-            await page.evaluate(() => window.game.obstacleView.group.children.forEach(m => { m.material.userData.keepSide = m.material.shadowSide; m.material.shadowSide = 1; m.material.needsUpdate = true; }));
-            const c = await shadowOf(page, kind);
-            await page.evaluate(() => window.game.obstacleView.group.children.forEach(m => { m.material.shadowSide = m.material.userData.keepSide; m.material.needsUpdate = true; }));
-            log(`    canary (back faces in the shadow map): ${c.profile}${c.gap ? `  lit for ${c.gap} steps first: caught` : ''}`);
+            // the shadow camera's near plane back at three's 0.5: its depth bias then reached tens of units
+            await page.evaluate(() => { const sh = window.game.lighting.cursorLight.shadow; sh.userData = { near: sh.camera.near }; sh.camera.near = 0.5; sh.camera.updateProjectionMatrix(); });
+            const c = await shadowOf(page, kind, null, away);
+            await page.evaluate(() => { const sh = window.game.lighting.cursorLight.shadow; sh.camera.near = sh.userData.near; sh.camera.updateProjectionMatrix(); });
+            log(`    canary (shadow camera near 0.5): ${c.profile}${c.gap ? `  lit for ${c.gap} steps first: caught` : ''}`);
             if (c.gap) caught++;
         }
     }
@@ -313,13 +323,13 @@ async function shadows(page, biome, canary, problems, log, shots) {
 }
 
 /**
- * Closed round shapes (a cone, a dome) shadow the same from either face, so a canary is only expected to show on
- * some kinds; the run as a whole must catch it at least once, or the check can't see a detached shadow at all.
+ * A short shadow (a low prop, a light overhead) can't show a gap, so a canary is only expected to show on
+ * some kinds and lights; the run as a whole must catch it at least once, or the check can't see a detached shadow at all.
  */
 const shadowCanary = { tried: 0, caught: 0 };
 
 /** One prop of `kind` alone (every other prop hidden), lit from its left on a plain ground; its shadow profile. */
-async function shadowOf(page, kind, picture) {
+async function shadowOf(page, kind, picture, away = 40) {
     const s = await page.evaluate(async (kind) => {
         const lab = window.__lab, look = lab.look, g = window.game, f = g.obstacleField;
         const s = f.solids.filter(o => o.kind === kind).sort((a, b) => Math.hypot(a.x - 2250, a.y - 2250) - Math.hypot(b.x - 2250, b.y - 2250))[0];
@@ -336,7 +346,7 @@ async function shadowOf(page, kind, picture) {
         await look.settle(s.x + 60, s.y + s.r + 170, 480, 60);
         return { x: s.x, y: s.y, r: s.r };
     }, kind);
-    const D = s.r + 40;
+    const D = s.r + away;
     const lx = s.x - D, ly = s.y;
     await lightAt(page, lx, ly, 12);
     if (picture) await page.screenshot({ path: picture });
@@ -356,6 +366,8 @@ async function shadowOf(page, kind, picture) {
             if (hidden(lx + far, ly)) { steps.push(2); continue; }
             const here = look.groundLuma(lx + far, ly);
             const open = look.groundLuma(lx, ly + far);
+            // ground the light doesn't reach (past its cone) says nothing about the shadow
+            if (open < 25) { steps.push(2); continue; }
             steps.push(here < open * 0.6 ? 1 : 0);
         }
         return steps;
