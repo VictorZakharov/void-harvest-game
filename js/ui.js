@@ -713,6 +713,30 @@ export class UIManager {
     }
   }
 
+  /** A Cassette trophy earned mid-run (js/cassette/CassetteProgress.js): a quiet card under the top HUD. */
+  showTrophyToast(title) {
+    let el = document.getElementById('trophy-toast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'trophy-toast';
+      el.innerHTML = '<span class="trophy-toast-label">Trophy</span><span class="trophy-toast-title"></span>';
+      document.body.appendChild(el);
+    }
+    el.querySelector('.trophy-toast-title').textContent = title;
+    el.classList.remove('show');
+    void el.offsetWidth; // restart the slide when two land close together
+    el.classList.add('show');
+    if (this.trophyToastTimer) clearTimeout(this.trophyToastTimer);
+    this.trophyToastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+  }
+
+  /** The run ended: the game-over panel lists the trophies, and the card would sit on its title. */
+  hideTrophyToast() {
+    const el = document.getElementById('trophy-toast');
+    if (el) el.classList.remove('show');
+    if (this.trophyToastTimer) clearTimeout(this.trophyToastTimer);
+  }
+
   /**
    * Anchors the status message just below the player so it never sits on
    * top of HUD elements. Called every frame from render3D while visible.

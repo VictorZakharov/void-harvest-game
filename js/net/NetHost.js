@@ -281,6 +281,7 @@ export class NetHost {
                 if (downed.reviveProgress >= REVIVE_TIME) {
                     downed.revive();
                     audio.sfx.revive();
+                    if (reviver === g.player && g.cassette) g.cassette.onRevive();
                     g.particleManager.create(downed.x, downed.y, '#00ff00', 30);
                 }
             } else {

@@ -63,6 +63,7 @@ export class ResurrectionSystem {
                 if (downed.reviveProgress >= this.REVIVE_TIME) {
                     downed.revive();
                     audio.sfx.revive();
+                    if (this.onRevive) this.onRevive(); // Cassette's No One Left Behind trophy
                     // Trigger resurrection particle effect
                     this.particleManager.create(downed.x, downed.y, '#00ff00', 30);
                     downed.visuals.setReviveProgress(0); // Reset and hide ring

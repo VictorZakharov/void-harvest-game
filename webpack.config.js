@@ -9,7 +9,8 @@ const { PwaPlugin } = require('./scripts/pwa-plugin.js');
 // a cassette.json manifest next to index.html. See CASSETTE.md.
 const CASSETTE_SDK = 'https://cassette.gg/sdk/v2-shim.js';
 // Cassette's controls tab defaults to the top-right corner, over the minimap; top-left has only the FPS counter.
-const CASSETTE_MANIFEST = { entry: 'index.html', player: { handle: 'top-left' } };
+// Leaderboards and achievements are declared once in js/cassette/progress.json, which the game imports too.
+const CASSETTE_MANIFEST = { entry: 'index.html', player: { handle: 'top-left' }, ...require('./js/cassette/progress.json') };
 
 class CassettePlugin {
     apply(compiler) {

@@ -133,6 +133,7 @@ export function showLevelUpScreen(game, dom, player, onComplete, opts = {}) {
                 skill.apply(player); // Apply to SPECIFIC player
                 // Game stats might need to track who picked what? For now global stats.
                 game.stats.skillsPicked.push({ level: player.level, skill: skill.name });
+                if (game.cassette) game.cassette.onSkillPicked(skill, player.skills[skill.id] || 0);
                 if (opts.onPick) opts.onPick(skill);
                 if (game.customSkillIds && game.customSkillIds.has(skill.id)) {
                     game.customSkillIds.delete(skill.id);

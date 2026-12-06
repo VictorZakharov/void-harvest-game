@@ -400,3 +400,72 @@
         font-variant-numeric: tabular-nums;
     }
 }
+
+// ============================================
+// Cassette leaderboard panel (js/ui-gameover.js fillCassettePanel)
+// ============================================
+
+.go-cassette {
+    .go-board-row {
+        font-size: 14px;
+        margin-bottom: 4px;
+
+        .go-value {
+            font-size: 14px;
+        }
+
+        &.empty {
+            color: v.$color-gray;
+
+            .go-value {
+                color: v.$color-gray;
+            }
+        }
+    }
+
+    .go-board-name {
+        margin-left: 6px;
+        color: v.$color-white;
+    }
+
+    .go-board-you {
+        margin-top: 10px;
+        padding-top: 8px;
+        min-height: 34px; // the Sign in button's height, so rows don't jump when it comes and goes
+        margin-bottom: 0;
+        border-top: 1px solid rgba(v.$color-primary, 0.25);
+        color: v.$color-primary;
+
+        .go-value {
+            color: v.$color-primary;
+        }
+    }
+
+    .go-board-signin {
+        padding: 6px 14px;
+        font-size: 13px;
+    }
+
+    .go-board-trophies {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        margin-top: 10px;
+        font-family: v.$font-ui;
+        font-size: 13px;
+    }
+
+    .go-board-trophies-label {
+        color: v.$color-gray;
+        margin-right: 4px;
+    }
+
+    .go-trophy {
+        padding: 2px 10px;
+        border: 1px solid rgba(255, 214, 140, 0.5);
+        border-radius: 3px;
+        color: #ffd68c;
+        background: rgba(255, 214, 140, 0.08);
+    }
+}

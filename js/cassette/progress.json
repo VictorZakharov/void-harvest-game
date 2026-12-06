@@ -1,0 +1,20 @@
+{
+  "leaderboards": [
+    { "id": "kills-solo", "title": "Most kills, solo", "order": "desc", "min": 0, "max": 1000 },
+    { "id": "kills-coop", "title": "Most kills, co-op", "order": "desc", "min": 0, "max": 1000 },
+    { "id": "survival", "title": "Longest survival", "order": "desc", "min": 0, "max": 600000, "format": "time-ms" }
+  ],
+  "achievements": [
+    { "id": "wave-10", "title": "Holding the Line", "description": "Reach wave 10." },
+    { "id": "wave-25", "title": "Deep in the Void", "description": "Reach wave 25." },
+    { "id": "survivor", "title": "Survivor", "description": "Survive all 10 minutes." },
+    { "id": "win-plains", "title": "Plainswalker", "description": "Survive 10 minutes in the Plains." },
+    { "id": "win-tundra", "title": "Frostbitten", "description": "Survive 10 minutes in the Tundra." },
+    { "id": "win-wasteland", "title": "Sandblasted", "description": "Survive 10 minutes in the Wasteland." },
+    { "id": "kills-500", "title": "Harvester", "description": "Kill 500 enemies in one run." },
+    { "id": "mastery", "title": "Mastery", "description": "Raise a skill to its highest level." },
+    { "id": "lifeline", "title": "No One Left Behind", "description": "Revive a downed partner." },
+    { "id": "coop-win", "title": "Better Together", "description": "Survive 10 minutes in co-op." },
+    { "id": "untouchable", "title": "Untouchable", "description": "Reach wave 5 without taking a hit.", "hidden": true }
+  ]
+}

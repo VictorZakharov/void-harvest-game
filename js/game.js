@@ -25,6 +25,7 @@ import { InputHandler } from './input.js';
 import { META_UPGRADES, SKILLS } from './skills.js';
 import { UIManager } from './ui.js';
 import { StatsManager } from './stats.js';
+import { CassetteProgress } from './cassette/CassetteProgress.js';
 import * as THREE from 'three';
 
 import { RenderingManager } from './RenderingManager.js';
@@ -140,6 +141,9 @@ export class Game {
     this.weatherSystem = new WeatherSystem(this.scene);
     this.weather = new WeatherManager(this.weatherSystem, this.ui.dom);
 
+    // Cassette's boards, trophies, events, sections and bug-report state (none outside Cassette)
+    this.cassette = new CassetteProgress(this);
+
     // Field Boundaries
     const boundaryGeo = new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(0, 2, 0),
@@ -175,6 +179,7 @@ export class Game {
     this.targetingSystem = new TargetingSystem(this.spatialHash,
       () => lightSources(this.players, this.player, this.lighting.getCursorTarget()));
     this.resurrectionSystem = new ResurrectionSystem(this.particleManager);
+    this.resurrectionSystem.onRevive = () => { if (this.cassette) this.cassette.onRevive(); };
     this.cameraSystem = new CameraSystem(this.rendering, this.input);
     this.gameInputSystem = new GameInputSystem(this);
     // Phones and tablets: sticks and buttons that drive this.input (js/ui/TouchControls.js)
@@ -401,6 +406,7 @@ export class Game {
       this.ui.fpsCounter.frame(now);
       this.fps = this.ui.fpsCounter.fps;
     }
+    if (this.cassette) this.cassette.tick();
 
 
 

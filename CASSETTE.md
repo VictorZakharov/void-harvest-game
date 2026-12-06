@@ -100,6 +100,22 @@ Run `npm run build:cassette`, zip again, and upload a new build (step 5). It goe
 
 When the snapshot format or message set changes in a way old clients can't read, raise `PROTOCOL_VERSION` in `js/net/NetSession.js`. Players on different versions then see "That room runs a different version of the game" instead of a broken run.
 
+## Leaderboards, trophies, events and sections
+
+`js/cassette/CassetteProgress.js` uses the rest of Cassette's runtime ([runtime-sdk.md §4](https://cassette.gg/agents/runtime-sdk.md)); outside the Cassette build it does nothing.
+
+- **Declared once** in `js/cassette/progress.json`, which `webpack.config.js` copies into `cassette.json`. Check a change with `POST https://cassette.gg/v1/schema/cassette/validate` before uploading. Ids are permanent and a board's `order` can't change once it has scores.
+- **Boards**: `kills-solo` and `kills-coop` (kills in a run, 0-1000: one enemy spawns per spawn tick, about 890 at most in 10 minutes) and `survival` (`time-ms`, up to the full 10 minutes). Each run posts its board's kills and its time, with the biome and how it ended as `meta`. The bounds are the only check Cassette makes, so keep them tight; `js/cassette/results.js` holds the same bounds and a unit test keeps them equal.
+- **Trophies**: wave 10 and 25, all 10 minutes, a win per biome, 500 kills, a skill at its top level, a revive, a co-op win, and the hidden *Untouchable* (wave 5 with no hit). The wave, mastery, revive and Untouchable trophies are earned during the run and show a short card under the HUD; the game-over panel lists the run's new ones.
+- **Custom games and training** earn nothing (their skills and spawns are picked by hand); they are still counted in analytics.
+- **Signed out or refused**: what Cassette didn't take is kept in storage (`vh_cassette_pending`, a board's best and each trophy once) and sent when the player signs in (the panel's *Sign in to post it*) or after the next run.
+- **Game-over panel** (`fillCassettePanel` in `js/ui-gameover.js`): the run's board, top three, the player's rank and best. A player without a `@username` shows as "player" and the last four characters of their id.
+- **Analytics events**: `run_start`, `skill_pick` and `run_end` (wave, kills, level, time, biome, mode, cause). No player names or ids.
+- **Sections**: `menu`, then `solo.wave-N` or `coop.wave-N`, so Cassette's frame rates can be read by wave.
+- **Bug reports**: Cassette's bug key adds the run's state (mode, biome, weather, wave, time, kills, live enemies, level, health, skills, speed, touch, fps).
+
+The real SDK answers `null` outside Cassette's frame, so `tests/e2e/cassette.e2e.mjs` runs the Cassette build against a stand-in SDK. Live, only an uploaded build exercises the boards. Scores sent while testing an unlisted build are real entries.
+
 ## How online play works
 
 Code: `js/net/`, the lobby in `js/ui-online.js`, styles in `styles/_online.scss`.

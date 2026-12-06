@@ -393,7 +393,10 @@ export class Player extends Entity {
     }
 
     this.health -= amount;
-    if (amount > 0) audio.sfx.playerHurt(source);
+    if (amount > 0) {
+      audio.sfx.playerHurt(source);
+      this.wasHurt = true; // Cassette's Untouchable trophy (js/cassette/CassetteProgress.js)
+    }
 
     if (this.health <= 0 && !this.isDowned) {
       audio.sfx.downed();

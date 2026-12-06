@@ -35,6 +35,8 @@ const SNAP_RESYNC = 160;  // a correction this far off snaps instead of blending
 const BLEND_PER_TICK = 0.04; // share of a correction applied per 144 Hz tick
 const TARGET_DT = 6.944;  // game ticks are 144/sec
 const REVIVE_RANGE = 100;
+// How long after letting go of E a revive the host reports still counts as this guest's
+const REVIVE_CREDIT_MS = 1500;
 const REVIVE_TIME = 2 * 60;
 const NULL_INPUT = { keys: {}, codes: {} };
 const ENEMY_HP_SCALE = 100; // mirrored enemies carry health as a 0..100 fraction
@@ -227,6 +229,12 @@ export class NetClient {
             if (wasDowned && !p.isDowned) {
                 audio.sfx.revive();
                 g.particleManager.create(p.x, p.y, '#00ff00', 30);
+                // Up while this guest held E on them, or let go only as the ring filled (the host's word
+                // comes a ping later): Cassette's No One Left Behind trophy
+                const held = this.lastRevive;
+                if (held && held.seat === p.netSeat && performance.now() - held.at < REVIVE_CREDIT_MS && g.cassette) {
+                    g.cassette.onRevive();
+                }
             }
             if (p.visuals) {
                 const progress = p.isDowned && p.canBeRevived ? p.reviveProgress / REVIVE_TIME : 0;
@@ -561,6 +569,7 @@ export class NetClient {
                 if (p === me || !p.isDowned || !p.canBeRevived) continue;
                 if (Math.hypot(me.x - p.x, me.y - p.y) < REVIVE_RANGE) {
                     this.reviveTarget = p.netSeat;
+                    this.lastRevive = { seat: p.netSeat, at: performance.now() };
                     break;
                 }
             }
