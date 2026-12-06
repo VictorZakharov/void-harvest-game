@@ -4,10 +4,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Relay, MAX_MEMBERS, ROOMS_EACH } from '../rooms.mjs';
 import { decodeFrame, encodeFrame } from '../../js/net/relayFrame.mjs';
+import { CHAT } from '../../js/net/chatRules.mjs';
 
 /** A relay and a way to make connections that keep what they're sent. */
-function setup() {
-    const relay = new Relay();
+function setup(opts) {
+    const relay = new Relay(opts);
     const join = () => {
         const inbox = [];
         const c = relay.connect((bytes) => inbox.push(decodeFrame(bytes)));
@@ -158,4 +159,72 @@ test('a connection is in at most a couple of rooms, and a room holds a bounded c
     crowd.forEach(c => c.say({ kind: 'open', code: 'BCDFG' }));
     assert.equal(crowd.filter(c => c.got('opened').length).length, MAX_MEMBERS - 1, 'the host is a member too');
     assert.equal(crowd[MAX_MEMBERS - 1].got('open-fail')[0].error, 'full');
+});
+
+// ---- chat (js/net/chatRules.mjs, after Last Stand's: the relay holds every connection to the games' own rules) ----
+
+/** A room of three, its guests in, with a clock the test moves. */
+function chatRoom() {
+    const clock = { t: 1000 };
+    const { relay, join } = setup({ now: () => clock.t });
+    const host = room(join);
+    const ann = join();
+    const bo = join();
+    ann.say({ kind: 'open', code: 'BCDFG' });
+    bo.say({ kind: 'open', code: 'BCDFG' });
+    const chat = (c, data, to) => c.say({ kind: 'msg', code: 'BCDFG', data, ...(to ? { to } : {}) });
+    const heard = (c) => c.got('msg').filter(m => m.data && m.data.t === 'chat').map(m => m.data);
+    return { relay, clock, host, ann, bo, chat, heard };
+}
+
+test('chat: a line reaches the whole room, stamped with its sender, with nothing but its text', () => {
+    const { host, ann, bo, chat, heard } = chatRoom();
+    chat(ann, { t: 'chat', text: 'hello <b>team</b>', color: '#ff0000', admin: true });
+    const got = host.got('msg').filter(m => m.data && m.data.t === 'chat');
+    assert.equal(got.length, 1);
+    assert.equal(got[0].from, ann.id, 'stamped with the connection that said it');
+    assert.deepEqual(got[0].data, { t: 'chat', text: 'hello <b>team</b>' }, 'extra fields stripped; the text as sent (each game cleans it)');
+    assert.deepEqual(heard(bo), [{ t: 'chat', text: 'hello <b>team</b>' }]);
+    assert.deepEqual(heard(ann), [], 'not echoed to its sender');
+});
+
+test('chat: the relay drops a line that is not text, empty, too long, or sent to one player', () => {
+    const { relay, host, ann, bo, chat, heard } = chatRoom();
+    chat(ann, { t: 'chat', text: 42 });
+    chat(ann, { t: 'chat' });
+    chat(ann, { t: 'chat', text: '' });
+    chat(ann, { t: 'chat', text: 'x'.repeat(CHAT.wireMost + 1) });
+    chat(ann, { t: 'chat', text: 'psst' }, host.id);
+    assert.deepEqual(heard(host), []);
+    assert.deepEqual(heard(bo), []);
+    assert.equal(relay.stats().chatDropped, 5);
+    chat(ann, { t: 'chat', text: 'x'.repeat(CHAT.wireMost) });
+    assert.equal(heard(bo).length, 1, 'the longest line the wire allows passes (the games cut it to 200 characters)');
+});
+
+test('chat: each connection is held to 5 lines in 5 s; the others and the game\'s own messages are untouched', () => {
+    const { relay, clock, host, ann, bo, chat, heard } = chatRoom();
+    for (let i = 0; i < 9; i++) chat(ann, { t: 'chat', text: `a${i}` });
+    assert.deepEqual(heard(bo).map(d => d.text), ['a0', 'a1', 'a2', 'a3', 'a4'], 'the first 5 pass, the rest dropped');
+    assert.equal(relay.stats().chatDropped, 4);
+    // Bo has his own 5; and game messages from Ann still go
+    for (let i = 0; i < 5; i++) chat(bo, { t: 'chat', text: `b${i}` });
+    assert.equal(heard(host).filter(d => d.text.startsWith('b')).length, 5);
+    ann.say({ kind: 'msg', code: 'BCDFG', data: { t: 'pick', id: 1, skill: 'damage' } });
+    assert.equal(host.got('msg').filter(m => m.data && m.data.t === 'pick').length, 1);
+    // 5 s on, Ann may talk again
+    clock.t += CHAT.per * 1000 - 1;
+    chat(ann, { t: 'chat', text: 'too soon' });
+    clock.t += 2;
+    chat(ann, { t: 'chat', text: 'later' });
+    assert.deepEqual(heard(bo).map(d => d.text).slice(-1), ['later']);
+    assert.ok(!heard(bo).some(d => d.text === 'too soon'));
+});
+
+test('chat: a connection that drops and comes back is a new sender (its count is let go)', () => {
+    const { relay, ann, chat } = chatRoom();
+    for (let i = 0; i < 5; i++) chat(ann, { t: 'chat', text: `a${i}` });
+    assert.ok(relay.chat.sent.has(ann.id));
+    relay.disconnect(ann);
+    assert.ok(!relay.chat.sent.has(ann.id), 'nothing kept for a gone connection');
 });

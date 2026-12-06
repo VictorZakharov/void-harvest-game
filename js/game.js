@@ -412,6 +412,8 @@ export class Game {
 
     // Online co-op: snapshots / state reports / level-up resume ramp
     if (this.net) this.net.tick(dt);
+    // Online co-op: the party's chat shows only in the lobby and at level-ups (js/ui/ChatPanel.js)
+    if (this.ui && this.ui.online) this.ui.online.tick();
 
     // Initialize perf stats if missing
     if (!this.perfStats) this.perfStats = { logic: 0, render: 0, count: 0 };

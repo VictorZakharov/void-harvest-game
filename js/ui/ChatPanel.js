@@ -1,0 +1,203 @@
+// ==================== ONLINE CO-OP: CHAT PANEL ====================
+// The party's chat on the page (the lines: js/net/chat.js, carried by
+// NetSession), after Last Stand's ui/chat.ts. It shows only where talking
+// can't cost anyone a fight:
+//  - in the lobby, docked in the room's chat column, always open to type in;
+//  - at a level-up round (the world paused for everyone), in the bottom
+//    left corner over the cards: the newest few lines, and Enter (or the
+//    Chat button) opens the box to type in, Enter sends, Esc shuts it;
+//  - never mid-fight: there it is hidden and shut, its field blurred, and
+//    lines that come meanwhile wait in the log for the next round.
+// Typing never reaches the game: the field keeps its keys to itself
+// (Esc shuts it without pausing), and the keys held as it took the focus
+// are let go. Every line is text, never markup.
+import { CHAT } from '../net/chat.js';
+import { audio } from '../audio/index.js';
+
+const EDITABLE = 'input, textarea, select, [contenteditable]';
+
+export class ChatPanel {
+    constructor(game, online) {
+        this.game = game;
+        this.online = online;
+        this.mode = 'hidden'; // 'hidden' | 'lobby' | 'levelup'
+        this.open = false;
+        this.log = null; // the ChatLog shown (the session's)
+        this._unsub = null;
+        this.unread = 0;
+        this.build();
+    }
+
+    build() {
+        const root = document.createElement('div');
+        root.id = 'chat';
+        root.className = 'chat hidden';
+        root.innerHTML = `
+            <div class="chat-head">
+                <span class="chat-title">Party chat</span>
+                <span class="chat-unread hidden"></span>
+            </div>
+            <div class="chat-log" role="log" aria-live="polite" aria-label="Chat"></div>
+            <form class="chat-form" autocomplete="off">
+                <input class="chat-input" type="text" enterkeyhint="send" maxlength="${CHAT.most}"
+                    aria-label="Say to the party" placeholder="Say to the party…" spellcheck="false">
+                <button type="submit" class="chat-send" aria-label="Send">Send <span class="chat-enter" aria-hidden="true">⏎</span></button>
+            </form>
+            <button type="button" class="chat-opener">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-4 4v-4H4z"/></svg>
+                <span class="chat-opener-keys">Enter to chat</span><span class="chat-opener-touch">Chat</span>
+            </button>`;
+        document.body.appendChild(root);
+        this.root = root;
+        this.logEl = root.querySelector('.chat-log');
+        this.form = root.querySelector('.chat-form');
+        this.field = root.querySelector('.chat-input');
+        this.unreadEl = root.querySelector('.chat-unread');
+        this.opener = root.querySelector('.chat-opener');
+
+        // (a press on Send or the opener mustn't take the field's focus first: its blur would shut the box under the press)
+        for (const b of [root.querySelector('.chat-send'), this.opener]) {
+            b.addEventListener('pointerdown', (e) => e.preventDefault());
+        }
+        this.opener.addEventListener('click', () => { if (this.open) this.shut(); else this.show(); });
+        this.form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            this.send();
+        });
+        // The game's keys aren't the box's: every key stays in the field (Esc shuts it, and pauses nothing)
+        const keep = (e) => {
+            e.stopPropagation();
+            if (e.type === 'keydown' && e.key === 'Escape') {
+                e.preventDefault();
+                this.shut();
+            }
+        };
+        this.field.addEventListener('keydown', keep);
+        this.field.addEventListener('keyup', keep);
+        this.field.addEventListener('keypress', (e) => e.stopPropagation());
+        // Keys held as the field took the focus (W, the mouse button) would stay down for the game
+        this.field.addEventListener('focus', () => {
+            if (this.game.input && this.game.input.releaseAll) this.game.input.releaseAll();
+            this.open = true;
+            this._classes();
+        });
+        this.field.addEventListener('blur', () => {
+            // At a level-up a click away shuts the box (what was typed is kept)
+            if (this.mode === 'levelup') this.shut();
+            else { this.open = false; this._classes(); }
+        });
+        // Enter opens the box as the key goes down, wherever chat is allowed
+        window.addEventListener('keydown', (e) => {
+            if (this.mode === 'hidden' || this.open || e.repeat) return;
+            if (e.key !== 'Enter') return;
+            if (e.target instanceof Element && e.target.closest(EDITABLE)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            this.show();
+        });
+    }
+
+    /** Shows `log`'s lines (a session's ChatLog), and each new one as it comes. */
+    attach(log) {
+        if (this.log === log) return;
+        if (this._unsub) this._unsub();
+        this.log = log;
+        this.logEl.replaceChildren();
+        if (!log) return;
+        log.lines.forEach(line => this._line(line, false));
+        this._unsub = log.onLine((line) => this._line(line, true));
+    }
+
+    _line(line, fresh) {
+        if (!line) {
+            this.logEl.replaceChildren();
+            this.unread = 0;
+            this._classes();
+            return;
+        }
+        const el = document.createElement('div');
+        el.className = line.note ? 'chat-line note' : line.self ? 'chat-line self' : 'chat-line';
+        if (!line.note) {
+            const who = document.createElement('span');
+            who.className = 'chat-name';
+            who.textContent = `${line.name}:`;
+            if (line.color) who.style.setProperty('--name-color', line.color);
+            el.append(who, ' ');
+        }
+        // (text alone: a message is never markup)
+        el.append(line.text);
+        this.logEl.appendChild(el);
+        while (this.logEl.childElementCount > CHAT.keep) this.logEl.firstElementChild.remove();
+        this.logEl.scrollTop = this.logEl.scrollHeight;
+        if (fresh && !line.self && !line.note) {
+            if (this.mode === 'hidden') this.unread++;
+            else if (audio.sfx && audio.sfx.chat) audio.sfx.chat();
+            this._classes();
+        }
+    }
+
+    /** Where the chat may show now: the lobby's column, a level-up round's corner, or nowhere. */
+    _wanted() {
+        const s = this.online.session;
+        if (!s || !s.room || !s.chatAllowed()) return 'hidden';
+        if (!s.inRun) return this.online.isOpen() ? 'lobby' : 'hidden';
+        return 'levelup';
+    }
+
+    /** Every frame (and on lobby changes): follows where the chat may show; cheap when nothing changed. */
+    tick() {
+        const want = this._wanted();
+        if (want === this.mode) return;
+        this.mode = want;
+        if (want === 'hidden') {
+            this.shut();
+        } else {
+            const home = want === 'lobby' ? document.getElementById('online-chat-slot') : document.body;
+            if (home && this.root.parentElement !== home) home.appendChild(this.root);
+            this.unread = 0;
+            this.open = false;
+            this.logEl.scrollTop = this.logEl.scrollHeight;
+        }
+        this._classes();
+    }
+
+    _classes() {
+        const r = this.root;
+        r.classList.toggle('hidden', this.mode === 'hidden');
+        r.classList.toggle('lobby', this.mode === 'lobby');
+        r.classList.toggle('levelup', this.mode === 'levelup');
+        r.classList.toggle('open', this.open);
+        this.unreadEl.classList.toggle('hidden', this.unread === 0);
+        this.unreadEl.textContent = this.unread ? `${this.unread} new` : '';
+    }
+
+    /** The box open to type in (the lines kept all shown). */
+    show() {
+        if (this.mode === 'hidden') return;
+        this.open = true;
+        this._classes();
+        this.logEl.scrollTop = this.logEl.scrollHeight;
+        this.field.focus();
+    }
+
+    /** The box shut (in the lobby, just unfocused), what was typed kept. */
+    shut() {
+        const wasOpen = this.open;
+        this.open = false;
+        if (document.activeElement === this.field) this.field.blur();
+        if (wasOpen) this._classes();
+    }
+
+    /** What's typed said to the party; at a level-up the box shuts after (left open, saying it too fast). */
+    send() {
+        const s = this.online.session;
+        if (!s) return;
+        const said = s.say(this.field.value);
+        if (said === 'tooFast') {
+            s.chat.note('Too fast: wait a moment.');
+            return;
+        }
+        if (said === 'sent' || said === 'empty') this.field.value = '';
+        if (this.mode === 'levelup') this.shut();
+    }
+}

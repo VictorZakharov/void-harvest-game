@@ -4,11 +4,14 @@
 // relay, and then only while the relay answers: the button hides while
 // the game's server is down)
 // and the lobby modal: create / quick match / join by code, then the
-// room roster with the room code, an invite button and Start for the host.
+// room: its code (copy, invite), a card a seat (name, colour, host,
+// ready), the party's chat (js/ui/ChatPanel.js), Ready for a guest and
+// Start for the host once every guest is ready.
 import { NetSession, MAX_ONLINE_PLAYERS } from './net/NetSession.js';
 import { getRoomsApi } from './net/rooms.js';
 import { escapeHtml, SEAT_COLORS, cleanColor } from './net/util.js';
 import { loadNickname, NICKNAME_MAX } from './net/nickname.js';
+import { ChatPanel } from './ui/ChatPanel.js';
 
 /** while the relay is up, how often the menu asks again, ms */
 const PROBE_UP_MS = 30000;
@@ -48,6 +51,7 @@ export class OnlineUI {
         const btn = this.el('online-btn');
         if (!rooms || rooms.available === false || !btn) return;
         this.rooms = rooms;
+        this.chatPanel = new ChatPanel(this.game, this);
         btn.onclick = () => this.open();
 
         this.el('online-create-btn').onclick = () => this.act('create');
@@ -87,8 +91,12 @@ export class OnlineUI {
         this.el('online-start-btn').onclick = () => {
             if (this.session) this.session.hostStart();
         };
+        this.el('online-ready-btn').onclick = () => {
+            if (this.session) this.session.setReady(!this.session.ready);
+        };
         this.el('online-leave-btn').onclick = () => this.leaveRoom();
         this.el('online-invite-btn').onclick = () => this.invite();
+        this.el('online-copy-btn').onclick = () => this.copyCode();
         this.el('close-online-modal').onclick = () => this.close();
 
         // A relay may be down: the button shows once it answers (watchRelay)
@@ -160,6 +168,7 @@ export class OnlineUI {
             this.session = new NetSession(this.game, this.rooms);
             this.session.onChange = () => this.render();
             this.session.onNotice = (text) => { this.notice = text; this.render(); };
+            if (this.chatPanel) this.chatPanel.attach(this.session.chat);
         }
         return this.session;
     }
@@ -196,6 +205,23 @@ export class OnlineUI {
         try { shared = await room.invite(); } catch (e) { shared = false; }
         this.notice = shared ? 'Invite link shared.' : `Share the code ${room.code} with your friends.`;
         this.render();
+    }
+
+    async copyCode() {
+        const room = this.session && this.session.room;
+        if (!room) return;
+        let copied = false;
+        try {
+            await navigator.clipboard.writeText(room.code);
+            copied = true;
+        } catch (e) { copied = false; }
+        this.notice = copied ? `Room code ${room.code} copied.` : `Share the code ${room.code} with your friends.`;
+        this.render();
+    }
+
+    /** Every frame: the chat follows where it may show (js/ui/ChatPanel.js). */
+    tick() {
+        if (this.chatPanel) this.chatPanel.tick();
     }
 
     leaveRoom() {
@@ -241,6 +267,7 @@ export class OnlineUI {
         if (!menu || !roomEl) return;
 
         menu.classList.toggle('hidden', !!room);
+        this.el('online-modal').querySelector('.modal-content').classList.toggle('in-room', !!room);
         roomEl.classList.toggle('hidden', !room);
         ['online-create-btn', 'online-quick-btn', 'online-join-btn'].forEach(id => {
             this.el(id).disabled = this.busy;
@@ -249,34 +276,71 @@ export class OnlineUI {
         if (room) {
             this.el('online-code').textContent = room.code;
             const players = s.lobbyPlayers;
-            const rows = [];
-            for (let i = 0; i < MAX_ONLINE_PLAYERS; i++) {
+            const max = (room.info && room.info.maxPlayers) || MAX_ONLINE_PLAYERS;
+            const seats = Math.min(MAX_ONLINE_PLAYERS, Math.max(max, players.length));
+            this.el('online-count').textContent = `${players.length}/${seats}`;
+            const cards = [];
+            for (let i = 0; i < seats; i++) {
                 const p = players[i];
                 if (!p) {
-                    rows.push('<div class="online-slot empty"><span class="online-dot"></span><span class="online-name">Open slot</span></div>');
+                    cards.push(`
+                    <div class="online-card empty">
+                        <span class="online-card-seat">P${i + 1}</span>
+                        <span class="online-card-id">
+                            <span class="online-card-name">Open slot</span>
+                            <span class="online-card-sub">Share the code to fill it</span>
+                        </span>
+                    </div>`);
                     continue;
                 }
                 const color = s.colorOf(p);
+                const you = p.id === room.self.id;
+                const ready = s.readyOf(p);
                 const tags = [];
-                if (p.host) tags.push('<span class="online-tag">Host</span>');
-                if (p.id === room.self.id) tags.push('<span class="online-tag you">You</span>');
-                if (p.away) tags.push('<span class="online-tag away">Reconnecting</span>');
-                rows.push(`
-                    <div class="online-slot" style="--seat-color:${color}">
-                        <span class="online-dot"></span>
-                        <span class="online-name">${escapeHtml(s.displayName(p))}</span>
-                        ${tags.join('')}
+                if (you) tags.push('<span class="online-tag you">You</span>');
+                let state;
+                if (p.away) state = '<span class="online-card-state away">Reconnecting</span>';
+                else if (p.host) state = '<span class="online-card-state host">Host</span>';
+                else if (ready) state = '<span class="online-card-state ready">Ready</span>';
+                else state = '<span class="online-card-state waiting">Not ready</span>';
+                const cls = ['online-card', you ? 'you' : '', p.host ? 'host' : '', ready ? 'ready' : '', p.away ? 'away' : '']
+                    .filter(Boolean).join(' ');
+                cards.push(`
+                    <div class="${cls}" style="--seat-color:${color}">
+                        <span class="online-card-seat">P${i + 1}</span>
+                        <span class="online-card-id">
+                            <span class="online-card-name">${escapeHtml(s.displayName(p))}</span>
+                            <span class="online-card-tags">${tags.join('')}</span>
+                        </span>
+                        ${state}
                     </div>`);
             }
-            this.el('online-roster').innerHTML = rows.join('');
+            this.el('online-roster').innerHTML = cards.join('');
             const me = players.find(p => p.id === room.self.id);
             const colorInput = this.el('online-color-input');
             if (me && colorInput && document.activeElement !== colorInput) colorInput.value = s.colorOf(me);
             const isHost = s.isHost;
-            this.el('online-start-btn').classList.toggle('hidden', !isHost);
-            this.el('online-start-btn').disabled = !s.canStart();
-            this.el('online-wait').classList.toggle('hidden', isHost);
+            const startBtn = this.el('online-start-btn');
+            startBtn.classList.toggle('hidden', !isHost);
+            startBtn.disabled = !s.canStart();
+            const readyBtn = this.el('online-ready-btn');
+            readyBtn.classList.toggle('hidden', isHost);
+            readyBtn.classList.toggle('on', s.ready);
+            readyBtn.setAttribute('aria-pressed', String(s.ready));
+            readyBtn.textContent = s.ready ? 'Ready ✓' : 'Ready';
+            // What the room waits for, said under the buttons
+            let wait = '';
+            if (isHost) {
+                const unready = players.filter(p => !s.readyOf(p)).map(p => s.displayName(p));
+                if (unready.length) wait = `Waiting for ${unready.join(', ')} to get ready…`;
+            } else {
+                wait = s.ready ? 'Waiting for the host to start…' : 'Press Ready when you are set.';
+            }
+            const waitEl = this.el('online-wait');
+            waitEl.textContent = wait;
+            waitEl.classList.toggle('hidden', !wait);
         }
+        if (this.chatPanel) this.chatPanel.tick();
 
         const status = this.el('online-status');
         status.textContent = this.notice || '';

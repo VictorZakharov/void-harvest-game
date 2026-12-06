@@ -10,7 +10,13 @@
 //  - who may send rosters and refusals: the room's host alone
 //  - who left: a dropped connection leaves its rooms as if it said so
 //  - which public room a quick match joins: from the rooms' size and lock
+//  - what chat it carries (js/net/chatRules.mjs, after Last Stand's): a
+//    line is `{ t: 'chat', text }` to the whole room, its text a string no
+//    longer than the wire allows, each connection held to the games' own
+//    burst; anything else that says it is chat is dropped, and a line goes
+//    on with nothing but its text
 import { encodeFrame } from '../js/net/relayFrame.mjs';
+import { ChatBurst, chatOnWire, isChatMessage } from '../js/net/chatRules.mjs';
 
 export const CODE = /^[A-Z]{5}$/;
 /** the most players a room seats (the game's own is 4), and connections it holds while they join */
@@ -29,6 +35,11 @@ export class Relay {
         this.maxRooms = opts.maxRooms || 1000;
         this.rooms = new Map();
         this.clients = new Set();
+        /** each connection's chat lines within the burst (`now` is a test's clock) */
+        this.chat = new ChatBurst();
+        this.now = opts.now || (() => Date.now());
+        /** chat lines refused (over the burst, malformed or to one player) */
+        this.chatDropped = 0;
     }
 
     /** A new connection: `send(bytes)` delivers a frame to it. Says hello with its id. */
@@ -42,6 +53,7 @@ export class Relay {
     /** The connection dropped: it leaves every room it was in. */
     disconnect(client) {
         if (!this.clients.delete(client)) return;
+        this.chat.forget(client.id);
         for (const code of [...client.rooms]) this._leave(client, code);
     }
 
@@ -61,7 +73,7 @@ export class Relay {
     }
 
     stats() {
-        return { rooms: this.rooms.size, players: this.clients.size };
+        return { rooms: this.rooms.size, players: this.clients.size, chatDropped: this.chatDropped };
     }
 
     _to(client, head, payload) {
@@ -132,7 +144,14 @@ export class Relay {
         if (!room) return;
         const out = { kind: 'msg', code: room.code, from: client.id };
         if (payload) out.bin = 1;
-        else out.data = head.data;
+        else if (isChatMessage(head.data)) {
+            // Chat: to the whole room, text only, within the burst
+            if (head.to != null || !chatOnWire(head.data) || !this.chat.allow(client.id, this.now())) {
+                this.chatDropped++;
+                return;
+            }
+            out.data = { t: 'chat', text: head.data.text };
+        } else out.data = head.data;
         if (head.to != null) {
             const to = [...room.members].find(m => m.id === head.to);
             if (to && to !== client) this._to(to, out, payload);

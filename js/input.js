@@ -38,6 +38,8 @@ export class InputHandler {
         });
 
         window.addEventListener('keydown', (e) => {
+            // Typing in a text field (a name, a room code, the chat) is never the game's
+            if (e.target instanceof Element && e.target.closest('input[type="text"], input:not([type]), textarea, [contenteditable]')) return;
             this.keys[e.key.toLowerCase()] = true;
             this.codes[e.code] = true;
             if (e.key === 'Escape') this.escapePressed = true;
