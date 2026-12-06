@@ -78,6 +78,7 @@ export class GameSessionManager {
         audio.sfx.runStart();
         game.lastTime = performance.now();
         this.applyCustomSkills();
+        if (game.cassette) game.cassette.onRunStart();
 
         // Autoshoot State (Refresh on start)
         if (game.trainingMode) {
@@ -377,6 +378,7 @@ export class GameSessionManager {
         game.stats.finalWave = game.wave;
         game.stats.survived = false;
         game.ui.showGameOverStats(earned);
+        if (game.cassette) game.cassette.onRunEnd(false);
     }
 
     win() {
@@ -404,6 +406,7 @@ export class GameSessionManager {
         game.stats.finalWave = game.wave;
         game.stats.survived = true;
         game.ui.showGameOverStats(earned, true);
+        if (game.cassette) game.cassette.onRunEnd(true);
     }
 }
 

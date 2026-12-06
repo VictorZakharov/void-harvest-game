@@ -22,8 +22,11 @@ export function showGameOverStats(game, dom, souls, isVictory = false) {
         if (container) {
             container.innerHTML = html;
             attachEventListeners(game, container);
+            fillCassettePanel(game, game.cassette && game.cassette.lastResult);
         }
     };
+    // The run's scores reach Cassette after the screen shows: the panel fills in then
+    if (game.cassette) game.cassette.onResult = (result) => fillCassettePanel(game, result);
 
     // Initial render — the entrance plays only on this first reveal;
     // re-shows (e.g. returning from Upgrades) skip it
@@ -188,6 +191,8 @@ function renderSummaryView(game, souls, isVictory) {
                 <span class="go-value">${game.totalSouls}</span>
             </div>
         </div>
+        ${game.cassette && game.cassette.enabled && !game.isCustomGame && !game.trainingMode
+            ? '<div class="go-panel go-cassette" id="go-cassette" hidden></div>' : ''}
         ${game.isCustomGame ? '<p class="go-custom-warning">⚠️ Custom Game: No souls banked.</p>' : ''}
 
         <div class="go-actions">
@@ -300,4 +305,44 @@ function renderStatsView(game, prevStats, souls, isVictory) {
     `;
 
     return html;
+}
+
+// ==================== CASSETTE LEADERBOARD PANEL ====================
+
+const escapeHtml = (t) => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/** A player without a @username: "player" and the last four of their id (Cassette's advice). */
+const playerName = (p) => p && p.username ? '@' + p.username : 'player ' + String(p && p.id || '').slice(-4);
+
+/**
+ * The game-over panel of the run's board (js/cassette/CassetteProgress.js): its top three, the player's
+ * best and rank, and the trophies the run earned. Rows hold their places while the board loads.
+ */
+function fillCassettePanel(game, r) {
+    const el = document.getElementById('go-cassette');
+    if (!el) return;
+    if (!r) { el.hidden = true; return; }
+    el.hidden = false;
+    const rows = [0, 1, 2].map(i => {
+        const e = r.top[i];
+        if (r.loading || !e) {
+            return `<div class="go-row go-board-row empty"><span>#${i + 1} <span class="go-board-name">${r.loading ? '…' : '—'}</span></span><span class="go-value">—</span></div>`;
+        }
+        return `<div class="go-row go-board-row"><span>#${e.rank} <span class="go-board-name">${escapeHtml(playerName(e.player))}</span></span><span class="go-value">${e.score.toLocaleString()}</span></div>`;
+    }).join('');
+    let you;
+    if (r.loading) {
+        you = `<div class="go-row go-board-you"><span>This run</span><span class="go-value">${r.score.toLocaleString()}</span></div>`;
+    } else if (!r.signedIn) {
+        you = `<div class="go-row go-board-you"><span>This run <span class="go-value">${r.score.toLocaleString()}</span></span><button id="go-cassette-signin" class="btn go-board-signin">Sign in to post it</button></div>`;
+    } else {
+        const rank = r.rank ? `#${r.rank}` : '';
+        you = `<div class="go-row go-board-you"><span>You ${rank} · this run ${r.score.toLocaleString()}</span><span class="go-value">best ${(r.best ?? r.score).toLocaleString()}</span></div>`;
+    }
+    const trophies = r.newTrophies.length
+        ? `<div class="go-board-trophies"><span class="go-board-trophies-label">New trophies</span>${r.newTrophies.map(t => `<span class="go-trophy">${escapeHtml(t)}</span>`).join('')}</div>`
+        : '';
+    el.innerHTML = `<div class="go-panel-title">Leaderboard · ${escapeHtml(r.boardTitle)}</div>${rows}${you}${trophies}`;
+    const btn = el.querySelector('#go-cassette-signin');
+    if (btn) btn.onclick = () => game.cassette.signIn();
 }

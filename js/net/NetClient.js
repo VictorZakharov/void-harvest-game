@@ -227,6 +227,8 @@ export class NetClient {
             if (wasDowned && !p.isDowned) {
                 audio.sfx.revive();
                 g.particleManager.create(p.x, p.y, '#00ff00', 30);
+                // Up while this guest was holding E on them: Cassette's No One Left Behind trophy
+                if (this.reviveTarget === p.netSeat && g.cassette) g.cassette.onRevive();
             }
             if (p.visuals) {
                 const progress = p.isDowned && p.canBeRevived ? p.reviveProgress / REVIVE_TIME : 0;

@@ -31,7 +31,9 @@ test('the Cassette build loads the SDK first and ships its manifest', { timeout:
     assert.ok(tag > 0);
     assert.ok(!/<script/.test(head.slice(0, tag)), 'with no script before it');
     const manifest = JSON.parse(readFileSync(join(b.dir, 'cassette.json'), 'utf8'));
-    assert.deepEqual(manifest, { entry: 'index.html', player: { handle: 'top-left' } }, 'Cassette\'s controls tab is off the minimap');
+    const progress = JSON.parse(readFileSync(new URL('../../js/cassette/progress.json', import.meta.url), 'utf8'));
+    assert.deepEqual(manifest, { entry: 'index.html', player: { handle: 'top-left' }, ...progress },
+        'Cassette\'s controls tab is off the minimap, and the boards and trophies are declared');
     assert.ok(existsSync(join(b.dir, 'index.html')));
     assert.ok(!b.bundle.includes('void-harvest-local-rooms'), 'LocalRooms is not bundled');
     assert.ok(b.bundle.includes('__cassetteClient'), 'online play uses the Cassette client');

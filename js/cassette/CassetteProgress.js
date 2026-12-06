@@ -1,0 +1,258 @@
+// Cassette's leaderboards, achievements, analytics events, frame-rate sections and bug-report state
+// (https://cassette.gg/agents/runtime-sdk.md §4). The boards and trophies are declared in
+// progress.json, which webpack.config.js also copies into cassette.json.
+//
+// Only the Cassette build has a client; elsewhere every call here does nothing. Custom games and
+// training are left out of boards and trophies (their skills and spawns are chosen by hand).
+// A score or trophy Cassette didn't take (signed out, offline, over a limit) is kept in storage
+// and sent again when the player signs in and after the next run.
+
+/* global __CASSETTE__ */
+import PROGRESS from './progress.json';
+import { runResults, sectionName } from './results.js';
+
+const PENDING_KEY = 'vh_cassette_pending';
+const BOARD_TITLES = Object.fromEntries(PROGRESS.leaderboards.map(b => [b.id, b.title]));
+const TROPHY_TITLES = Object.fromEntries(PROGRESS.achievements.map(a => [a.id, a.title]));
+
+export class CassetteProgress {
+    constructor(game) {
+        this.game = game;
+        this.client = (__CASSETTE__ && window.__cassetteClient) || null;
+        this.sdk = (__CASSETTE__ && window.Cassette) || null;
+        this.section = null;
+        this.run = null;
+        this.lastResult = null;
+        this.onResult = null; // the game-over panel's refresh
+        if (!this.client) return;
+
+        if (typeof this.sdk.onBugReport === 'function') this.sdk.onBugReport(() => this.bugState());
+        if (typeof this.client.on === 'function') {
+            this.client.on('player', (p) => { if (p) this.flush(); });
+        }
+        // The game loop starts with the first run: until then, the menu
+        this.setSection('menu');
+        this.flush();
+    }
+
+    setSection(name) {
+        if (name === this.section) return;
+        this.section = name;
+        if (typeof this.sdk.section === 'function') this.sdk.section(name);
+    }
+
+    get enabled() { return !!this.client; }
+
+    track(name, props) {
+        if (this.sdk && typeof this.sdk.track === 'function') this.sdk.track(name, props);
+    }
+
+    /** Every update: names the frame-rate section and earns the in-run trophies. */
+    tick() {
+        if (!this.client) return;
+        const g = this.game;
+        const coop = !!(g.net || g.isMultiplayer);
+        this.setSection(sectionName(g.state, g.wave, coop));
+        const run = this.run;
+        if (!run || !run.ranked || g.state !== 'playing') return;
+        if (g.wave >= 5 && !run.untouchableDone) {
+            run.untouchableDone = true;
+            if (!this.localPlayers().some(p => p.wasHurt)) this.unlock('untouchable');
+        }
+        if (g.wave >= 10 && !run.wave10) { run.wave10 = true; this.unlock('wave-10'); }
+        if (g.wave >= 25 && !run.wave25) { run.wave25 = true; this.unlock('wave-25'); }
+    }
+
+    /** The players this browser plays: both in local 2P, one online. */
+    localPlayers() {
+        const g = this.game;
+        if (g.net) return g.player ? [g.player] : [];
+        return g.players && g.players.length ? g.players : (g.player ? [g.player] : []);
+    }
+
+    onRunStart() {
+        if (!this.client) return;
+        const g = this.game;
+        const coop = !!(g.net || g.isMultiplayer);
+        const custom = !!g.isCustomGame, training = !!g.trainingMode;
+        this.run = { ranked: !custom && !training, coop, earned: new Set() };
+        this.lastResult = null;
+        this.track('run_start', {
+            biome: g.currentBiome ? g.currentBiome.id : 'unknown',
+            mode: g.net ? 'online' : (g.isMultiplayer ? 'local-coop' : 'solo'),
+            custom, training,
+        });
+    }
+
+    onSkillPicked(skill, level) {
+        if (!this.client) return;
+        this.track('skill_pick', { skill: skill.id, level });
+        // A one-level skill (Extra Choice) is no feat: mastery is a full ladder climbed
+        if (this.run && this.run.ranked && skill.maxLevel > 1 && level >= skill.maxLevel) this.unlock('mastery');
+    }
+
+    /** A downed partner was brought back by a player of this browser. */
+    onRevive() {
+        if (this.run && this.run.ranked) this.unlock('lifeline');
+    }
+
+    /** GameSessionManager.gameOver()/win(): posts the scores and trophies, then refreshes the panel. */
+    async onRunEnd(victory) {
+        if (!this.client) return;
+        const g = this.game;
+        if (g.ui && typeof g.ui.hideTrophyToast === 'function') g.ui.hideTrophyToast();
+        const run = this.run || { coop: !!(g.net || g.isMultiplayer), earned: new Set() };
+        const res = runResults({
+            victory, wave: g.wave, kills: g.kills, gameTime: g.gameTime,
+            biomeId: g.currentBiome && g.currentBiome.id, biomeName: g.currentBiome && g.currentBiome.name,
+            coop: run.coop, custom: !!g.isCustomGame, training: !!g.trainingMode,
+        });
+        this.track('run_end', {
+            victory, wave: g.wave, kills: g.kills, level: g.player ? g.player.level : 0,
+            seconds: Math.floor(g.gameTime / 60), biome: g.currentBiome ? g.currentBiome.id : 'unknown',
+            mode: g.net ? 'online' : (g.isMultiplayer ? 'local-coop' : 'solo'),
+            cause: (!victory && g.player && g.player.killedBy) || 'none',
+            custom: !!g.isCustomGame,
+        });
+        this.run = null;
+        if (!res.ranked) { this.lastResult = null; return; }
+
+        const board = res.coop ? 'kills-coop' : 'kills-solo';
+        const result = {
+            board, boardTitle: BOARD_TITLES[board], score: res.scores[board],
+            best: null, rank: null, top: [], signedIn: !!this.client.player, loading: true,
+            newTrophies: [...run.earned].map(id => TROPHY_TITLES[id]).filter(Boolean),
+        };
+        this.lastResult = result;
+        this.refresh();
+
+        for (const id of res.trophies) await this.unlock(id);
+        for (const [id, score] of Object.entries(res.scores)) {
+            const got = await this.submit(id, score, res.meta);
+            if (id === board && got) { result.best = got.best; result.rank = got.rank; }
+        }
+        try { result.top = await this.client.leaderboards.top(board, 3) || []; } catch { result.top = []; }
+        result.signedIn = !!this.client.player;
+        result.loading = false;
+        this.refresh();
+        this.flush();
+    }
+
+    refresh() {
+        if (this.onResult) this.onResult(this.lastResult);
+    }
+
+    /** The Sign in button on the game-over panel: the sheet, then what was kept is sent. */
+    async signIn() {
+        if (!this.client || typeof this.client.signIn !== 'function') return;
+        const p = await this.client.signIn();
+        if (!p) return;
+        await this.flush();
+        const r = this.lastResult;
+        if (r) {
+            try {
+                const near = await this.client.leaderboards.around(r.board, 1) || [];
+                const mine = near.find(e => e.player && e.player.id === p.id);
+                if (mine) { r.best = mine.score; r.rank = mine.rank; }
+                r.top = await this.client.leaderboards.top(r.board, 3) || r.top;
+            } catch { /* the panel keeps what it had */ }
+            r.signedIn = true;
+            this.refresh();
+        }
+    }
+
+    async unlock(id) {
+        if (!this.client) return null;
+        let got = null;
+        try { got = await this.client.achievements.unlock(id); } catch { got = null; }
+        if (!got) { this.keep({ trophy: id }); return null; }
+        if (got.new) {
+            // In a run a toast says so; at its end the game-over panel lists it
+            if (this.run) { this.run.earned.add(id); this.toast(TROPHY_TITLES[id]); }
+            else if (this.lastResult) this.lastResult.newTrophies.push(TROPHY_TITLES[id]);
+        }
+        return got;
+    }
+
+    async submit(id, score, meta) {
+        if (!this.client) return null;
+        let got = null;
+        try { got = await this.client.leaderboards.submit(id, score, meta); } catch { got = null; }
+        if (!got) this.keep({ board: id, score, meta });
+        return got;
+    }
+
+    /** Keeps what Cassette didn't take: a board's best score and each trophy, once. */
+    keep(item) {
+        const p = this.pending();
+        if (item.trophy) {
+            if (!p.trophies.includes(item.trophy)) p.trophies.push(item.trophy);
+        } else {
+            const was = p.scores[item.board];
+            if (!was || item.score > was.score) p.scores[item.board] = { score: item.score, meta: item.meta };
+        }
+        try { localStorage.setItem(PENDING_KEY, JSON.stringify(p)); } catch { /* storage full or blocked */ }
+    }
+
+    pending() {
+        try {
+            const p = JSON.parse(localStorage.getItem(PENDING_KEY) || 'null');
+            if (p && Array.isArray(p.trophies) && p.scores && typeof p.scores === 'object') return p;
+        } catch { /* a damaged entry is dropped */ }
+        return { trophies: [], scores: {} };
+    }
+
+    /** Sends what was kept, when someone is signed in; a second call joins the one under way. */
+    flush() {
+        if (!this.client || !this.client.player) return Promise.resolve();
+        if (!this.flushing) this.flushing = this.sendKept().finally(() => { this.flushing = null; });
+        return this.flushing;
+    }
+
+    async sendKept() {
+        const p = this.pending();
+        if (!p.trophies.length && !Object.keys(p.scores).length) return;
+        localStorage.removeItem(PENDING_KEY);
+        // Unlocks are capped at 60 a minute: ours are few, so they go at once
+        for (const id of p.trophies) {
+            if (!TROPHY_TITLES[id]) continue;
+            const got = await this.client.achievements.unlock(id).catch(() => null);
+            if (!got) this.keep({ trophy: id });
+            else if (got.new) this.toast(TROPHY_TITLES[id]);
+        }
+        for (const [board, { score, meta }] of Object.entries(p.scores)) {
+            if (!BOARD_TITLES[board]) continue;
+            const got = await this.client.leaderboards.submit(board, score, meta).catch(() => null);
+            if (!got) this.keep({ board, score, meta });
+        }
+    }
+
+    toast(title) {
+        if (!title || !this.game.ui || typeof this.game.ui.showTrophyToast !== 'function') return;
+        this.game.ui.showTrophyToast(title);
+    }
+
+    /** What a bug report from Cassette's play bar carries of the game. */
+    bugState() {
+        const g = this.game;
+        const p = g.player;
+        return {
+            state: g.state,
+            mode: g.net ? 'online' : (g.isMultiplayer ? 'local-coop' : 'solo'),
+            biome: g.currentBiome ? g.currentBiome.id : null,
+            weather: g.weatherSystem ? g.weatherSystem.activeType : null,
+            wave: g.wave,
+            seconds: Math.floor((g.gameTime || 0) / 60),
+            kills: g.kills,
+            enemies: g.enemies ? g.enemies.filter(e => !e.isDying).length : 0,
+            level: p ? p.level : null,
+            health: p ? Math.round(p.health) + '/' + Math.round(p.maxHealth) : null,
+            skills: p && p.skills ? { ...p.skills } : {},
+            custom: !!g.isCustomGame,
+            training: !!g.trainingMode,
+            speed: g.timeScale,
+            touch: !!(g.touchControls && g.touchControls.active),
+            fps: g.fps || null,
+        };
+    }
+}

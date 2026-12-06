@@ -1,0 +1,42 @@
+// What a run earned on Cassette's boards and trophies, from its end state alone, and the frame-rate
+// section names. No browser or webpack needed: tests/unit/cassetteResults.test.mjs runs it in Node.
+
+const BIOME_WINS = { neutral: 'win-plains', snow: 'win-tundra', desert: 'win-wasteland' };
+// The boards' bounds in progress.json (a unit test holds them equal). A run spawns one enemy per
+// spawn tick, at most about 890 in its 10 minutes, so no honest run passes 1000 kills.
+export const KILLS_MAX = 1000;
+export const SURVIVAL_MAX = 600000; // the full 10 minutes, in ms
+
+/** gameTime counts 60 units per HUD second. */
+const runMs = (gameTime) => Math.round(gameTime / 60 * 1000);
+
+/**
+ * What a run earned, from its end state alone (pure, unit-tested).
+ * @returns {{ ranked: boolean, coop: boolean, scores: Object<string, number>, trophies: string[], meta: string }}
+ */
+export function runResults({ victory, wave, kills, gameTime, biomeId, biomeName, coop, custom, training }) {
+    const ranked = !custom && !training;
+    if (!ranked) return { ranked, coop, scores: {}, trophies: [], meta: '' };
+    const scores = {
+        [coop ? 'kills-coop' : 'kills-solo']: Math.max(0, Math.min(KILLS_MAX, Math.floor(kills))),
+        survival: Math.max(0, Math.min(SURVIVAL_MAX, runMs(gameTime))),
+    };
+    const trophies = [];
+    if (wave >= 10) trophies.push('wave-10');
+    if (wave >= 25) trophies.push('wave-25');
+    if (kills >= 500) trophies.push('kills-500');
+    if (victory) {
+        trophies.push('survivor');
+        if (BIOME_WINS[biomeId]) trophies.push(BIOME_WINS[biomeId]);
+        if (coop) trophies.push('coop-win');
+    }
+    const meta = `${biomeName || ''} · ${victory ? 'survived' : `wave ${wave}`}`.trim();
+    return { ranked, coop, scores, trophies, meta };
+}
+
+/** Frame-rate section for a moment of the game: `menu`, `solo.wave-7`, `coop.wave-12`. */
+export function sectionName(state, wave, coop) {
+    // Level-ups and the pause menu are 'paused', Quick Freeze is 'frozen': still the run's section
+    if (state !== 'playing' && state !== 'paused' && state !== 'frozen') return 'menu';
+    return `${coop ? 'coop' : 'solo'}.wave-${wave}`;
+}
