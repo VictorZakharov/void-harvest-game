@@ -12,6 +12,7 @@ import { audio } from './audio/index.js';
 import { escapeHtml } from './net/util.js';
 import { canvasRect as readCanvasRect } from './ui/canvasRect.js';
 import { OnlineUI } from './ui-online.js';
+import { FpsCounter } from './ui/FpsCounter.js';
 
 export class UIManager {
   constructor(game) {
@@ -30,6 +31,7 @@ export class UIManager {
     this.setupEventHandlers();
     this.setupSpeedControls();
     this.setupSoundControls();
+    this.setupFpsCounter();
     this.setupMainParallax();
     this.setupSpeedControls();
     this.setupMainParallax();
@@ -124,6 +126,21 @@ export class UIManager {
       if (this.showStatusMessage && this.game.state === 'playing') {
         this.showStatusMessage(audio.muted ? '[M] Sound: OFF' : '[M] Sound: ON', 1500);
       }
+    });
+  }
+
+  // The frame-rate readout, off until the pause menu's Show FPS box is ticked (kept in metaProgress)
+  setupFpsCounter() {
+    this.fpsCounter = new FpsCounter(this.dom.fpsCounter);
+    const box = document.getElementById('show-fps-check');
+    const on = !!this.game.metaProgress.showFps;
+    this.fpsCounter.setEnabled(on);
+    if (!box) return;
+    box.checked = on;
+    box.addEventListener('change', () => {
+      this.fpsCounter.setEnabled(box.checked);
+      this.game.metaProgress.showFps = box.checked;
+      this.game.saveMetaProgress();
     });
   }
 

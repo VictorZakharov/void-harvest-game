@@ -112,7 +112,7 @@
                 </div>
                 <div id="wave-icons"></div>
             </div>
-            <div id="fps-counter">FPS: 60</div>
+            <div id="fps-counter" class="hidden"></div>
 
             <!-- Minimap Radar -->
             <div id="minimap-container" class="hidden">
@@ -124,8 +124,6 @@
                 <div class="frozen-text">GAME FROZEN</div>
                 <div class="frozen-sub">MOVE OR ATTACK TO RESUME</div>
             </div>
-
-            <!-- FPS Counter Removed -->
 
             <!-- Pause Modal -->
             <div id="pause-modal" class="modal hidden">
@@ -171,6 +169,12 @@
                                 </div>
                                 <div class="sound-popover-hint"><span class="sound-key-hint">[M]</span> mutes all sound</div>
                             </div>
+                        </div>
+                    </div>
+                    <div class="pause-options">
+                        <div class="sci-fi-checkbox-wrapper">
+                            <input type="checkbox" id="show-fps-check" class="sci-fi-checkbox">
+                            <label for="show-fps-check" title="Frame rate, frame time and a graph of the last 15 seconds, top-left">Show FPS</label>
                         </div>
                     </div>
                     <button id="resume-btn" class="btn btn-large">Resume (ESC)</button>

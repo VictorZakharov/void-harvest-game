@@ -20,6 +20,12 @@
     margin-bottom: 20px;
 }
 
+.pause-options {
+    display: flex;
+    justify-content: center;
+    margin: -4px 0 24px;
+}
+
 .pause-stats-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;

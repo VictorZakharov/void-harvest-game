@@ -389,20 +389,11 @@ export class Game {
 
     audio.update(this, dt);
 
-    // --- FPS Calculation ---
-    if (!this.fpsTime) this.fpsTime = now;
-    if (!this.frames) this.frames = 0;
-
-    this.frames++;
-    if (now >= this.fpsTime + 1000) {
-      this.fps = this.frames; // Update FPS property for debug dump
-      if (this.ui && this.ui.updateFPS) this.ui.updateFPS(this.frames); // Update UI if method exists
-      else if (this.ui && this.ui.dom && this.ui.dom.fpsCounter) this.ui.dom.setText(this.ui.dom.fpsCounter, 'FPS: ' + this.frames);
-
-      this.frames = 0;
-      this.fpsTime = now;
+    // Frame rate (the pause menu's Show FPS readout; game.fps for the debug dump)
+    if (this.ui && this.ui.fpsCounter) {
+      this.ui.fpsCounter.frame(now);
+      this.fps = this.ui.fpsCounter.fps;
     }
-    // -----------------------
 
 
 
@@ -436,18 +427,6 @@ export class Game {
       this.perfStats.logic += (t2 - t1);
       this.perfStats.render += (t3 - t2);
       this.perfStats.count++;
-    }
-
-    // FPS Calculation
-    this.frameCount++;
-    this.fpsTimer = (this.fpsTimer || 0) + dt;
-    if (this.fpsTimer >= 500) { // Update every 500ms
-      const fps = Math.round((this.frameCount * 1000) / this.fpsTimer);
-      if (this.ui && this.ui.dom && this.ui.dom.fpsCounter) {
-        this.ui.dom.fpsCounter.textContent = `FPS: ${fps}`;
-      }
-      this.frameCount = 0;
-      this.fpsTimer = 0;
     }
 
     requestAnimationFrame(() => this.gameLoop());
