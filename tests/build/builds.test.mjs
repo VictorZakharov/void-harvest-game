@@ -64,3 +64,27 @@ test('the site\'s build (Dokci) opens rooms on its own server, with no Cassette 
     assert.ok(!b.bundle.includes('vh.wellscoped.dev'), 'not a relay named at build time');
     assert.ok(!b.bundle.includes('__cassetteClient'), 'the Cassette rooms lookup is compiled out');
 });
+
+test('the site\'s build installs as an app and keeps every file for offline play; Cassette\'s does not', { timeout: 240000 }, () => {
+    const b = build([], 'dist');
+    const head = b.html.slice(0, b.html.indexOf('</head>'));
+    assert.ok(head.includes('<link rel="manifest" href="manifest.webmanifest">'), 'the manifest is linked');
+    const manifest = JSON.parse(readFileSync(join(b.dir, 'manifest.webmanifest'), 'utf8'));
+    assert.equal(manifest.display, 'fullscreen');
+    assert.equal(manifest.orientation, 'landscape');
+    for (const icon of manifest.icons) assert.ok(existsSync(join(b.dir, icon.src)), `${icon.src} is in the build`);
+    assert.ok(manifest.icons.some(i => i.sizes === '512x512') && manifest.icons.some(i => i.sizes === '192x192'));
+    // The worker keeps every file of this build (but the source maps), and only those
+    const sw = readFileSync(join(b.dir, 'sw.js'), 'utf8');
+    const files = JSON.parse(sw.match(/FILES=(\[[^\]]*\])/)[1]);
+    const built = [];
+    const walk = (d, pre) => { for (const e of readdirSync(d, { withFileTypes: true })) e.isDirectory() ? walk(join(d, e.name), pre + e.name + '/') : built.push(pre + e.name); };
+    walk(b.dir, '');
+    const kept = built.filter(f => !/\.(map|LICENSE\.txt)$/.test(f) && f !== 'sw.js' && f !== 'index.html');
+    assert.deepEqual(files.slice().sort(), ['./', ...kept].sort(), 'the worker\'s list is the build');
+    assert.ok(b.bundle.includes('sw.js'), 'the page registers the worker');
+
+    const c = build(['--env', 'cassette'], 'dist-cassette');
+    assert.ok(!existsSync(join(c.dir, 'sw.js')) && !existsSync(join(c.dir, 'manifest.webmanifest')), 'no worker or manifest in Cassette\'s build');
+    assert.ok(!c.html.includes('manifest.webmanifest'));
+});

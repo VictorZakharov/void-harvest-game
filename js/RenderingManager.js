@@ -151,6 +151,15 @@ export class RenderingManager {
         }
     }
 
+    /** A point of the ground (game x, y) on the page, in client px; null before the camera exists. */
+    worldToClient(x, z) {
+        if (!this.camera3D || !this.canvas) return null;
+        if (!this._project) this._project = new THREE.Vector3();
+        const v = this._project.set(x, 0, z).project(this.camera3D);
+        const rect = this.canvas.getBoundingClientRect();
+        return { x: rect.left + (v.x + 1) / 2 * rect.width, y: rect.top + (1 - v.y) / 2 * rect.height };
+    }
+
     /**
      * Projects a 2D screen coordinate into a 3D world position on the ground plane.
      * @param {number} mouseX - Screen X coordinate.

@@ -117,6 +117,8 @@ Subsystems are encapsulated in managers to keep the main loop clean:
 ### 4. Componentized UI
 The UI is modularized into the `js/ui/` directory. Complex elements like stat-rows-with-tooltips are rendered via `UIStatItem.render()`, allowing for consistent styling and behavior across different modal screens.
 
+Phones and tablets: `js/ui/TouchControls.js` (sticks and buttons that drive `InputHandler`), `js/ui/ScreenFit.js` (menus and HUD fitted to any screen) and `js/ui/Pwa.js` with `scripts/pwa-plugin.js` (installable app, offline play). See AGENTS.md.
+
 ### 5. Procedural Generation
 To minimize asset load times and repository size, the game generates its own textures (`texture-generator.js`) and sprites (`sprites.js`) at runtime using HTML5 Canvas.
 

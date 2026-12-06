@@ -23,6 +23,8 @@ export class InputHandler {
 
         this.escapePressed = false;
         this.spacePressed = false;
+        // The touch move stick's pull on the screen (x right, y down, length 0..1): js/ui/TouchControls.js
+        this.stick = { x: 0, y: 0 };
 
         // Focus going elsewhere (another window, alt-tab, a hidden tab) takes
         // the key-ups with it: a key held as the window lost focus stayed
@@ -105,6 +107,12 @@ export class InputHandler {
         for (const c of Object.keys(this.codes)) this.codes[c] = false;
         this.mouseDown = false;
         this.rightMouseDown = false;
+        this.stick.x = this.stick.y = 0;
+    }
+
+    /** Puts the (virtual) mouse at a point of the page, as a mouse there would: the touch controls' aim and light. */
+    setPointerAt(clientX, clientY) {
+        this.updateMousePosition({ clientX, clientY }, this.canvas);
     }
 
     updateMousePosition(e, canvas) {

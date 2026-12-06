@@ -8,6 +8,9 @@ RUN npm ci --no-audit --no-fund
 COPY webpack.config.js index.html ./
 COPY js js
 COPY styles styles
+# the installable app: its manifest, icons and the plugin that makes sw.js
+COPY pwa pwa
+COPY scripts/pwa-plugin.js scripts/
 RUN npx webpack --mode production
 
 FROM node:24-alpine
