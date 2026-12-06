@@ -129,19 +129,24 @@ export class UIManager {
     });
   }
 
-  // The frame-rate readout, off until the pause menu's Show FPS box is ticked (kept in metaProgress)
+  // The frame-rate overlay: the pause menu's FPS pill picks its size (Off | Mini | Full), kept in metaProgress
   setupFpsCounter() {
     this.fpsCounter = new FpsCounter(this.dom.fpsCounter);
-    const box = document.getElementById('show-fps-check');
-    const on = !!this.game.metaProgress.showFps;
-    this.fpsCounter.setEnabled(on);
-    if (!box) return;
-    box.checked = on;
-    box.addEventListener('change', () => {
-      this.fpsCounter.setEnabled(box.checked);
-      this.game.metaProgress.showFps = box.checked;
+    const buttons = [...document.querySelectorAll('.fps-menu [data-fps]')];
+    const show = (size) => {
+      this.fpsCounter.setSize(size);
+      buttons.forEach(b => {
+        const on = b.dataset.fps === this.fpsCounter.size;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-checked', String(on));
+      });
+    };
+    show(this.game.metaProgress.fpsCounter || 'off');
+    buttons.forEach(b => b.addEventListener('click', () => {
+      show(b.dataset.fps);
+      this.game.metaProgress.fpsCounter = this.fpsCounter.size;
       this.game.saveMetaProgress();
-    });
+    }));
   }
 
   // The chevron half of each Sound pill opens a popover with both volume rows.

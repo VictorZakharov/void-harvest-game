@@ -206,6 +206,36 @@
     }
 }
 
+// Pause menu: [ FPS | Off | Mini | Full ] beside the Sound pill, the same pill, the size shown lit as the volume
+// buttons are (js/ui/FpsCounter.js, after Last Stand's Performance stats)
+.fps-menu {
+    @include hud.pill-group;
+
+    .btn {
+        @include hud.pill-segment(5px 10px, 14px);
+        min-width: 48px;
+
+        &.active {
+            background: v.$color-primary;
+            color: #1a1a2e;
+            text-shadow: none;
+        }
+    }
+
+    .fps-menu-label {
+        display: flex;
+        align-items: center;
+        padding: 5px 10px;
+        border-right: 1px solid rgba(v.$color-primary, 0.5);
+        font-family: v.$font-ui;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 2px;
+        color: rgba(v.$color-primary, 0.65);
+        background: rgba(0, 0, 0, 0.2);
+    }
+}
+
 // Pause menu: centered toggle, popover centered above it
 .sound-menu-pause .sound-popover {
     left: 50%;

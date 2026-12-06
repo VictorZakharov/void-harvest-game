@@ -15,15 +15,10 @@
 
 .pause-sound {
     display: flex;
-    flex-direction: column;
-    align-items: center;
-    margin-bottom: 20px;
-}
-
-.pause-options {
-    display: flex;
     justify-content: center;
-    margin: -4px 0 24px;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 20px;
 }
 
 .pause-stats-grid {

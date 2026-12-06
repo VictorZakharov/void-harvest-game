@@ -170,11 +170,12 @@
                                 <div class="sound-popover-hint"><span class="sound-key-hint">[M]</span> mutes all sound</div>
                             </div>
                         </div>
-                    </div>
-                    <div class="pause-options">
-                        <div class="sci-fi-checkbox-wrapper">
-                            <input type="checkbox" id="show-fps-check" class="sci-fi-checkbox">
-                            <label for="show-fps-check" title="Frame rate, frame time and a graph of the last 15 seconds, top-left">Show FPS</label>
+                        <!-- the frame-rate overlay's size (js/ui/FpsCounter.js), after Last Stand's Performance stats -->
+                        <div class="fps-menu" role="radiogroup" aria-label="FPS counter" title="Frame-rate overlay, top-left: Mini is the rate and its graph, Full adds frame times">
+                            <span class="fps-menu-label">FPS</span>
+                            <button type="button" class="btn btn-small" role="radio" data-fps="off">Off</button>
+                            <button type="button" class="btn btn-small" role="radio" data-fps="mini">Mini</button>
+                            <button type="button" class="btn btn-small" role="radio" data-fps="full">Full</button>
                         </div>
                     </div>
                     <button id="resume-btn" class="btn btn-large">Resume (ESC)</button>
