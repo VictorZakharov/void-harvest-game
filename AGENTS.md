@@ -50,6 +50,13 @@ The Pause Screen logic has been extracted from the generic modals file to improv
 - **Visuals**: `game.js/draw()` renders a blue vignette that grows with stacks.
 - **Logic**: `player.slowEffects` array.
 
+### 📱 Phones, tablets and the installable app
+-   **Touch** (`js/ui/TouchControls.js`): a phone or tablet starts in touch mode (`body.touch`), and the mode follows the last input (a touch on; mouse movement or a key off, but typing in a text box stays touch). The left thumb moves (`input.stick`, analog in `Player.update`), the right thumb aims and fires through the virtual mouse (`input.setPointerAt`), and with no aim the game fires by itself. Two fingers on one half zoom and turn. Local 2P is hidden on touch.
+-   **Fit** (`js/ui/ScreenFit.js`): `--hud` zooms the in-run HUD (1 at 1280x720 and up, 0.55 on a phone); each menu zooms only as far as it must to fit; the guide and custom game (full-height menus that scroll inside) take the screen's scale. A desktop window is untouched: `tests/e2e/touch.e2e.mjs` checks it.
+-   **Upright**: menus play upright; a run waits behind the turn notice until the phone turns (`game.turnHold`, off line only: online the run goes on).
+-   **PWA** (`scripts/pwa-plugin.js`, `js/ui/Pwa.js`, `pwa/`): the site's build only (not dev, not Cassette). `sw.js` precaches every built file but source maps; the page is network-first, so a deploy reaches players on their next load, with a "new version" toast for open pages. Test with `npm run build` and `node server/site.mjs --port <p> --public dist` (the dev server has no worker).
+-   **Tests**: `tests/e2e/touch.e2e.mjs` (real CDP touches at 844x390 and 384x832, with a canary). Check layouts at 844x390, 360x740, 384x832, 1180x820, 820x1180 and a desktop size.
+
 ## ⚡ Quick Task Cheatsheet
 
 ### "Add a new Skill"

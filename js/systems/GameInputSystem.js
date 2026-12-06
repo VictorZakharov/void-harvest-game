@@ -135,6 +135,9 @@ export class GameInputSystem {
             }
         });
 
+        // the touch move stick resumes as WASD does
+        if (this.input.stick && (this.input.stick.x || this.input.stick.y)) hasResumeInput = true;
+
         if (this.input.mouseDown) {
             const ignored = this.manualFreeze && this.ignoreMouse;
             if (!ignored) hasResumeInput = true;

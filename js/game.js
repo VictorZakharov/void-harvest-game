@@ -48,6 +48,8 @@ import { GameSessionManager } from './GameSessionManager.js';
 import { RunLoading } from './ui/RunLoading.js';
 import { warmStatusMessage } from './ShaderWarmup.js';
 import { GpuTimer } from './ui/GpuTimer.js';
+import { TouchControls } from './ui/TouchControls.js';
+import { ScreenFit } from './ui/ScreenFit.js';
 import { EnemyManager } from './entities/EnemyManager.js';
 import { audio } from './audio/index.js';
 
@@ -175,6 +177,10 @@ export class Game {
     this.resurrectionSystem = new ResurrectionSystem(this.particleManager);
     this.cameraSystem = new CameraSystem(this.rendering, this.input);
     this.gameInputSystem = new GameInputSystem(this);
+    // Phones and tablets: sticks and buttons that drive this.input (js/ui/TouchControls.js)
+    this.touchControls = new TouchControls(this);
+    // Menus and HUD fitted to the screen, phones and tablets included (js/ui/ScreenFit.js)
+    this.screenFit = new ScreenFit();
     this.levelUpEffect = new LevelUpEffectSystem(this, this.scene);
     this.skillCardEffect = new SkillCardEffectSystem(this);
     this.downedLevelUpDust = new DownedLevelUpDustSystem(this);
@@ -399,6 +405,7 @@ export class Game {
 
 
     // --- Input System Update ---
+    if (this.touchControls) this.touchControls.update();
     if (this.gameInputSystem) {
       this.gameInputSystem.update(dt);
     }
@@ -411,7 +418,8 @@ export class Game {
 
     let t1, t2, t3;
 
-    if (this.state === 'playing') {
+    // (a phone held upright mid-run: js/ui/TouchControls.js holdForTurn, off line only)
+    if (this.state === 'playing' && !(this.turnHold && !this.net)) {
       t1 = performance.now();
       this.update(dt);
       t2 = performance.now();

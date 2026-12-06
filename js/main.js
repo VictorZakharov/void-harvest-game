@@ -10,6 +10,7 @@ import '@fontsource/rajdhani/latin-600.css';
 import '@fontsource/rajdhani/latin-700.css';
 import '../styles/main.scss';
 import { Game } from './game.js';
+import { Pwa } from './ui/Pwa.js';
 
 /* global __CASSETTE__ */
 window.addEventListener('load', async () => {
@@ -27,6 +28,8 @@ window.addEventListener('load', async () => {
     }
 
     window.game = new Game();
+    // Installable app and offline play (site build only)
+    window.pwa = new Pwa();
 
     if (__CASSETTE__ && window.Cassette && typeof window.Cassette.started === 'function') {
         window.Cassette.started();

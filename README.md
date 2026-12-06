@@ -51,6 +51,15 @@ A twin-stick shooter roguelite built with vanilla JavaScript and Three.js, featu
 - **SPACE** - Quick Freeze
 - **M** - Mute/Unmute all sound
 
+On a phone or tablet (turned sideways):
+
+- **Left thumb** - Move
+- **Right thumb** - Aim and shoot (without it, the game aims and fires by itself)
+- **Two fingers** - Zoom and turn the camera
+- **Buttons on the right** - Freeze and pause
+
+The game installs as an app from the start screen's **Install** button and plays offline once installed.
+
 ## Development
 
 ### Setup

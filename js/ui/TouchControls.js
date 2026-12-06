@@ -1,0 +1,293 @@
+// Touch controls for phones and tablets, after Last Stand's (src/ui/touch.ts): they drive the same InputHandler the
+// keyboard and mouse do, so single player, local co-op and online co-op need no touch code of their own.
+//
+//   Left half:  a floating move stick, where the thumb lands. Analog: InputHandler.stick, read by Player as WASD is.
+//   Right half: an optional aim stick. Held, it aims, fires and points the light where it points (the virtual mouse
+//               at that spot, mouse button down). Let go, autoshoot aims at the nearest enemy and the light looks
+//               ahead the way the player last moved.
+//   Two fingers on the same half: pinch to zoom, twist to turn the camera (the mouse wheel and right drag).
+//   Buttons: pause and freeze (Esc and Space). In co-op the revive prompt is a button to hold (E).
+//
+// The mode follows the last input used: a touch turns it on (body.touch), a mouse move or a key turns it off, so a
+// touch laptop works both ways.
+
+const STICK_R = 56;       // stick travel (css px) at full speed
+const DEAD = 0.12;        // share of travel that's no movement / no aim
+const AIM_REACH = 0.32;   // how far from the player the aim and the light go, as a share of the screen's short side
+const LOOK_REACH = 0.22;  // how far ahead the light looks while only moving
+const TWIST_WAY = -1;     // the world turns with the fingers, as a map under them would
+const ZOOM_PER_PX = 0.02; // wheel steps per px of pinch
+
+export class TouchControls {
+    /** @param {import('../game.js').Game} game */
+    constructor(game) {
+        this.game = game;
+        this.input = game.input;
+        this.active = false;      // touch mode: the last input was a touch
+        this.move = null;         // { id, x0, y0, x, y }
+        this.aim = null;          // { id, x0, y0, x, y }
+        this.gesture = null;      // { a, b, dist, angle }: two fingers on one half
+        this.lookX = 0;           // the way the player last moved, on the screen (unit)
+        this.lookY = 0;
+        this.build();
+        this.listen();
+    }
+
+    build() {
+        const layer = document.createElement('div');
+        layer.id = 'touch-layer';
+        layer.innerHTML = `
+            <div class="touch-stick move"><div class="touch-knob"></div></div>
+            <div class="touch-stick aim"><div class="touch-knob"></div></div>
+            <div class="touch-buttons">
+                <button type="button" class="touch-btn" data-act="freeze" aria-label="Freeze time">
+                    <svg viewBox="0 0 24 24"><path d="M12 2v20M4 6l16 12M20 6L4 18" /></svg>
+                </button>
+                <button type="button" class="touch-btn" data-act="pause" aria-label="Pause">
+                    <svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" /></svg>
+                </button>
+            </div>`;
+        const turn = document.createElement('div');
+        turn.id = 'turn-notice';
+        turn.innerHTML = `
+            <svg viewBox="0 0 64 64" aria-hidden="true">
+                <rect class="phone" x="22" y="10" width="20" height="36" rx="3" />
+                <path class="arrow" d="M14 50a22 22 0 0 0 36 0M46 44l4 6-7 1" />
+            </svg>
+            <div class="turn-title">Turn your device sideways</div>
+            <div class="turn-sub">The run waits for you</div>`;
+        document.getElementById('game-container')?.appendChild(turn);
+        this.turnSub = turn.querySelector('.turn-sub');
+
+        // under the HUD and the modals (#ui-overlay takes no touches of its own, so they come through to here)
+        const overlay = document.getElementById('ui-overlay');
+        if (overlay) overlay.before(layer); else document.body.appendChild(layer);
+        this.layer = layer;
+        this.moveEl = layer.querySelector('.touch-stick.move');
+        this.aimEl = layer.querySelector('.touch-stick.aim');
+        layer.querySelector('[data-act="pause"]').addEventListener('click', () => { this.input.escapePressed = true; });
+        layer.querySelector('[data-act="freeze"]').addEventListener('click', () => { this.input.spacePressed = true; });
+        // A button's touch is its own: it never starts a stick under it
+        for (const b of layer.querySelectorAll('.touch-btn')) b.addEventListener('pointerdown', e => e.stopPropagation());
+
+        // Co-op revive: hold the prompt as the E key is held
+        const revive = document.getElementById('revive-prompt');
+        if (revive) {
+            const hold = (on) => (e) => { if (this.active) { this.input.keys.e = on; if (on) e.preventDefault(); } };
+            revive.addEventListener('pointerdown', hold(true));
+            for (const t of ['pointerup', 'pointercancel', 'pointerleave']) revive.addEventListener(t, hold(false));
+        }
+    }
+
+    // A phone held upright plays the menus as they are, but a run asks to be
+    // turned sideways: the notice covers it and, off line, holds it still
+    // until the phone turns (game.turnHold; online the run can't wait).
+    holdForTurn(playing) {
+        const hold = this.active && playing && window.innerHeight > window.innerWidth;
+        if (hold === !!this.game.turnHold) return;
+        this.game.turnHold = hold;
+        document.body.classList.toggle('turn-hold', hold);
+        if (hold) {
+            this.releaseAll();
+            this.turnSub.textContent = this.game.net ? 'The others play on' : 'The run waits for you';
+            // Allowed only in full screen, and never on iPhones: a bonus where it works
+            screen.orientation?.lock?.('landscape').catch(() => {});
+        }
+    }
+
+    listen() {
+        // The mode follows the last input
+        window.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') this.setActive(true); }, true);
+        window.addEventListener('mousemove', (e) => {
+            // (a touch also sends compatibility mouse events, without movement)
+            if (e.movementX || e.movementY) this.setActive(false);
+        });
+        window.addEventListener('keydown', (e) => {
+            // (typing a name on a phone's own keyboard is still touch play)
+            if (!e.target.closest?.('input, textarea')) this.setActive(false);
+        });
+
+        const layer = this.layer;
+        layer.addEventListener('pointerdown', (e) => this.down(e));
+        layer.addEventListener('pointermove', (e) => this.moved(e));
+        for (const t of ['pointerup', 'pointercancel']) layer.addEventListener(t, (e) => this.up(e));
+        // no long-press menu, text selection or double-tap zoom on the play area
+        layer.addEventListener('contextmenu', (e) => e.preventDefault());
+
+        // A phone or tablet starts in touch mode, so its first screen shows touch controls
+        if (matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches) this.setActive(true);
+    }
+
+    setActive(on) {
+        if (this.active === on) return;
+        this.active = on;
+        document.body.classList.toggle('touch', on);
+        if (on) {
+            // Touch play aims by itself unless the aim stick is held (it isn't saved: the desktop choice stays)
+            this.savedAutoshoot = this.game.autoshootEnabled;
+            this.game.autoshootEnabled = true;
+            // Local 2P needs a keyboard or a pad each: the custom game's box (hidden on touch) goes off
+            const twoP = document.getElementById('custom-2p-check');
+            if (twoP && twoP.checked) { twoP.checked = false; twoP.dispatchEvent(new Event('change')); }
+        } else {
+            this.releaseAll();
+            if (this.savedAutoshoot !== undefined) this.game.autoshootEnabled = this.savedAutoshoot;
+        }
+    }
+
+    releaseAll() {
+        this.move = this.aim = this.gesture = null;
+        this.input.stick.x = this.input.stick.y = 0;
+        this.input.mouseDown = false;
+        this.input.keys.e = false;
+        this.moveEl.classList.remove('on');
+        this.aimEl.classList.remove('on');
+    }
+
+    down(e) {
+        if (e.pointerType !== 'touch') return;
+        e.preventDefault();
+        this.layer.setPointerCapture(e.pointerId);
+        const left = e.clientX < window.innerWidth / 2;
+        const finger = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY };
+        // A second finger on a half whose stick is held: the two pinch and twist the camera
+        const held = left ? this.move : this.aim;
+        if (held && !this.gesture) {
+            if (left) this.endMove(); else this.endAim();
+            this.gesture = { a: { ...held }, b: finger, dist: 0, angle: 0 };
+            this.measureGesture(true);
+            return;
+        }
+        if (this.gesture) return;
+        if (left) { this.move = finger; this.place(this.moveEl, finger); }
+        else { this.aim = finger; this.place(this.aimEl, finger); }
+    }
+
+    moved(e) {
+        const id = e.pointerId;
+        if (this.gesture) {
+            const g = this.gesture;
+            const f = g.a.id === id ? g.a : g.b.id === id ? g.b : null;
+            if (!f) return;
+            f.x = e.clientX; f.y = e.clientY;
+            this.measureGesture(false);
+            return;
+        }
+        const f = this.move && this.move.id === id ? this.move : this.aim && this.aim.id === id ? this.aim : null;
+        if (!f) return;
+        f.x = e.clientX; f.y = e.clientY;
+        // The stick follows a thumb that goes past its edge, so the knob stays under it
+        const scale = this.touchScale();
+        const dx = f.x - f.x0, dy = f.y - f.y0, d = Math.hypot(dx, dy), max = STICK_R * scale;
+        if (d > max) { f.x0 = f.x - dx / d * max; f.y0 = f.y - dy / d * max; }
+        this.place(f === this.move ? this.moveEl : this.aimEl, f);
+    }
+
+    up(e) {
+        const id = e.pointerId;
+        if (this.gesture) {
+            if (this.gesture.a.id === id || this.gesture.b.id === id) this.gesture = null;
+            return;
+        }
+        if (this.move && this.move.id === id) this.endMove();
+        if (this.aim && this.aim.id === id) this.endAim();
+    }
+
+    endMove() {
+        this.move = null;
+        this.input.stick.x = this.input.stick.y = 0;
+        this.moveEl.classList.remove('on');
+    }
+
+    endAim() {
+        this.aim = null;
+        this.input.mouseDown = false;
+        // autoshoot takes over at once (after a mouse it waits 2 s)
+        this.game.autoshootOverrideTimer = 0;
+        this.aimEl.classList.remove('on');
+    }
+
+    measureGesture(first) {
+        const g = this.gesture;
+        const dist = Math.hypot(g.b.x - g.a.x, g.b.y - g.a.y);
+        const angle = Math.atan2(g.b.y - g.a.y, g.b.x - g.a.x);
+        if (!first) {
+            // spread the fingers to come closer (the wheel's "up")
+            this.input.zoomDelta -= (dist - g.dist) * ZOOM_PER_PX;
+            let turn = angle - g.angle;
+            if (turn > Math.PI) turn -= Math.PI * 2;
+            if (turn < -Math.PI) turn += Math.PI * 2;
+            if (this.game.rendering) this.game.rendering.camYaw += turn * TWIST_WAY;
+        }
+        g.dist = dist;
+        g.angle = angle;
+    }
+
+    /** Draws a stick at its finger: the base where it went down, the knob under the finger. */
+    place(el, f) {
+        el.classList.add('on');
+        el.style.transform = `translate(${f.x0}px, ${f.y0}px)`;
+        const knob = el.firstElementChild;
+        knob.style.transform = `translate(${f.x - f.x0}px, ${f.y - f.y0}px)`;
+    }
+
+    /** The touch controls' size: larger on tablets, never under the phone's. */
+    touchScale() {
+        return Math.max(1, Math.min(1.5, Math.min(window.innerWidth, window.innerHeight) / 420));
+    }
+
+    /** A stick's pull: its way on the screen and how far (0..1, the dead zone taken off). */
+    pull(f) {
+        const scale = this.touchScale();
+        const dx = (f.x - f.x0) / (STICK_R * scale), dy = (f.y - f.y0) / (STICK_R * scale);
+        const d = Math.min(1, Math.hypot(dx, dy));
+        if (d < DEAD) return { x: 0, y: 0, d: 0 };
+        const k = (d - DEAD) / (1 - DEAD) / (Math.hypot(dx, dy) || 1);
+        return { x: dx * k, y: dy * k, d: (d - DEAD) / (1 - DEAD) };
+    }
+
+    /** Every frame before the game's update: the move stick's pull and the virtual mouse. */
+    update() {
+        const game = this.game;
+        const playing = game.state === 'playing' || game.state === 'frozen';
+        this.holdForTurn(playing);
+        if (!this.active) return;
+        const input = this.input;
+        this.layer.classList.toggle('live', playing);
+        if (!playing) return;
+        const scale = this.touchScale();
+        if (scale !== this.shownScale) { this.shownScale = scale; this.layer.style.setProperty('--touch-scale', scale.toFixed(3)); }
+
+        if (this.move) {
+            const p = this.pull(this.move);
+            input.stick.x = p.x;
+            input.stick.y = p.y;
+            if (p.d > 0) { const m = Math.hypot(p.x, p.y); this.lookX = p.x / m; this.lookY = p.y / m; }
+        } else {
+            input.stick.x = input.stick.y = 0;
+        }
+
+        // The virtual mouse: where the aim stick points, or ahead of the player
+        const rendering = game.rendering;
+        const player = game.player;
+        if (!rendering || !player || !rendering.worldToClient) return;
+        const at = rendering.worldToClient(player.x + (player.width || 0) / 2, player.y + (player.height || 0) / 2);
+        if (!at) return;
+        const short = Math.min(window.innerWidth, window.innerHeight);
+        let cx = at.x, cy = at.y;
+        if (this.aim) {
+            const p = this.pull(this.aim);
+            const m = Math.hypot(p.x, p.y);
+            if (m > 0) {
+                cx += p.x / m * short * AIM_REACH;
+                cy += p.y / m * short * AIM_REACH;
+                this.lookX = p.x / m; this.lookY = p.y / m;
+            }
+            input.mouseDown = m > 0;
+        } else {
+            cx += this.lookX * short * LOOK_REACH;
+            cy += this.lookY * short * LOOK_REACH;
+        }
+        input.setPointerAt(cx, cy);
+    }
+}

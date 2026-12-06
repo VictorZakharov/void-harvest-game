@@ -1,0 +1,22 @@
+// ============================================
+// SCREEN FIT - phones, tablets, small windows
+// ============================================
+// js/ui/ScreenFit.js sets --hud (1 on a desktop window, down to 0.55 on a
+// phone) and zooms each menu by itself as far as it needs to fit.
+
+// The in-run HUD, offsets from the screen's edges included.
+.hud-panel,
+#game-stats-content,
+#minimap-container,
+#frozen-message,
+#weather-warning,
+#net-picks,
+.modal-close-btn {
+    zoom: var(--hud, 1);
+}
+
+// A menu taller than the screen starts at its top instead of past it.
+.modal {
+    justify-content: safe center;
+    align-items: safe center;
+}

@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Void Harvest - Roguelite</title>
 </head>
 
@@ -365,6 +365,25 @@
                                 </div>
                             </div>
                         </div>
+                        <!-- On a phone or tablet (body.touch): the touch controls instead -->
+                        <div class="controls-visual touch-visual">
+                            <div class="keyboard-section">
+                                <div class="touch-demo-stick"><div class="knob"></div></div>
+                                <div class="key-label">Move<br>left thumb</div>
+                            </div>
+                            <div class="keyboard-section">
+                                <div class="touch-demo-stick aim"><div class="knob"></div></div>
+                                <div class="key-label">Aim &amp; shoot<br>right thumb</div>
+                            </div>
+                            <div class="keyboard-section">
+                                <div class="touch-demo-auto">AUTO</div>
+                                <div class="key-label">Fires by itself<br>when not aiming</div>
+                            </div>
+                            <div class="keyboard-section">
+                                <div class="touch-demo-pinch"><span></span><span></span></div>
+                                <div class="key-label">Zoom &amp; turn<br>two fingers</div>
+                            </div>
+                        </div>
                     </div>
                     <!-- Start Screen Actions Footer -->
                     <div class="start-actions">
@@ -545,8 +564,10 @@
                         <section class="cfg-section">
                             <div class="cfg-head">
                                 <h3>Starting skills</h3>
-                                <p class="cfg-hint"><kbd class="keycap">Left click</kbd> level up
+                                <p class="cfg-hint mouse-hint"><kbd class="keycap">Left click</kbd> level up
                                     <kbd class="keycap">Right click</kbd> level down</p>
+                                <p class="cfg-hint touch-hint"><kbd class="keycap">Tap</kbd> level up
+                                    <kbd class="keycap">Hold</kbd> level down</p>
                             </div>
                             <div id="custom-skill-config"></div>
                         </section>

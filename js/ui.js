@@ -942,7 +942,10 @@ export class UIManager {
           }
         }
 
-        if (activeTarget && activeTarget.content) {
+        // A tap's mouse events don't tilt (touch has no hover): the menu stays square and sharp
+        if (activeTarget && activeTarget.content && document.body.classList.contains('touch')) {
+          activeTarget.content.style.transform = '';
+        } else if (activeTarget && activeTarget.content) {
           const { clientX, clientY } = e;
           const { innerWidth, innerHeight } = window;
 
