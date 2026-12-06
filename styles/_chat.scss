@@ -4,7 +4,8 @@
 // One element, #chat, in two places: docked in the lobby's chat column
 // (.lobby: always open, the lines kept to scroll back through), and at a
 // level-up round in the bottom left corner over the cards (.levelup: shut,
-// the newest few lines and a Chat button; .open, the box to type in).
+// the newest few lines, Enter opening the box; on touch a Chat button;
+// .open, the box to type in).
 // Each line `Name: text`, the name in the colour its player picked, lit a
 // little to read over the dark panel (as Last Stand's).
 
@@ -170,10 +171,6 @@ $chat-muted: rgba(v.$color-white, 0.45);
         stroke-linejoin: round;
     }
 
-    .chat-opener-touch {
-        display: none;
-    }
-
     &:hover {
         color: v.$color-white;
         border-color: v.$color-primary;
@@ -220,10 +217,7 @@ $chat-muted: rgba(v.$color-white, 0.45);
         display: none;
     }
 
-    .chat-opener {
-        display: inline-flex;
-    }
-
+    // (a keyboard opens it with Enter, as Last Stand's: no button; on touch, the Chat button below)
     &.open {
         padding: 12px 14px;
         pointer-events: auto;
@@ -259,16 +253,15 @@ body.touch #chat {
         font-size: 16px;
     }
 
-    .chat-enter,
-    .chat-opener-keys {
+    .chat-enter {
         display: none;
-    }
-
-    .chat-opener-touch {
-        display: inline;
     }
 
     .chat-opener {
         padding: 10px 16px;
+    }
+
+    &.levelup:not(.open) .chat-opener {
+        display: inline-flex;
     }
 }

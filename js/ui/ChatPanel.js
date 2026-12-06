@@ -4,8 +4,8 @@
 // can't cost anyone a fight:
 //  - in the lobby, docked in the room's chat column, always open to type in;
 //  - at a level-up round (the world paused for everyone), in the bottom
-//    left corner over the cards: the newest few lines, and Enter (or the
-//    Chat button) opens the box to type in, Enter sends, Esc shuts it;
+//    left corner over the cards: the newest few lines, and Enter (on touch,
+//    the Chat button) opens the box to type in, Enter sends, Esc shuts it;
 //  - never mid-fight: there it is hidden and shut, its field blurred, and
 //    lines that come meanwhile wait in the log for the next round.
 // Typing never reaches the game: the field keeps its keys to itself
@@ -45,7 +45,7 @@ export class ChatPanel {
             </form>
             <button type="button" class="chat-opener">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-4 4v-4H4z"/></svg>
-                <span class="chat-opener-keys">Enter to chat</span><span class="chat-opener-touch">Chat</span>
+                <span>Chat</span>
             </button>`;
         document.body.appendChild(root);
         this.root = root;
