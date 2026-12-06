@@ -68,7 +68,7 @@ export class FpsCounter {
                 <canvas class="fps-graph"></canvas>
                 <span class="fps-top" data-f="top"></span><span class="fps-mid" data-f="mid"></span>
             </div>
-            <div class="fps-sub">15s avg <b data-f="avg">--</b> · 1% low <b data-f="low">--</b></div>
+            <div class="fps-sub">15s avg <b data-f="avg">--</b> fps · 1% low <b data-f="low">--</b> fps</div>
             <dl class="fps-rows">
                 <dt>CPU</dt><dd title="The game's own work a frame: update and render"><b data-f="cpu">--</b> ms</dd>
                 <dt>GPU</dt><dd title="The GPU's time for a frame's draws"><b data-f="gpu">--</b> ms</dd>
@@ -206,7 +206,7 @@ export class FpsCounter {
         return [
             `Void Harvest performance report (${new Date().toISOString()})`,
             `URL ${location.href}`,
-            `FPS now ${this.fps} | 15s avg ${avg ? Math.round(1000 / avg) : '-'} | 1% low ${Math.round(low)}`,
+            `FPS now ${this.fps} | 15s avg ${avg ? Math.round(1000 / avg) : '-'} fps | 1% low ${Math.round(low)} fps (${percentile(ms, 0.99).toFixed(1)} ms)`,
             `Frame avg ${avg.toFixed(2)} ms | p50 ${percentile(ms, 0.5).toFixed(2)} | p95 ${percentile(ms, 0.95).toFixed(2)}`
             + ` | p99 ${percentile(ms, 0.99).toFixed(2)} | max ${(ms[ms.length - 1] || 0).toFixed(1)} | frames ${ms.length}`,
             `Ours (update + render) p50 ${percentile(work, 0.5).toFixed(2)} ms | p95 ${percentile(work, 0.95).toFixed(2)}`
