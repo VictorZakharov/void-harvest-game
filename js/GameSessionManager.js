@@ -305,7 +305,9 @@ export class GameSessionManager {
     buildObstacles() {
         const game = this.game;
         if (!game.currentBiome || !game.scene) return;
-        const seed = (game.net && Number.isInteger(game.net.runSeed)) ? game.net.runSeed : newSeed();
+        // online: the host's; game.obstacleSeed: a fixed field for the lab's pictures (tools/lab)
+        const seed = (game.net && Number.isInteger(game.net.runSeed)) ? game.net.runSeed
+            : Number.isInteger(game.obstacleSeed) ? game.obstacleSeed : newSeed();
         game.runSeed = seed;
         const layout = generateLayout(game.currentBiome.id, seed);
         game.obstacleField = new ObstacleField(layout);

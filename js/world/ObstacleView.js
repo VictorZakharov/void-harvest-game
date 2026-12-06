@@ -64,7 +64,7 @@ function rockGeo(seed, tall, colors) {
     const pos = g.attributes.position;
     for (let i = 0; i < pos.count; i++) {
         const y = pos.getY(i);
-        pos.setY(i, Math.max(-0.25, y) * tall + 0.25 * tall); // flat bottom, sunk a little
+        pos.setY(i, (y + 0.3) * tall); // a third sunk in the ground: no flat-cut band at its foot
     }
     return paint(g, (x, y, z, ny) => {
         // Caps (moss, snow) on the upward faces, patchy unless the cap is full cover
@@ -79,7 +79,7 @@ function pillarGeo(broken) {
     const dark = new THREE.Color(0x6f685f);
     const moss = new THREE.Color(0x4f6a38);
     const parts = [];
-    const base = new THREE.BoxGeometry(2.3, 0.12, 2.3);
+    const base = new THREE.BoxGeometry(2.15, 0.12, 2.15);
     base.translate(0, 0.06, 0);
     parts.push(paint(base, () => dark));
     const shaft = new THREE.CylinderGeometry(0.85, 1, 1, 8, 4, false);
@@ -92,78 +92,170 @@ function pillarGeo(broken) {
     }
     parts.push(paint(shaft, (x, y) => (y < 0.25 ? moss : (Math.floor(y * 6) & 1 ? stone : stone.clone().multiplyScalar(0.92)))));
     if (!broken) {
-        const cap = new THREE.BoxGeometry(2.2, 0.14, 2.2);
+        const cap = new THREE.BoxGeometry(1.95, 0.12, 1.95);
         cap.translate(0, 1.07, 0);
         parts.push(paint(cap, () => stone));
     }
     return mergeGeometries(parts);
 }
 
+/** Hash of a point to 0..1, for per-face choices that stay put. */
+function hash3(x, y, z) {
+    return Math.abs(Math.sin(x * 91.7 + z * 47.3 + y * 13.1) * 43758.5453) % 1;
+}
+
+/**
+ * One pine tier: a drooping skirt of branches round the trunk. Its rim is a star (branch tips out, the
+ * gaps between them in), the tips sag below the skirt's root, and its underside is a shallow cone, so a
+ * tier reads as a whorl of boughs with depth and not a paper cone.
+ */
+function pineTier(r, y, h, segs, seed) {
+    const rand = rng(seed);
+    const twist = rand() * Math.PI;
+    const pos = [];
+    const top = [0, y + h, 0];
+    const under = [0, y + h * 0.18, 0];
+    const rim = [];
+    for (let i = 0; i < segs * 2; i++) {
+        const a = twist + (i / (segs * 2)) * Math.PI * 2;
+        const tip = i % 2 === 0;
+        const rr = r * (tip ? 0.95 + rand() * 0.12 : 0.62 + rand() * 0.08);
+        const yy = y + (tip ? -h * 0.12 : h * 0.06);
+        rim.push([Math.cos(a) * rr, yy, Math.sin(a) * rr]);
+    }
+    for (let i = 0; i < rim.length; i++) {
+        const a = rim[i], b = rim[(i + 1) % rim.length];
+        pos.push(...top, ...b, ...a); // upper face, wound to face out and up
+        pos.push(...under, ...a, ...b); // underside
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    return g;
+}
+
 function pineGeo() {
     const bark = new THREE.Color(0x4a3628);
-    const needle = new THREE.Color(0x355c42);
-    const needleDark = new THREE.Color(0x284836);
+    const needle = new THREE.Color(0x2f5a3e);
+    const needleDark = new THREE.Color(0x203f2d);
+    const under = new THREE.Color(0x182e22);
     const parts = [];
-    const trunk = new THREE.CylinderGeometry(0.22, 0.32, 0.35, 6);
-    trunk.translate(0, 0.175, 0);
+    const trunk = new THREE.CylinderGeometry(0.07, 0.13, 0.4, 6);
+    trunk.translate(0, 0.2, 0);
     parts.push(paint(trunk, () => bark));
-    const tiers = [[1.0, 0.2, 0.42], [0.78, 0.42, 0.38], [0.52, 0.62, 0.36]];
-    for (const [r, y, h] of tiers) {
-        const cone = new THREE.ConeGeometry(r, h, 7, 1);
-        jitter(cone, 0.12, Math.round(r * 100), false);
-        cone.translate(0, y + h / 2, 0);
-        parts.push(paint(cone, (x, yy, z) => {
-            // Snow settles on each tier's upper half, in patches
-            const up = (yy - y) / h;
-            const n = Math.abs(Math.sin(x * 91.7 + z * 47.3 + yy * 13.1) * 43758.5453) % 1;
-            if ((up > 0.5 && n < 0.75) || n < 0.12) return SNOW;
-            return x + z > 0 ? needle : needleDark;
+    // five whorls, each smaller and higher, overlapping so no gap shows the trunk from above
+    const tiers = [[1.0, 0.14, 0.26], [0.84, 0.3, 0.24], [0.67, 0.46, 0.22], [0.5, 0.61, 0.2], [0.32, 0.75, 0.25]];
+    tiers.forEach(([r, y, h], ti) => {
+        const segs = ti < 2 ? 9 : 7;
+        parts.push(paint(pineTier(r, y, h, segs, 40 + ti), (x, yy, z, ny) => {
+            if (ny < 0) return under;
+            // Snow lies on the boughs' tops toward the trunk, in clumps; the tips and the shaded side stay green
+            const out = Math.hypot(x, z) / r;
+            const n = hash3(x, yy, z);
+            if (out < 0.75 && n < 0.55 + ti * 0.06) return SNOW;
+            return n < 0.5 ? needle : needleDark;
         }));
-    }
+    });
     return mergeGeometries(parts);
 }
 
+/**
+ * A butte: a talus slope at its foot, sheer cliffs, a caprock ledge and a flat top. Its outline is
+ * eroded per angle (buttresses and gullies), the cliff's strata are few, low in contrast and warped, so it
+ * reads as one weathered rock and not a stack of rings.
+ */
 function mesaGeo(seed) {
-    const g = new THREE.CylinderGeometry(0.88, 1, 1, 11, 5, false);
-    g.translate(0, 0.5, 0);
-    const pos = g.attributes.position;
+    // (radius, height) up the profile: talus, cliff foot, cliff, under the cap, caprock lip, top
+    // the talus a steep lumpy apron (a wide even flare read as a hat's brim)
+    const profile = [[0.86, 0], [0.8, 0.06], [0.72, 0.15], [0.67, 0.26], [0.64, 0.55], [0.62, 0.8], [0.67, 0.85], [0.65, 0.96], [0.59, 1.0], [0.3, 1.01], [0, 1.0]];
+    const segs = 22;
     const rand = rng(seed);
-    const ang = new Map();
-    for (let i = 0; i < pos.count; i++) {
-        const a = Math.round(Math.atan2(pos.getZ(i), pos.getX(i)) * 100);
-        if (!ang.has(a)) ang.set(a, 0.82 + rand() * 0.3);
-        const k = ang.get(a);
-        pos.setX(i, pos.getX(i) * k);
-        pos.setZ(i, pos.getZ(i) * k);
+    // buttresses and gullies: a few deep cuts down the cliff, the rest of the outline only ragged
+    const erode = [];
+    for (let i = 0; i < segs; i++) erode.push(rand() < 0.22 ? 0.88 + rand() * 0.04 : 0.93 + rand() * 0.14);
+    // its footprint is no circle: two and three lobes, turned by the seed (a round one read as a drum)
+    const p2 = rand() * Math.PI * 2, p3 = rand() * Math.PI * 2;
+    const lobe = (a) => 1 + 0.17 * Math.sin(2 * a + p2) + 0.09 * Math.sin(3 * a + p3);
+    const shake = profile.map(() => profile.map(() => 0)).map(() => Array.from({ length: segs }, () => (rand() - 0.5) * 0.05));
+    const pos = [];
+    const at = (k, i) => {
+        const [r, y] = profile[k];
+        const a = (i / segs) * Math.PI * 2;
+        // the foot's talus spreads evenly; the gullies cut deeper up the cliff
+        const e = r === 0 ? 1 : (1 + (erode[i % segs] - 1) * Math.min(1, 0.3 + y) + shake[k][i % segs] * (y < 0.27 ? 2.5 : 1)) * lobe(a);
+        return [Math.cos(a) * r * e, y, Math.sin(a) * r * e];
+    };
+    for (let k = 0; k < profile.length - 1; k++) {
+        for (let i = 0; i < segs; i++) {
+            const a = at(k, i), b = at(k, i + 1), c = at(k + 1, i), d = at(k + 1, i + 1);
+            pos.push(...a, ...c, ...b, ...b, ...c, ...d);
+        }
     }
-    const bands = [0xb5653a, 0xc98a55, 0xa25633, 0xd29d68, 0x9c5531].map(c => new THREE.Color(c));
-    const top = new THREE.Color(0xc79b62);
-    return paint(g, (x, y, z, ny) => (ny > 0.7 ? top : bands[Math.min(4, Math.floor(y * 5))]));
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    const talus = new THREE.Color(0x8f5c3a);
+    const cliffs = [0xa65a36, 0xb06642, 0x99512f].map(c => new THREE.Color(c));
+    const cap = new THREE.Color(0x7e4c30);
+    const top = new THREE.Color(0x9a6040);
+    const c = new THREE.Color();
+    return paint(g, (x, y, z, ny) => {
+        if (ny > 0.8 && y > 0.9) return c.copy(top).multiplyScalar(0.92 + hash3(x, y, z) * 0.14);
+        if (y > 0.8) return cap;
+        if (y < 0.27) return c.copy(talus).multiplyScalar(0.9 + hash3(x, y, z) * 0.15);
+        // strata warped round the butte, three soft bands, each face a touch varied
+        const a = Math.atan2(z, x);
+        const band = Math.floor((y + Math.sin(a * 3 + seed) * 0.05) * 4.2) % 3;
+        return c.copy(cliffs[band]).multiplyScalar(0.94 + hash3(x, y, z) * 0.1);
+    });
 }
 
+/**
+ * A ribbed column of `radius` from y0 to y1 with a domed top: a saguaro's trunk or arm. Its 12 sides
+ * alternate in and out, so the ribs catch the light in stripes.
+ */
+function ribbed(radius, y0, y1) {
+    const g = new THREE.CylinderGeometry(radius, radius * 1.05, y1 - y0, 12, 3, true);
+    const pos = g.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+        const a = Math.atan2(pos.getZ(i), pos.getX(i));
+        const k = Math.round((a / (Math.PI * 2)) * 12);
+        const rib = (k & 1) ? 0.84 : 1;
+        pos.setX(i, pos.getX(i) * rib);
+        pos.setZ(i, pos.getZ(i) * rib);
+    }
+    g.translate(0, (y0 + y1) / 2, 0);
+    const dome = new THREE.SphereGeometry(radius, 12, 4, 0, Math.PI * 2, 0, Math.PI / 2);
+    dome.scale(1, 0.8, 1);
+    dome.translate(0, y1, 0);
+    return mergeGeometries([g.toNonIndexed(), dome.toNonIndexed()]);
+}
+
+/**
+ * A saguaro, height 1 in its true proportions (placed at one scale on all axes: stretched to the prop's
+ * height alone, its arms flattened into slabs against the trunk): a ribbed trunk, two arms that leave it
+ * level, bend at a round elbow and rise.
+ */
 function cactusGeo() {
-    const green = new THREE.Color(0x3f6b34);
-    const light = new THREE.Color(0x52833f);
-    const tint = (x) => (x > 0 ? light : green);
-    const parts = [];
-    const trunk = new THREE.CylinderGeometry(0.85, 1, 1, 8);
-    trunk.translate(0, 0.5, 0);
-    parts.push(paint(trunk, tint));
-    const cap = new THREE.SphereGeometry(0.85, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2);
-    cap.translate(0, 1, 0);
-    parts.push(paint(cap, tint));
-    // Two arms: an elbow out, then up
-    for (const [side, y0, h] of [[1, 0.38, 0.32], [-1, 0.55, 0.26]]) {
-        const out = new THREE.CylinderGeometry(0.45, 0.45, 1.1, 6);
-        out.rotateZ(Math.PI / 2);
-        out.translate(side * 1.2, y0, 0);
-        parts.push(paint(out, tint));
-        const up = new THREE.CylinderGeometry(0.45, 0.5, h, 6);
-        up.translate(side * 1.7, y0 + h / 2, 0);
-        parts.push(paint(up, tint));
-        const tip = new THREE.SphereGeometry(0.45, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2);
-        tip.translate(side * 1.7, y0 + h, 0);
-        parts.push(paint(tip, tint));
+    const green = new THREE.Color(0x4a7a3a);
+    const light = new THREE.Color(0x5f9447);
+    const groove = new THREE.Color(0x355c2c);
+    const ribs = (x, y, z) => {
+        const k = Math.round((Math.atan2(z, x) / (Math.PI * 2)) * 24);
+        if (k & 1) return groove; // between ribs
+        return x > 0 ? light : green;
+    };
+    const parts = [paint(ribbed(0.1, 0, 1), ribs)];
+    const plain = () => green;
+    for (const [side, y0, h] of [[1, 0.36, 0.3], [-1, 0.5, 0.24]]) {
+        const out = new THREE.CylinderGeometry(0.06, 0.068, 0.13, 10, 1, true);
+        out.rotateZ(side * Math.PI / 2);
+        out.translate(side * 0.155, y0, 0);
+        parts.push(paint(out, plain));
+        const elbow = new THREE.SphereGeometry(0.064, 10, 6);
+        elbow.translate(side * 0.22, y0, 0);
+        parts.push(paint(elbow, plain));
+        const up = paint(ribbed(0.064, y0, y0 + h), ribs);
+        up.translate(side * 0.22, 0, 0);
+        parts.push(up);
     }
     return mergeGeometries(parts);
 }
@@ -271,13 +363,77 @@ function patchGeo(seed, inner, outer, bands = 5, stripe = 0.9) {
     return g;
 }
 
+/** Seconds of game time, for the quicksand's slow turn (stops while the game is paused). */
+const sandTime = { value: 0 };
+
+/**
+ * Quicksand: fine sand a shade darker and wetter than the dunes, sinking to a dark middle, with a few soft
+ * spiral arms turning slowly inward. Smooth (no bands, no facets) and steady: the swirl moves at a walking
+ * pace of the eye, never flickers. Flat on the ground; the dark middle and the arms give it its depth.
+ */
+function quicksandMaterial() {
+    // Its own smooth surface over the dunes (their ripples stop at its lip: drawn as a darkening of them it
+    // read as a cloud's shadow), the lip fading into the sand so it has no cut-out edge
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uSandTime = sandTime;
+        shader.vertexShader = `varying vec2 vSand;\n${shader.vertexShader}`.replace(
+            '#include <begin_vertex>',
+            '#include <begin_vertex>\n            vSand = position.xz;'
+        );
+        shader.fragmentShader = `varying vec2 vSand;\nuniform float uSandTime;\n${shader.fragmentShader}`.replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+            {
+                float r = length(vSand);
+                float a = atan(vSand.y, vSand.x);
+                vec3 lip = vec3(0.66, 0.5, 0.27);
+                vec3 wet = vec3(0.4, 0.28, 0.14);
+                vec3 deep = vec3(0.09, 0.055, 0.03);
+                vec3 c = mix(wet, lip, smoothstep(0.62, 0.86, r));
+                c = mix(deep, c, smoothstep(0.0, 0.5, r));
+                // three spiral arms drawn in toward the middle, a quarter turn a minute
+                float arm = sin(a * 3.0 + log(r + 0.05) * 5.0 + uSandTime * 0.026);
+                float armAmt = smoothstep(-0.2, 0.8, arm) * smoothstep(0.05, 0.25, r) * (1.0 - smoothstep(0.62, 0.8, r));
+                c *= 1.0 - 0.45 * armAmt;
+                diffuseColor.rgb *= c;
+                diffuseColor.a *= 1.0 - smoothstep(0.86, 0.98, r);
+            }`
+        );
+    };
+    mat.customProgramCacheKey = () => 'vh-quicksand';
+    return mat;
+}
+
+/** A soft round darkening under each solid where it meets the ground (the shadow map alone left feet lit). */
+function contactShadowTexture() {
+    const size = 64;
+    const data = new Uint8Array(size * size * 4);
+    for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+            const d = Math.hypot(x - size / 2 + 0.5, y - size / 2 + 0.5) / (size / 2);
+            const a = Math.max(0, 1 - d);
+            const i = (y * size + x) * 4;
+            data[i] = data[i + 1] = data[i + 2] = 0;
+            data[i + 3] = Math.round(255 * a * a);
+        }
+    }
+    const t = new THREE.DataTexture(data, size, size);
+    t.needsUpdate = true;
+    return t;
+}
+
 /** Shared cut-away uniforms: up to two players' centres. */
-const cut = {
-    uCutFocus: { value: [new THREE.Vector3(0, -1e5, 0), new THREE.Vector3(0, -1e5, 0)] },
+export const cut = {
+    // xyz: a player's centre; w: 1 while that slot is in use (an unused slot cuts nothing)
+    uCutFocus: { value: [new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0)] },
     uCutRadius: { value: 80 }
 };
 
 function cutAway(mat) {
+    // Front faces into the shadow map: three's default (back faces) put the bottoms of props
+    // standing on the ground at the ground's own depth, so the shadow began a gap away from the base
+    mat.shadowSide = THREE.FrontSide;
     mat.onBeforeCompile = (shader) => {
         shader.uniforms.uCutFocus = cut.uCutFocus;
         shader.uniforms.uCutRadius = cut.uCutRadius;
@@ -291,7 +447,7 @@ function cutAway(mat) {
             vCutWorld = (modelMatrix * cutWp).xyz;`
         );
         shader.fragmentShader = `varying vec3 vCutWorld;
-            uniform vec3 uCutFocus[2];
+            uniform vec4 uCutFocus[2];
             uniform float uCutRadius;
             float cutBayer(vec2 p) {
                 ivec2 q = ivec2(mod(p, 4.0));
@@ -303,7 +459,8 @@ function cutAway(mat) {
             'void main() {',
             `void main() {
                 for (int i = 0; i < 2; i++) {
-                    vec3 ab = uCutFocus[i] - cameraPosition;
+                    if (uCutFocus[i].w < 0.5) continue;
+                    vec3 ab = uCutFocus[i].xyz - cameraPosition;
                     float t = dot(vCutWorld - cameraPosition, ab) / max(dot(ab, ab), 1.0);
                     if (t > 0.0 && t < 0.96) {
                         float d = distance(vCutWorld, cameraPosition + ab * t);
@@ -311,6 +468,12 @@ function cutAway(mat) {
                         if (k > cutBayer(gl_FragCoord.xy)) discard;
                     }
                 }`
+        ).replace(
+            '#include <emissivemap_fragment>',
+            `#include <emissivemap_fragment>
+            // a dim fill of the prop's own colour: the cursor light alone left every face turned from it
+            // pitch black (read as holes and missing chunks); far under the bloom threshold
+            totalEmissiveRadiance += diffuseColor.rgb * 0.16;`
         );
     };
     mat.customProgramCacheKey = () => 'vh-obstacle-cut';
@@ -329,15 +492,15 @@ function kinds(biomeId) {
         out.pine = { geos: [pineGeo()], mat: rough(), solid: true, place: s => [s.r * 2.3, s.h, s.r * 2.3] };
         out.mound = { geos: [moundGeo()], mat: plain(), place: d => [28 * d.s, 28 * d.s, 22 * d.s] };
         out.shard = { geos: [shardGeo()], mat: plain({ roughness: 0.3 }), place: d => [18 * d.s, 15 * d.s, 18 * d.s] };
-        out.ice = { geos: [patchGeo(3, new THREE.Color(0x5f8fb0), new THREE.Color(0x86b3cf), 4, 0.93)], mat: plain({ roughness: 0.38, metalness: 0, flatShading: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), zone: true };
+        out.ice = { geos: [patchGeo(3, new THREE.Color(0x3d7aa8), new THREE.Color(0x6ea6cc), 4, 0.95)], mat: plain({ roughness: 0.38, metalness: 0, flatShading: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), zone: true };
     } else if (biomeId === 'desert') {
         const red = { a: new THREE.Color(0xa0603c), b: new THREE.Color(0x8e5335) };
-        out.mesa = { geos: [mesaGeo(21), mesaGeo(22)], mat: rough(), solid: true, place: s => [s.r * 1.08, s.h, s.r * 1.08] };
+        out.mesa = { geos: [mesaGeo(21), mesaGeo(22)], mat: rough(), solid: true, place: s => [s.r * 1.25, s.h * 1.45, s.r * 1.25] }; // cliffs at 0.63-0.72 of the radius meet the collision circle
         out.rock = { geos: [rockGeo(23, 0.7, red), rockGeo(24, 0.55, red)], mat: rough(), solid: true, place: s => [s.r * 1.08, s.r, s.r * 1.08] };
-        out.cactus = { geos: [cactusGeo()], mat: rough(), solid: true, place: s => [s.r * 0.75, s.h, s.r * 0.75] };
+        out.cactus = { geos: [cactusGeo()], mat: rough(), solid: true, place: s => [s.h, s.h, s.h] }; // trunk radius 0.1 of its height: 7-12 inside the 16 it blocks
         out.bones = { geos: [bonesGeo()], mat: plain(), place: d => [22 * d.s, 22 * d.s, 22 * d.s] };
         out.pebble = { geos: [pebbleGeo(0x9b7a55)], mat: plain(), place: d => [7 * d.s, 7 * d.s, 7 * d.s] };
-        out.quicksand = { geos: [patchGeo(5, new THREE.Color(0x5a3f22), new THREE.Color(0x9c7a48), 7, 0.82)], mat: plain({ flatShading: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), zone: true };
+        out.quicksand = { geos: [patchGeo(5, new THREE.Color(1, 1, 1), new THREE.Color(1, 1, 1), 1, 1)], mat: quicksandMaterial(), zone: true };
     } else {
         const mossy = { a: grey.a, b: grey.b, cap: new THREE.Color(0x45582f), capShare: 0.45 };
         out.boulder = { geos: [rockGeo(31, 0.72, mossy), rockGeo(32, 0.58, mossy)], mat: rough(), solid: true, place: s => [s.r * 1.08, s.r, s.r * 1.08] };
@@ -353,6 +516,7 @@ export class ObstacleView {
         this.scene = scene;
         this.group = new THREE.Group();
         this.group.name = 'obstacles';
+        this.cut = cut; // the lab's look check reads and sets these
         scene.add(this.group);
     }
 
@@ -388,12 +552,33 @@ export class ObstacleView {
                 mesh.castShadow = !!def.solid;
                 mesh.receiveShadow = true;
                 mesh.frustumCulled = false; // spans the field; per-instance culling isn't worth it at these counts
+                mesh.userData = { kind: def.kind, items: mine }; // the lab's look checks find a prop's instance here
                 this.group.add(mesh);
             });
         };
 
+        // contact shadows: one soft dark disc under every solid, a single draw
+        if (layout.solids.length) {
+            const disc = new THREE.PlaneGeometry(2, 2);
+            disc.rotateX(-Math.PI / 2);
+            const mat = new THREE.MeshBasicMaterial({ map: contactShadowTexture(), color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+            const mesh = new THREE.InstancedMesh(disc, mat, layout.solids.length);
+            layout.solids.forEach((s, i) => {
+                p.set(s.x, 0.8, s.y);
+                sc.setScalar(s.r * 1.35);
+                m.compose(p, q.identity(), sc);
+                mesh.setMatrixAt(i, m);
+            });
+            mesh.instanceMatrix.needsUpdate = true;
+            mesh.frustumCulled = false;
+            mesh.renderOrder = 1;
+            mesh.userData = { kind: 'contact', items: layout.solids };
+            this.group.add(mesh);
+        }
+
         const by = (list, kind) => list.filter(o => o.kind === kind);
         for (const [kind, def] of Object.entries(defs)) {
+            def.kind = kind;
             if (def.zone) add(def, by(layout.zones, kind), true);
             else if (def.solid) add(def, by(layout.solids, kind), false);
             else add(def, by(layout.decor, kind), false);
@@ -401,21 +586,25 @@ export class ObstacleView {
     }
 
     /** Keeps the cut-away circle on the local players (call per drawn frame). */
-    update(players) {
+    update(players, seconds = 0) {
+        sandTime.value = seconds;
         let n = 0;
         for (const pl of players || []) {
             if (n >= 2) break;
             if (!pl || pl.netRemote) continue;
-            cut.uCutFocus.value[n++].set(pl.x + pl.width / 2, 24, pl.y + pl.height / 2);
+            cut.uCutFocus.value[n++].set(pl.x + pl.width / 2, 24, pl.y + pl.height / 2, 1);
         }
-        for (; n < 2; n++) cut.uCutFocus.value[n].set(0, -1e5, 0);
+        for (; n < 2; n++) cut.uCutFocus.value[n].set(0, 0, 0, 0);
     }
 
     clear() {
         for (const child of [...this.group.children]) {
             this.group.remove(child);
             child.geometry.dispose();
-            if (child.material) child.material.dispose();
+            if (child.material) {
+                if (child.material.map) child.material.map.dispose();
+                child.material.dispose();
+            }
             if (child.dispose) child.dispose();
         }
     }

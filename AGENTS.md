@@ -77,6 +77,7 @@ The Pause Screen logic has been extracted from the generic modals file to improv
 
 ## 🧪 Testing
 -   **Custom Game Mode**: Use the "Custom Game" button on the start screen to test specific enemy interactions or skill builds immediately without playing 10 minutes.
+-   **Frame rate and looks** (`npm run lab`, [tools/lab/AGENTS.md](tools/lab/AGENTS.md)): headless, on the real GPU, the lab's own clock. `lab perf --ab --canary` for ms per frame against main (late waves, hundreds of enemies); `lab look --canary` for pictures and the cut-away and shadow checks. Never measure in the desktop app's browser pane.
 
 ## 📸 Pull requests and screenshots
 -   **Attach PR screenshots with `gh pr create --attach` or `gh pr edit --attach`; never push them to a branch** (no `pr-N-screenshots` branches). Write the body with Markdown image references to the local files, for example `![Pause, after](./pause-after.png)`, and pass each file as `--attach ./pause-after.png`. gh uploads each file and points the reference at the upload.

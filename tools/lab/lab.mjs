@@ -1,0 +1,105 @@
+#!/usr/bin/env node
+// The lab: measures the game in its own headless, muted browser on the machine's real GPU, never the
+// desktop app's browser or the owner's. `npm run lab -- <command> [options]`; tools/lab/AGENTS.md says more.
+import { parseArgs } from 'node:util';
+import { join } from 'node:path';
+import { launch, openGame, parseScreen, lowerPriority } from './node/browser.mjs';
+import { buildTree, buildMain, serve, OUT } from './node/sides.mjs';
+import * as perf from './node/commands/perf.mjs';
+import * as look from './node/commands/look.mjs';
+
+const COMMANDS = { perf, look };
+const log = (s) => console.log(s);
+
+const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: {
+        biome: { type: 'string', default: 'neutral,snow,desert' },
+        enemies: { type: 'string', default: '150,300,600' },
+        wave: { type: 'string', default: '35' },
+        frames: { type: 'string', default: '600' },
+        rounds: { type: 'string' },
+        seed: { type: 'string', default: '4242' },
+        only: { type: 'string', default: 'overview,props,cut,shadow' },
+        screen: { type: 'string' },
+        canary: { type: 'boolean', default: false },
+        ab: { type: 'boolean', default: false },
+        'no-build': { type: 'boolean', default: false },
+        help: { type: 'boolean', default: false }
+    }
+});
+
+const name = positionals[0];
+if (!COMMANDS[name] || values.help) {
+    log('npm run lab -- <command> [options]\n');
+    for (const [n, c] of Object.entries(COMMANDS)) log(`  ${n.padEnd(6)} ${c.summary}`);
+    if (COMMANDS[name]) log(`\n${COMMANDS[name].help}`);
+    process.exit(COMMANDS[name] ? 0 : 1);
+}
+
+lowerPriority();
+const opts = {
+    biomes: values.biome.split(',').map(s => s.trim()).filter(Boolean),
+    hordes: values.enemies.split(',').map(Number).filter(n => n > 0),
+    wave: +values.wave,
+    frames: +values.frames,
+    rounds: +(values.rounds || (name === 'perf' ? 2 : 1)),
+    seed: +values.seed,
+    only: values.only.split(','),
+    canary: values.canary,
+    screen: parseScreen(values.screen || (name === 'perf' ? '1920x1080@1' : '1280x720@1'))
+};
+opts.phases = ['stand', 'walk', ...opts.hordes.map(n => `horde${n}`)].concat(opts.canary ? ['canary'] : []);
+
+const t0 = Date.now();
+const sides = [];
+const servers = [];
+let browser;
+let problems = [];
+try {
+    const tree = values['no-build'] ? { name: 'this', dir: join(OUT, 'build-tree') } : buildTree(log);
+    sides.push(tree);
+    if (values.ab) sides.push(buildMain(log));
+    for (const s of sides) { const srv = await serve(s.dir); servers.push(srv); s.url = srv.url; }
+    browser = await launch();
+    const pages = [];
+    for (const s of sides) {
+        const p = await openGame(browser, s.url, opts.screen);
+        pages.push(p);
+        log(`${s.name}: booted on ${p.gpu} at ${opts.screen.width}x${opts.screen.height}@${opts.screen.ratio}`);
+    }
+
+    if (name === 'perf') {
+        const rounds = [];
+        for (let r = 0; r < opts.rounds; r++) {
+            // interleaved, the order swapped each round: the machine's load drifts
+            const order = sides.map((_, i) => i);
+            if (r % 2) order.reverse();
+            const round = [];
+            for (const i of order) {
+                log(`round ${r + 1}: ${sides[i].name}`);
+                round[i] = await perf.runOnce(pages[i].page, opts);
+            }
+            rounds.push(round);
+        }
+        problems = perf.report(sides, perf.mergeAll(rounds, sides.length, opts), opts, log);
+    } else if (name === 'look') {
+        if (sides.length > 1) log('look: pictures of this tree only (--ab is for perf)');
+        problems = await look.run(pages[0].page, opts, log);
+    }
+    pages.forEach((p, i) => p.errors.forEach(e => problems.push(`${sides[i].name}: ${e}`)));
+} catch (e) {
+    problems.push(e.stack || String(e));
+} finally {
+    if (browser) await Promise.race([browser.close(), new Promise(r => setTimeout(r, 5000))]);
+    servers.forEach(s => s.close());
+}
+
+log(`\n${name} took ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+if (problems.length) {
+    log(`\nPROBLEMS (${problems.length}):`);
+    problems.forEach(p => log(`  FAILED: ${p}`));
+    process.exit(1);
+}
+log('no problems');
+process.exit(0);

@@ -17,7 +17,8 @@
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"tests/unit/*.test.mjs\" \"server/test/*.test.mjs\"",
     "test:e2e": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test --test-concurrency=1 \"tests/e2e/*.e2e.mjs\"",
     "test:build": "node --test \"tests/build/*.test.mjs\"",
-    "test:all": "npm test && npm run test:build && npm run test:e2e"
+    "test:all": "npm test && npm run test:build && npm run test:e2e",
+    "lab": "node tools/lab/lab.mjs"
   },
   "devDependencies": {
     "css-loader": "^7.1.2",

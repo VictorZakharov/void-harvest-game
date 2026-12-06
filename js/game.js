@@ -747,7 +747,7 @@ export class Game {
     const target = this.lighting.getCursorTarget();
 
     // Cut props away between the camera and the players this screen steers
-    if (this.obstacleView) this.obstacleView.update(this.net ? [this.player] : this.players);
+    if (this.obstacleView) this.obstacleView.update(this.net ? [this.player] : this.players, this.gameTime / 60);
 
     // Calculate animation delta (0 if paused/frozen)
     const animDelta = (this.state === 'playing' ? this.timeScale * this.timeDilation : 0) * dt;

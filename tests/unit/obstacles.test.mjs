@@ -125,3 +125,13 @@ test('a fast shot cannot skip a thin cactus', () => {
     assert.ok(hit.x < 1000, 'stops on the near side');
     assert.equal(field.segmentHit(980, 1040, 1020, 1040), null);
 });
+
+test('nothing stands or lies in a quicksand pit', () => {
+    for (const seed of SEEDS) {
+        const { solids, zones, decor } = generateLayout('desert', seed);
+        for (const z of zones) {
+            for (const s of solids) assert.ok(Math.hypot(z.x - s.x, z.y - s.y) >= z.r + s.r, `${seed}: ${s.kind} in a pit`);
+            for (const d of decor) assert.ok(Math.hypot(z.x - d.x, z.y - d.y) >= z.r, `${seed}: ${d.kind} in a pit`);
+        }
+    }
+});

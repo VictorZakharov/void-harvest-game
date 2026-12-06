@@ -26,3 +26,6 @@ Thumbs.db
 # Claude Code local settings (per-user, not shared)
 .claude/settings.local.json
 dist-cassette/
+
+# The lab's builds, pictures and sources of main (tools/lab)
+tools/lab/out/

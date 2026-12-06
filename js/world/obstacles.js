@@ -69,6 +69,10 @@ export function generateLayout(biomeId, seed) {
     /** Places a solid if it keeps the gap rule; group members may sit closer. */
     const tryPlace = (s, groupGap = MIN_GAP) => {
         if (!insideEdges(s.x, s.y, s.r) || !farFromCenter(s.x, s.y, s.r)) return false;
+        // Nothing stands in a quicksand pit (pines may stand on ice)
+        for (const z of zones) {
+            if (z.kind === 'quicksand' && Math.hypot(z.x - s.x, z.y - s.y) < z.r + s.r + 20) return false;
+        }
         for (const o of solids) {
             const gap = (o.group !== undefined && o.group === s.group) ? groupGap : MIN_GAP;
             const dx = o.x - s.x, dy = o.y - s.y;
@@ -107,6 +111,7 @@ export function generateLayout(biomeId, seed) {
     const sprinkle = (count, kinds) => {
         for (let i = 0; i < count; i++) {
             const p = point();
+            if (zones.some(z => z.kind === 'quicksand' && Math.hypot(z.x - p.x, z.y - p.y) < z.r)) continue;
             decor.push({ x: p.x, y: p.y, kind: kinds[Math.floor(rand() * kinds.length)], s: between(0.7, 1.4), rot: rand() * Math.PI * 2 });
         }
     };

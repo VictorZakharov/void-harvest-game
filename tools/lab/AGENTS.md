@@ -1,0 +1,53 @@
+# The lab (`npm run lab`)
+
+Headless measurements and pictures of the game on this machine's real GPU, so frame rates and looks are
+judged without anyone's browser. Modelled on Last Stand's `tools/lab`.
+
+```
+npm run lab -- perf [--biome neutral,snow,desert] [--enemies 150,300,600] [--wave 35] [--frames 600] [--rounds 2] [--canary] [--ab] [--screen 1920x1080@1]
+npm run lab -- look [--biome ...] [--only overview,props,cut,shadow] [--canary]
+npm run lab -- --help
+```
+
+`--ab` also builds `origin/main` (cached per commit in `out/build-main-<sha>`) and runs both sides' rounds
+interleaved in one browser. `--no-build` reuses `out/build-tree`. Problems print as `FAILED:` lines and the
+command exits 1.
+
+## Rules
+- **Never measure in the desktop app's browser pane or the owner's browser.** The pane can't be muted, and
+  anything else running on the machine (other agents, the owner's games) moves timings. The lab runs its
+  own headless Edge (`LAB_BROWSER` to choose another), muted, below normal priority.
+- **A real GPU only.** The lab boots ANGLE on D3D11 and refuses SwiftShader or any software renderer.
+- **The lab owns the clock.** `requestAnimationFrame` is stubbed and `performance.now` is fixed; each frame
+  is `game.gameLoop()` stepped by 1/144 s and timed whole, the GPU waited out by a 1-pixel `readPixels`, the
+  GPU's own time from `EXT_disjoint_timer_query_webgl2`. The game's own `perfStats` read the fixed clock, so
+  the lab times `update` and `render3D` itself (`page/lab.js` `step`).
+- **Every measure has a canary**: the same check run broken on purpose, which it must catch. `perf`: the
+  largest horde drawn twice with 2 ms added to the update. `look`: a phantom second player's cut-away, and
+  back faces drawn into the shadow map (closed round shapes shadow alike either way, so the run as a whole
+  must catch it once). A canary that passes unseen means the measure is blind: fix the measure first.
+- `Math.random` is seeded (`--seed`, default 4242), so both sides of an A/B spawn the same.
+- Counts (draws, triangles, late compiles) don't drift with machine load; prefer them, and compare frame
+  times only side by side in one run. Late shader compiles while timed are a failure.
+
+## What `perf` does
+Per biome: `stand` (the player still at the centre), `walk` (a square on WASD past the props), `hordeN`
+(N enemies of `--wave`'s own mix and strength, from the game's `getEnemyType`, in a ring coming in, autoshoot
+on). The game is 40 waves of 15 s, so the default wave 35 is its last minutes. The player is held
+(armour 999, no level-ups) and the natural spawner stubbed out.
+
+## What `look` does
+Pictures into `out/look/` (`<biome>-overview`, `<biome>-<kind>`, `<biome>-shadow-<kind>`) and checks:
+- **cut**: with nothing between the camera and the player the cut-away takes 0 prop pixels; with a tall prop
+  in the way it takes some.
+- **shadow**: each solid kind alone on plain ground, lit from its left; read outward from its base, its
+  shadow must start at the base (a `.` lit step before the first `#` shaded one fails). Ground the prop itself
+  hides from the camera reads `?` and counts for neither.
+
+Judge pictures with an adversarial reviewer before calling an art change done; the checks only catch the
+defects they were written for.
+
+## Files
+`lab.mjs` (CLI), `node/browser.mjs` (launch, boot, GPU check), `node/sides.mjs` (builds, static server),
+`node/stats.mjs` (sums; `tests/unit/labStats.test.mjs`), `node/commands/{perf,look}.mjs`,
+`page/lab.js` (`window.__lab`, injected before the game loads). Output in `out/` (git-ignored).
