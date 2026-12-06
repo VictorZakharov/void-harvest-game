@@ -893,8 +893,8 @@ test('ESC opens the menu for that player only: the world keeps running, no resta
             states: H.W.map(w => w.game.state),
             advanced: H.W.map((w, i) => w.game.gameTime - gt0[i]),
             restartShown: ann.getComputedStyle(ann.document.getElementById('restart-pause-btn')).display !== 'none',
-            exitText: H.text(ann, '#exit-pause-btn'),
-            resumeText: H.text(ann, '#resume-btn')
+            exitText: H.label(ann, '#exit-pause-btn .btn-label'),
+            resumeText: H.label(ann, '#resume-btn .btn-label')
         };
         // Keys pressed under the menu do not move Ann
         const x0 = ann.game.player.x;
@@ -915,7 +915,7 @@ test('ESC opens the menu for that player only: the world keeps running, no resta
     r.advanced.forEach(a => assert.ok(a > 30, `time runs on (${a})`));
     assert.equal(r.restartShown, false);
     assert.equal(r.exitText, 'Leave Room');
-    assert.equal(r.resumeText, 'Back to Game (ESC)');
+    assert.equal(r.resumeText, 'Back to Game');
     assert.ok(r.movedUnderMenu < 0.5, 'no walking behind the menu');
     assert.equal(r.menuAfter, false);
     assert.equal(r.afterSpace, 'playing', 'Quick Freeze is off online');
@@ -974,8 +974,8 @@ test('game over: when all are down every game ends together; souls are banked; b
         await H.stepUntil(() => H.W.every(w => w.game.state === 'gameover'), 'game over everywhere', 400);
         const out = {
             modal: H.W.map(w => H.visible(w, 'gameover-modal')),
-            restart: H.W.map(w => H.text(w, '#restart-btn')),
-            exit: H.W.map(w => H.text(w, '#gameover-exit-btn')),
+            restart: H.W.map(w => H.label(w, '#restart-btn')),
+            exit: H.W.map(w => H.label(w, '#gameover-exit-btn')),
             soulsGained: H.W.map((w, i) => (w.game.metaProgress.souls || 0) - souls0[i]),
             kills: H.W.map(w => w.game.kills)
         };
@@ -1047,7 +1047,7 @@ test('leaving: when the host leaves the run ends for everyone, saying why', T, a
         await H.stepUntil(() => peers.every(w => w.game.state === 'gameover'), 'game over for the peers', 300);
         const out = {
             reason: peers.map(w => H.text(w, '#gameover-modal .go-subtitle')),
-            restart: peers.map(w => H.text(w, '#restart-btn'))
+            restart: peers.map(w => H.label(w, '#restart-btn'))
         };
         peers.forEach(w => w.document.getElementById('restart-btn').click());
         await H.step(5);

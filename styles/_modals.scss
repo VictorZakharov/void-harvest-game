@@ -163,14 +163,11 @@
 }
 
 .modal-content {
-    background: v.$color-bg-darker;
-    border: v.$border-width-lg solid v.$color-primary;
-    border-radius: v.$border-radius-xl;
+    @include hud.modal-chrome;
     padding: v.$spacing-xxl;
     max-width: 600px;
     width: 90%;
     text-align: center;
-    box-shadow: 0 0 30px rgba(v.$color-primary, 0.5);
 
     // Context-specific overrides
     // Pause Modal needs to be wider for 2P stats
@@ -187,8 +184,7 @@
     }
 
     h2 {
-        font-size: v.$font-size-hero;
-        color: v.$color-primary;
+        @include hud.modal-title(28px);
         margin-bottom: v.$spacing-xl;
     }
 
@@ -255,9 +251,8 @@
         border-radius: 0;
 
         .controls-title {
-            @include hud.section-label;
+            @include hud.section-heading;
             margin-bottom: v.$spacing-lg;
-            text-align: left;
         }
     }
 
@@ -285,7 +280,6 @@
 
         .speed-controls {
             display: flex;
-            gap: 5px;
         }
 
         .main-buttons-group {
@@ -399,37 +393,44 @@
 .key {
     width: 50px;
     height: 50px;
-    background: linear-gradient(135deg, #3a3a4e, #2a2a3e);
-    border: v.$border-width-md solid v.$color-gray;
-    border-radius: v.$border-radius-lg;
+    background: linear-gradient(180deg, #1c2632, #111820);
+    border: 1px solid rgba(v.$color-white, 0.16);
+    border-radius: 6px;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: v.$font-size-xxl;
-    font-weight: bold;
-    color: v.$color-light-gray;
-    box-shadow: 0 4px 6px rgba(v.$color-black, 0.4),
-        inset 0 -2px 0 rgba(v.$color-black, 0.6),
-        inset 0 2px 0 rgba(v.$color-white, 0.15);
+    font-family: v.$font-ui;
+    font-size: 18px;
+    font-weight: 700;
+    color: rgba(v.$color-white, 0.85);
+    box-shadow: 0 4px 8px rgba(v.$color-black, 0.45),
+        inset 0 -3px 0 rgba(v.$color-black, 0.55),
+        inset 0 1px 0 rgba(v.$color-white, 0.1);
     position: relative;
     cursor: default;
 
     &.esc {
         width: 60px;
-        font-size: v.$font-size-base;
+        font-size: 13px;
+        letter-spacing: 1px;
     }
 
     &.space {
         width: 120px;
-        font-size: v.$font-size-base;
+        font-size: 13px;
+        letter-spacing: 1px;
     }
 }
 
 .key-label {
-    font-size: v.$font-size-xs;
-    color: #999;
+    font-family: v.$font-ui;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: rgba(v.$color-white, 0.45);
     text-align: center;
-    margin-top: 3px;
+    margin-top: 6px;
 }
 
 .mouse-section {
@@ -703,7 +704,7 @@
     vertical-align: middle;
     position: relative;
     user-select: none;
-    font-family: 'Courier New', monospace;
+    font-family: v.$font-ui;
     animation: pulse-cyan 2s infinite;
 
     &:hover {

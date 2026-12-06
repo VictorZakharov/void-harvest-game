@@ -56,7 +56,7 @@ export function showPauseScreen(game, dom) {
     // Build the Pause Screen HTML
     let html = `
         <div class="pause-section-title">Run Information</div>
-        <div class="pause-stats-grid">
+        <div class="pause-stats-grid run-strip">
             ${UIStatItem.render(game, 'Time', timeStr, null, timeStr, null, 'Time elapsed in the current survival run.', { direction: 'bottom', showMath: false })}
             ${UIStatItem.render(game, 'Wave', game.wave, null, game.wave, null, 'Current difficulty wave.<br>Enemies get stronger over time.', { direction: 'bottom', showMath: false })}
             ${UIStatItem.render(game, 'Kills', game.kills, null, game.kills, null, 'Total enemies defeated this run.<br>Used to calculate Bonus Souls.', { direction: 'bottom', showMath: false })}
@@ -87,13 +87,20 @@ export function showPauseScreen(game, dom) {
     }
 
     dom.setHTML(dom.pauseStats, html);
+
+    // Under the title: where and how this run is played
+    const subtitle = dom.pauseModal.querySelector('#pause-subtitle');
+    if (subtitle) {
+        const mode = game.net ? 'Online co-op' : game.isMultiplayer ? '2 players' : game.customEnemies ? 'Custom game' : 'Solo';
+        subtitle.textContent = [game.currentBiome && game.currentBiome.name, mode].filter(Boolean).join(' · ');
+    }
     // Online: the world keeps running behind this menu, so no restart,
     // and leaving the run means leaving the room
     dom.pauseModal.classList.toggle('online', !!game.net);
-    const exitBtn = dom.pauseModal.querySelector('#exit-pause-btn');
-    if (exitBtn) exitBtn.textContent = game.net ? 'Leave Room' : 'Exit to Main Menu';
-    const resumeBtn = dom.pauseModal.querySelector('#resume-btn');
-    if (resumeBtn) resumeBtn.textContent = game.net ? 'Back to Game (ESC)' : 'Resume (ESC)';
+    const exitLabel = dom.pauseModal.querySelector('#exit-pause-btn .btn-label');
+    if (exitLabel) exitLabel.textContent = game.net ? 'Leave Room' : 'Main Menu';
+    const resumeLabel = dom.pauseModal.querySelector('#resume-btn .btn-label');
+    if (resumeLabel) resumeLabel.textContent = game.net ? 'Back to Game' : 'Resume';
 
     // Sound popover starts closed each time the menu opens
     dom.pauseModal.querySelectorAll('.sound-menu.open').forEach(m => {

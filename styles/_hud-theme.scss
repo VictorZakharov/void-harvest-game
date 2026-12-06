@@ -8,24 +8,69 @@
 @use 'variables' as v;
 
 // Full-modal chrome: dark gradient, thin cyan border, inset glow
-@mixin modal-chrome {
-    background: linear-gradient(180deg,
-            rgba(6, 12, 20, 0.96) 0%,
-            rgba(10, 18, 28, 0.94) 100%);
-    border: 1px solid rgba(v.$color-primary, 0.45);
+@mixin modal-chrome($accent: v.$color-primary) {
+    // Every screen's panel: dark glass with a faint wash from the top, a lit accent along the top edge and corner
+    // brackets. All drawn as background layers, not pseudo-elements, so they stay put on a panel that scrolls
+    // (a scroll container's own backgrounds don't scroll) and leave ::before/::after free.
+    $b: rgba($accent, 0.85);
+    border: 1px solid rgba($accent, 0.3);
+    border-radius: 4px;
+    background:
+        linear-gradient(90deg, transparent, $accent, transparent) center top / 60% 2px no-repeat,
+        linear-gradient($b, $b) left top / 18px 2px no-repeat,
+        linear-gradient($b, $b) left top / 2px 18px no-repeat,
+        linear-gradient($b, $b) right top / 18px 2px no-repeat,
+        linear-gradient($b, $b) right top / 2px 18px no-repeat,
+        linear-gradient($b, $b) left bottom / 18px 2px no-repeat,
+        linear-gradient($b, $b) left bottom / 2px 18px no-repeat,
+        linear-gradient($b, $b) right bottom / 18px 2px no-repeat,
+        linear-gradient($b, $b) right bottom / 2px 18px no-repeat,
+        radial-gradient(ellipse 70% 120px at 50% 0, rgba($accent, 0.08), transparent),
+        linear-gradient(180deg, rgba(5, 10, 17, 0.97), rgba(8, 15, 24, 0.96));
     box-shadow:
         0 10px 50px rgba(0, 0, 0, 0.7),
-        inset 0 0 60px rgba(v.$color-primary, 0.04);
+        0 -6px 24px -14px rgba($accent, 0.6);
 }
 
 // Modal heading: Orbitron, letter-spaced, cyan glow
 @mixin modal-title($size: 24px) {
     font-family: v.$font-display;
     font-size: $size;
-    letter-spacing: 3px;
+    letter-spacing: 4px;
     text-transform: uppercase;
     color: v.$color-primary;
-    text-shadow: 0 0 14px rgba(v.$color-primary, 0.6);
+    text-shadow: 0 0 12px rgba(v.$color-primary, 0.45);
+}
+
+// A section's heading: a small diamond, the name, a rule fading out to the right (takes currentColor, so a
+// player's accent colour carries through)
+@mixin section-heading($size: 11px) {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: v.$font-ui;
+    font-size: $size;
+    font-weight: 600;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: rgba(v.$color-primary, 0.75);
+
+    &::before {
+        content: '';
+        width: 6px;
+        height: 6px;
+        flex-shrink: 0;
+        background: currentColor;
+        transform: rotate(45deg);
+        box-shadow: 0 0 6px currentColor;
+    }
+
+    &::after {
+        content: '';
+        flex: 1;
+        height: 1px;
+        background: linear-gradient(90deg, color-mix(in srgb, currentColor 40%, transparent), transparent);
+    }
 }
 
 // HUD-style panel: dark translucent, thin border, cut corners.
@@ -103,8 +148,10 @@
     justify-content: center;
     color: v.$color-primary;
     font-size: $font-size;
-    font-weight: bold;
-    font-family: v.$font-family; // Standard font
+    font-weight: 700;
+    font-family: v.$font-ui;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
     transition: all 0.2s ease;
     position: relative;
     cursor: pointer;
@@ -124,5 +171,38 @@
 
     &:active {
         background: rgba(v.$color-primary, 0.4);
+    }
+}
+
+// A quieter pill for settings beside louder actions: thin border, no glow, Rajdhani uppercase segments of one height
+// (the pause menu's Sound and FPS counter; .seg-control and .sound-menu.quiet in _controls.scss / _buttons.scss)
+@mixin quiet-pill($height: 34px) {
+    display: inline-flex;
+    overflow: hidden;
+    background: rgba(v.$color-primary, 0.04);
+    border: 1px solid rgba(v.$color-primary, 0.5);
+    border-radius: v.$border-radius-lg;
+    box-shadow: none;
+    transition: border-color 0.2s ease;
+
+    &:hover {
+        border-color: v.$color-primary;
+        box-shadow: none;
+    }
+
+    .btn {
+        @include pill-segment(0 12px, 13px);
+        height: $height - 2px;
+        font-family: v.$font-ui;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+        color: rgba(v.$color-white, 0.75);
+        box-shadow: none;
+        transform: none;
+
+        &:hover {
+            transform: none;
+            box-shadow: none;
+        }
     }
 }

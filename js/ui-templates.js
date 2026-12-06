@@ -17,7 +17,7 @@ export function getGuideHTML() {
             </p>
         </div>
 
-        <h3>🎯 Your Objective</h3>
+        <h3>Your Objective</h3>
         <div class="guide-section">
             <p><span class="stat-highlight">Win Condition:</span> Survive for 10 minutes (600 seconds)</p>
             <p><span class="stat-highlight">Lose Condition:</span> Health reaches 0</p>
@@ -27,7 +27,7 @@ export function getGuideHTML() {
             </p>
         </div>
 
-        <h3>⌨️ Controls</h3>
+        <h3>Controls</h3>
         <div class="guide-section">
             <p><span class="stat-highlight">WASD:</span> Move</p>
             <p><span class="stat-highlight">Mouse Left:</span> Aim & Shoot</p>
@@ -37,7 +37,7 @@ export function getGuideHTML() {
             <p><span class="stat-highlight">SPACE:</span> Quick Freeze (Tactical Pause)</p>
         </div>
 
-        <h3>🎮 Game Modes</h3>
+        <h3>Game Modes</h3>
         <div class="guide-section">
             <p><span class="stat-highlight">Normal Game:</span> The standard roguelite experience. All enemy types spawn according to wave progression.</p>
             <p style="margin-top: 8px;"><span class="stat-highlight">Custom Game:</span> Practice mode for testing specific enemies!</p>
@@ -49,7 +49,7 @@ export function getGuideHTML() {
             </ul>
         </div>
 
-        <h3>🤝 2 Player Co-op</h3>
+        <h3>2 Player Co-op</h3>
         <div class="guide-section">
             <p>Two survivors, one screen, one light. <span class="stat-highlight">P1 moves with WASD</span> and aims/shoots with the mouse;
             <span class="stat-highlight">P2 moves with the arrow keys</span> and fires automatically. The mouse controls the shared light —
@@ -69,7 +69,7 @@ export function getGuideHTML() {
             </ul>
         </div>
 
-        <h3>⚔️ Know Your Enemy</h3>
+        <h3>Know Your Enemy</h3>
         <p>Four types of hostile entities will hunt you. Learn their patterns to survive.</p>
 
         <div class="enemy-card basic">
@@ -128,7 +128,7 @@ export function getGuideHTML() {
             </div>
         </div>
 
-        <h3>📈 Difficulty Scaling</h3>
+        <h3>Difficulty Scaling</h3>
         <div class="guide-section">
             <p>Every <span class="stat-highlight">15 seconds</span>, a new wave begins. The challenge escalates rapidly:</p>
             <ul>
@@ -141,7 +141,7 @@ export function getGuideHTML() {
             Fortunately, you only need to survive to wave 40 to win!</p>
         </div>
 
-        <h3>⚡ Skills & Power-Ups</h3>
+        <h3>Skills & Power-Ups</h3>
         <p>Each time you level up, choose 1 of 3 random skills. Stack them to build your perfect loadout.</p>
 
         <div class="guide-skills-grid">
@@ -170,7 +170,7 @@ export function getGuideHTML() {
     }).join('')}
         </div>
 
-        <h3>💀 Souls & Meta Progression</h3>
+        <h3>Souls & Meta Progression</h3>
         <div class="guide-section">
             <p>Death is not the end—it's progress. Souls persist between runs and unlock permanent power.</p>
             <p><span class="stat-highlight">Earning Souls:</span></p>
@@ -187,7 +187,7 @@ export function getGuideHTML() {
             </ul>
         </div>
 
-        <h3>🧠 Survival Tips</h3>
+        <h3>Survival Tips</h3>
 
         <div class="tip-box">
             <p><strong>Tip:</strong> Always keep moving. Standing still means death. Circle the arena to
@@ -224,7 +224,7 @@ export function getGuideHTML() {
             Press <strong>SPACE</strong> for "Quick Freeze" to tactically pause the action while keeping the battlefield visible.</p>
         </div>
 
-        <h3>🎮 Build Archetypes</h3>
+        <h3>Build Archetypes</h3>
 
         <div class="guide-section">
             <h4>Glass Cannon</h4>
@@ -250,7 +250,7 @@ export function getGuideHTML() {
             <p>Jack of all trades. Flexible and forgiving. Recommended for beginners.</p>
         </div>
 
-        <h3>⏱️ Timeline of Survival</h3>
+        <h3>Timeline of Survival</h3>
         <div class="guide-section">
             <p><strong>0:00 - 1:15 (Waves 1-5):</strong> Early game. Focus on learning patterns and stacking Damage/Fire Rate.</p>
             <p><strong>1:15 - 3:45 (Waves 6-15):</strong> Mid game. Shooters and Tanks appear. Pick defensive skills and crowd control.</p>

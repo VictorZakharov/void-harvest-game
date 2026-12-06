@@ -24,11 +24,9 @@
     font-family: v.$font-ui;
 
     h3 {
-        @include hud.section-label(13px);
+        @include hud.section-heading(13px);
         margin-top: 28px;
         margin-bottom: v.$spacing-md;
-        border-bottom: 1px solid rgba(v.$color-primary, 0.2);
-        padding-bottom: v.$spacing-sm;
     }
 
     h4 {

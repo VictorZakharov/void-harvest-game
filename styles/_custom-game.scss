@@ -3,6 +3,7 @@
 // ============================================
 
 @use 'variables' as v;
+@use 'hud-theme' as hud;
 @use 'sass:color';
 
 // ============================================
@@ -14,22 +15,11 @@
   width: 95%;
   max-height: 90vh;
   overflow-y: auto;
-  background: linear-gradient(180deg,
-      rgba(6, 12, 20, 0.96) 0%,
-      rgba(10, 18, 28, 0.94) 100%);
-  border: 1px solid rgba(v.$color-primary, 0.45);
-  box-shadow:
-    0 10px 50px rgba(0, 0, 0, 0.7),
-    inset 0 0 60px rgba(v.$color-primary, 0.04);
+  @include hud.modal-chrome;
   animation: cfg-rise 0.35s ease-out;
 
   h2 {
-    font-family: v.$font-display;
-    font-size: 24px;
-    letter-spacing: 3px;
-    text-transform: uppercase;
-    color: v.$color-primary;
-    text-shadow: 0 0 14px rgba(v.$color-primary, 0.6);
+    @include hud.modal-title;
     margin-bottom: v.$spacing-lg;
   }
 }
@@ -84,8 +74,7 @@
     align-items: stretch;
 
     h3 {
-      border-bottom: 1px solid rgba(v.$color-primary, 0.2);
-      padding-bottom: 6px;
+      @include hud.section-heading(12px);
     }
   }
 }
@@ -168,25 +157,16 @@
 }
 
 .skill-category-header {
-  font-family: v.$font-ui;
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 3px;
-  color: rgba(v.$color-primary, 0.65);
-  border-bottom: 1px solid rgba(v.$color-primary, 0.2);
-  padding-bottom: 5px;
+  @include hud.section-heading(12px);
   margin-bottom: 5px;
 
-  // Tinted per skill category (class added in renderSkillSelection)
+  // Tinted per skill category (class added in renderSkillSelection); the diamond and rule follow the colour
   &.offensive {
     color: rgba(v.$skill-offensive, 0.8);
-    border-bottom-color: rgba(v.$skill-offensive, 0.25);
   }
 
   &.survival {
     color: rgba(v.$skill-survival, 0.8);
-    border-bottom-color: rgba(v.$skill-survival, 0.25);
   }
 }
 
@@ -564,6 +544,7 @@
   align-items: center;
   position: relative;
 
+  // A compact checkbox: an 18px box with a drawn tick, its label in Rajdhani; the label toggles it
   input[type="checkbox"].sci-fi-checkbox {
     position: absolute;
     opacity: 0;
@@ -571,17 +552,19 @@
 
     +label {
       position: relative;
-      padding-left: 35px;
+      padding-left: 28px;
+      min-height: 18px;
+      display: inline-flex;
+      align-items: center;
       cursor: pointer;
-      color: v.$color-primary;
-      font-family: v.$font-family;
-      font-size: 11px;
+      color: rgba(v.$color-white, 0.75);
+      font-family: v.$font-ui;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 1.5px;
       text-transform: uppercase;
-      letter-spacing: 1px;
-      font-weight: bold;
       user-select: none;
-      transition: all 0.3s;
-      text-shadow: 0 0 5px rgba(v.$color-primary, 0.4);
+      transition: color 0.15s ease;
 
       &::before {
         content: '';
@@ -589,26 +572,27 @@
         left: 0;
         top: 50%;
         transform: translateY(-50%);
-        width: 24px;
-        height: 24px;
-        background: rgba(0, 0, 0, 0.4);
-        border: 2px solid v.$color-primary;
-        border-radius: 4px;
-        box-shadow: 0 0 5px rgba(v.$color-primary, 0.3);
-        transition: all 0.3s ease;
+        width: 18px;
+        height: 18px;
+        box-sizing: border-box;
+        background: rgba(v.$color-primary, 0.05);
+        border: 1px solid rgba(v.$color-primary, 0.55);
+        border-radius: 3px;
+        transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
       }
 
+      // the tick: a rotated L, drawn rather than a glyph so it sits dead centre in the box
       &::after {
-        content: '✓';
+        content: '';
         position: absolute;
-        left: 5px;
+        left: 6px;
         top: 50%;
-        transform: translateY(-50%) scale(0);
-        font-size: 18px;
-        color: v.$color-primary;
-        font-weight: bold;
-        transition: transform 0.2s cubic-bezier(0.4, 0.0, 0.2, 1);
-        text-shadow: 0 0 8px v.$color-primary;
+        width: 5px;
+        height: 10px;
+        border: solid #04121a;
+        border-width: 0 2px 2px 0;
+        transform: translateY(-62%) rotate(45deg) scale(0);
+        transition: transform 0.15s ease;
       }
     }
 
@@ -616,36 +600,38 @@
       color: v.$color-white;
 
       &::before {
-        background: rgba(v.$color-primary, 0.2);
-        box-shadow: 0 0 10px rgba(v.$color-primary, 0.6);
-        border-color: #fff;
+        background: v.$color-primary;
+        border-color: v.$color-primary;
+        box-shadow: 0 0 10px rgba(v.$color-primary, 0.4);
       }
 
       &::after {
-        transform: translateY(-50%) scale(1);
+        transform: translateY(-62%) rotate(45deg) scale(1);
       }
     }
 
-    &:hover+label::before {
-      border-color: v.$color-white;
-      box-shadow: 0 0 8px rgba(v.$color-primary, 0.5);
+    &:hover+label,
+    +label:hover {
+      color: v.$color-white;
+
+      &::before {
+        border-color: v.$color-primary;
+      }
     }
 
-    // Disabled State
+    &:focus-visible+label::before {
+      box-shadow: 0 0 0 2px rgba(v.$color-primary, 0.5);
+    }
+
     &:disabled+label {
-      opacity: 0.5;
+      opacity: 0.4;
       cursor: not-allowed;
-      filter: grayscale(100%);
       pointer-events: none;
 
       &::before {
-        border-color: #555;
-        background: rgba(0, 0, 0, 0.2);
+        border-color: rgba(v.$color-white, 0.25);
+        background: none;
         box-shadow: none;
-      }
-
-      &::after {
-        display: none;
       }
     }
   }
@@ -657,22 +643,24 @@
 
 // Themed Scrollbar
 .modal-content {
+  // thin and quiet: a dim cyan thumb on no track
+  scrollbar-width: thin;
+  scrollbar-color: rgba(v.$color-primary, 0.45) transparent;
+
   &::-webkit-scrollbar {
-    width: 10px;
+    width: 6px;
   }
 
   &::-webkit-scrollbar-track {
-    background: rgba(0, 0, 0, 0.3);
-    border-radius: v.$border-radius-sm;
+    background: transparent;
   }
 
   &::-webkit-scrollbar-thumb {
-    background: v.$color-primary;
-    border-radius: v.$border-radius-sm;
-    box-shadow: 0 0 5px rgba(v.$color-primary, 0.5);
+    background: rgba(v.$color-primary, 0.45);
+    border-radius: 3px;
 
     &:hover {
-      background: color.adjust(v.$color-primary, $lightness: 10%);
+      background: v.$color-primary;
     }
   }
 }

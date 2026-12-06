@@ -128,10 +128,9 @@
             <!-- Pause Modal -->
             <div id="pause-modal" class="modal hidden">
                 <div class="modal-content">
-                    <h2>Game Paused</h2>
-                    <div id="pause-stats"></div>
-                    <div class="pause-sound">
-                        <div class="sound-menu sound-menu-pause">
+                    <!-- header: Sound left of the title, the FPS counter right of it, away from the actions below -->
+                    <div class="pause-header">
+                        <div class="sound-menu sound-menu-pause quiet">
                             <div class="sound-split">
                                 <button type="button" class="btn btn-small sound-mute-toggle" aria-pressed="false" title="Mute / unmute all sound [M]">
                                     <svg class="sound-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -151,7 +150,7 @@
                             <div class="sound-popover" role="menu">
                                 <div class="sound-row">
                                     <div class="label-mono sound-label">Sound FX</div>
-                                    <div class="sound-controls">
+                                    <div class="sound-controls seg-control" role="group">
                                         <button class="btn btn-small sound-btn" data-channel="sfx" data-volume="0">Off</button>
                                         <button class="btn btn-small sound-btn" data-channel="sfx" data-volume="0.35">Low</button>
                                         <button class="btn btn-small sound-btn" data-channel="sfx" data-volume="0.6">Med</button>
@@ -160,7 +159,7 @@
                                 </div>
                                 <div class="sound-row">
                                     <div class="label-mono sound-label">Music</div>
-                                    <div class="sound-controls">
+                                    <div class="sound-controls seg-control" role="group">
                                         <button class="btn btn-small sound-btn" data-channel="music" data-volume="0">Off</button>
                                         <button class="btn btn-small sound-btn" data-channel="music" data-volume="0.35">Low</button>
                                         <button class="btn btn-small sound-btn" data-channel="music" data-volume="0.6">Med</button>
@@ -170,17 +169,37 @@
                                 <div class="sound-popover-hint"><span class="sound-key-hint">[M]</span> mutes all sound</div>
                             </div>
                         </div>
+                        <div class="pause-title">
+                            <h2>Game Paused</h2>
+                            <div class="pause-subtitle" id="pause-subtitle"></div>
+                        </div>
                         <!-- the frame-rate overlay's size (js/ui/FpsCounter.js), after Last Stand's Performance stats -->
-                        <div class="fps-menu" role="radiogroup" aria-label="FPS counter" title="Frame-rate overlay, top-left: Mini is the rate and its graph, Full adds frame times">
-                            <span class="fps-menu-label">FPS</span>
-                            <button type="button" class="btn btn-small" role="radio" data-fps="off">Off</button>
-                            <button type="button" class="btn btn-small" role="radio" data-fps="mini">Mini</button>
-                            <button type="button" class="btn btn-small" role="radio" data-fps="full">Full</button>
+                        <div class="setting-row">
+                            <span class="setting-label" id="fps-counter-label">FPS counter</span>
+                            <div class="seg-control" id="fps-counter-size" role="radiogroup" aria-labelledby="fps-counter-label" title="Frame-rate overlay, top-left: Mini is the rate and its graph, Full adds frame times">
+                                <button type="button" class="btn" role="radio" data-value="off">Off</button>
+                                <button type="button" class="btn" role="radio" data-value="mini">Mini</button>
+                                <button type="button" class="btn" role="radio" data-value="full">Full</button>
+                            </div>
                         </div>
                     </div>
-                    <button id="resume-btn" class="btn btn-large">Resume (ESC)</button>
-                    <button id="restart-pause-btn" class="btn">Restart</button>
-                    <button id="exit-pause-btn" class="btn">Exit to Main Menu</button>
+                    <div id="pause-stats"></div>
+                    <!-- footer: the actions, Resume the primary -->
+                    <div class="pause-footer">
+                        <button id="restart-pause-btn" class="btn action-btn">
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 4v5h5" /></svg>
+                            <span class="btn-label">Restart</span>
+                        </button>
+                        <button id="exit-pause-btn" class="btn action-btn">
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7" /></svg>
+                            <span class="btn-label">Main Menu</span>
+                        </button>
+                        <button id="resume-btn" class="btn action-btn primary">
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" stroke="none"><path d="M7 4.5v15l12.5-7.5z" /></svg>
+                            <span class="btn-label">Resume</span>
+                            <kbd>Esc</kbd>
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -192,12 +211,11 @@
 
             <!-- Level Up Modal -->
             <div id="levelup-modal" class="modal hidden">
-                <div class="modal-content" style="max-width: 1100px;">
-                    <h2>Level Up!</h2>
-                    <p style="font-size: 18px;">Choose an upgrade:</p>
+                <div class="modal-content">
+                    <h2>Level Up</h2>
+                    <p class="levelup-subtitle">Choose an upgrade</p>
                     <div id="skill-choices"></div>
-                    <button id="reroll-btn" class="btn btn-large"
-                        style="margin: 20px auto 0 auto; display: block;">Reroll</button>
+                    <button id="reroll-btn" class="btn action-btn">Reroll</button>
                 </div>
             </div>
 
@@ -354,7 +372,7 @@
                         <!-- Speed Controls (Left) -->
                         <div class="speed-controls-group">
                             <div class="label-mono">Game Speed</div>
-                            <div class="speed-controls">
+                            <div class="speed-controls seg-control" role="group" aria-label="Game speed">
                                 <button id="speed-slow-btn" class="btn btn-small speed-btn"
                                     data-speed="0.5">Slow</button>
                                 <button id="speed-med-btn" class="btn btn-small speed-btn"
@@ -362,7 +380,7 @@
                                 <button id="speed-fast-btn" class="btn btn-small speed-btn"
                                     data-speed="0.85">Fast</button>
                             </div>
-                            <div class="sound-menu sound-menu-start">
+                            <div class="sound-menu sound-menu-start quiet">
                                 <div class="sound-split">
                                     <button type="button" class="btn btn-small sound-mute-toggle" aria-pressed="false" title="Mute / unmute all sound [M]">
                                         <svg class="sound-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -382,7 +400,7 @@
                                 <div class="sound-popover" role="menu">
                                     <div class="sound-row">
                                         <div class="label-mono sound-label">Sound FX</div>
-                                        <div class="sound-controls">
+                                        <div class="sound-controls seg-control" role="group">
                                             <button class="btn btn-small sound-btn" data-channel="sfx" data-volume="0">Off</button>
                                             <button class="btn btn-small sound-btn" data-channel="sfx" data-volume="0.35">Low</button>
                                             <button class="btn btn-small sound-btn" data-channel="sfx" data-volume="0.6">Med</button>
@@ -391,7 +409,7 @@
                                     </div>
                                     <div class="sound-row">
                                         <div class="label-mono sound-label">Music</div>
-                                        <div class="sound-controls">
+                                        <div class="sound-controls seg-control" role="group">
                                             <button class="btn btn-small sound-btn" data-channel="music" data-volume="0">Off</button>
                                             <button class="btn btn-small sound-btn" data-channel="music" data-volume="0.35">Low</button>
                                             <button class="btn btn-small sound-btn" data-channel="music" data-volume="0.6">Med</button>
@@ -547,7 +565,7 @@
                     <div class="modal-footer">
                         <div class="game-speed-control">
                             <div class="label-mono">Game Speed</div>
-                            <div class="speed-controls" style="display: flex; gap: 5px;">
+                            <div class="speed-controls seg-control" role="group" aria-label="Game speed">
                                 <button class="btn btn-small speed-btn" data-speed="0.5">Slow</button>
                                 <button class="btn btn-small speed-btn" data-speed="0.75">Med</button>
                                 <button class="btn btn-small speed-btn" data-speed="0.85">Fast</button>

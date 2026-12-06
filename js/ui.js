@@ -13,6 +13,7 @@ import { escapeHtml } from './net/util.js';
 import { canvasRect as readCanvasRect } from './ui/canvasRect.js';
 import { OnlineUI } from './ui-online.js';
 import { FpsCounter } from './ui/FpsCounter.js';
+import { SegmentedControl } from './ui/SegmentedControl.js';
 
 export class UIManager {
   constructor(game) {
@@ -129,24 +130,18 @@ export class UIManager {
     });
   }
 
-  // The frame-rate overlay: the pause menu's FPS pill picks its size (Off | Mini | Full), kept in metaProgress
+  // The frame-rate overlay: the pause menu's FPS counter choice picks its size (Off | Mini | Full), kept in metaProgress
   setupFpsCounter() {
     this.fpsCounter = new FpsCounter(this.dom.fpsCounter);
-    const buttons = [...document.querySelectorAll('.fps-menu [data-fps]')];
-    const show = (size) => {
-      this.fpsCounter.setSize(size);
-      buttons.forEach(b => {
-        const on = b.dataset.fps === this.fpsCounter.size;
-        b.classList.toggle('active', on);
-        b.setAttribute('aria-checked', String(on));
-      });
-    };
-    show(this.game.metaProgress.fpsCounter || 'off');
-    buttons.forEach(b => b.addEventListener('click', () => {
-      show(b.dataset.fps);
-      this.game.metaProgress.fpsCounter = this.fpsCounter.size;
-      this.game.saveMetaProgress();
-    }));
+    this.fpsCounter.setSize(this.game.metaProgress.fpsCounter || 'off');
+    this.fpsSize = new SegmentedControl(document.getElementById('fps-counter-size'), {
+      value: this.fpsCounter.size,
+      onChange: (size) => {
+        this.fpsCounter.setSize(size);
+        this.game.metaProgress.fpsCounter = this.fpsCounter.size;
+        this.game.saveMetaProgress();
+      }
+    });
   }
 
   // The chevron half of each Sound pill opens a popover with both volume rows.
