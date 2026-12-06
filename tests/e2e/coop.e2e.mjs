@@ -945,12 +945,34 @@ test('revive: a downed player is revived by a teammate holding E', T, async () =
             bo.game.player.y = host.players[0].y;
             out.prompt = out.prompt || H.visible(bo, 'revive-prompt');
         });
+        // Cassette's No One Left Behind trophy goes to the reviver's game alone (js/cassette/CassetteProgress.js)
+        const revives = [0, 0, 0];
+        H.W.forEach((w, i) => { w.game.cassette.onRevive = () => { revives[i]++; }; });
         press('e', true);
         await H.stepUntil(() => !host.players[0].isDowned, 'the host to be revived', 400);
         press('e', false);
         await H.step(30);
         out.revivedEverywhere = H.players().map(list => !list[0].isDowned);
         out.health = host.players[0].health;
+        out.revivesByGuest = [...revives];
+
+        // Then the host revives Ann
+        // The host downs her copy, as it did its own player above (its blow-proofing lifted for her alone)
+        const annOnHost = host.players[1];
+        delete annOnHost.takeDamage;
+        annOnHost.shieldActive = false;
+        annOnHost.takeDamage(99999);
+        annOnHost.takeDamage = () => false;
+        await H.stepUntil(() => host.players[1].isDowned, 'Ann to be down on the host', 200);
+        const hostPress = (k, down) => H.W[0].dispatchEvent(new H.W[0].KeyboardEvent(down ? 'keydown' : 'keyup', { key: k }));
+        hostPress('e', true);
+        for (let i = 0; i < 400 && host.players[1].isDowned; i++) {
+            await H.step(1, () => { host.player.x = host.players[1].x + 40; host.player.y = host.players[1].y; });
+        }
+        out.annRevived = !host.players[1].isDowned;
+        hostPress('e', false);
+        await H.step(30);
+        out.revivesByHost = [...revives];
         return out;
     });
     assert.deepEqual(r.downedEverywhere, [true, true, true]);
@@ -960,6 +982,9 @@ test('revive: a downed player is revived by a teammate holding E', T, async () =
     assert.equal(r.prompt, true, 'Bo is offered the revive');
     assert.deepEqual(r.revivedEverywhere, [true, true, true]);
     assert.ok(r.health > 0);
+    assert.deepEqual(r.revivesByGuest, [0, 0, 1], 'the trophy is Bo\'s, the guest who held E');
+    assert.equal(r.annRevived, true, 'the host revives Ann');
+    assert.deepEqual(r.revivesByHost, [1, 0, 1], 'then the host\'s');
     await noErrors();
 });
 

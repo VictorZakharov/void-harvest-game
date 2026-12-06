@@ -259,6 +259,79 @@ test('refused while signed in (offline), the run is kept and sent after the next
     } finally { await ctx.close(); }
 });
 
+test('Mastery: picking one skill on the level-up screen until its top level', { timeout: 300000 }, async () => {
+    const { ctx, page, errors } = await open();
+    try {
+        await page.click('#start-btn');
+        await page.waitForFunction(() => window.game.state === 'playing', null, { timeout: 30000 });
+        const picks = [];
+        for (let i = 0; i < 30; i++) {
+            // A real level-up: the XP to the next level, through the item manager's callback as a gem's pickup does
+            await page.evaluate(() => {
+                const g = window.game, p = g.player;
+                p.addXP(p.xpToLevel - p.xp);
+                g.itemManager.callbacks.onLevelUp(p);
+            });
+            await page.waitForSelector('#levelup-modal:not(.hidden) #skill-choices .skill-option', { state: 'visible', timeout: 15000 });
+            await page.waitForTimeout(700); // the cards' entrance
+            // The card of the skill furthest up its ladder (one-level Extra Choice is no ladder)
+            const cards = await page.$$eval('#skill-choices .skill-option', els => els.map((el, i) => ({
+                i, name: el.querySelector('h3').textContent,
+                level: Number((el.querySelector('.skill-level') || {}).textContent || 0),
+            })));
+            const pick = cards.filter(c => c.name !== 'Extra Choice').sort((a, b) => b.level - a.level)[0];
+            const before = (await calls(page, 'unlock')).filter(c => c[1] === 'mastery').length;
+            assert.equal(before, 0, `no Mastery before a skill is at its top (picks: ${JSON.stringify(picks)})`);
+            await page.click(`#skill-choices .skill-option:nth-child(${pick.i + 1})`);
+            picks.push(`${pick.name} ${pick.level + 1}`);
+            await page.waitForFunction(() => window.game.state === 'playing'
+                && window.game.ui.dom.levelupModal.classList.contains('hidden'), null, { timeout: 15000 });
+            if (pick.level + 1 === 3) break;
+        }
+        await page.waitForFunction(() => window.__fake.calls.some(c => c[0] === 'unlock' && c[1] === 'mastery'), null, { timeout: 5000 });
+        assert.match(picks.at(-1), / 3$/, picks.join(', '));
+        const tracked = (await calls(page, 'track')).filter(c => c[1] === 'skill_pick');
+        assert.equal(tracked.length, picks.length, 'each pick is an event');
+        assert.equal(tracked.at(-1)[2].level, 3);
+        await page.waitForSelector('#trophy-toast.show', { timeout: 5000 });
+        assert.match(await page.textContent('#trophy-toast'), /Mastery/);
+        assert.deepEqual(errors, []);
+    } finally { await ctx.close(); }
+});
+
+test('No One Left Behind: holding E over a downed partner in local co-op', { timeout: 180000 }, async () => {
+    const { ctx, page, errors } = await open();
+    try {
+        await page.click('#multiplayer-btn');
+        await page.click('#lobby-modal #start-coop-btn');
+        await page.waitForFunction(() => window.game.state === 'playing' && window.game.players.length === 2, null, { timeout: 30000 });
+        await page.evaluate(() => {
+            // P2 goes down to a real blow; nothing else hurts either of them afterwards
+            const [p1, p2] = window.game.players;
+            p2.shieldActive = false;
+            p2.takeDamage(99999, 'basic');
+            p1.takeDamage = () => false;
+            p2.takeDamage = () => false;
+        });
+        await page.waitForFunction(() => window.game.players[1].isDowned && window.game.players[1].canBeRevived, null, { timeout: 5000 });
+        assert.deepEqual((await calls(page, 'unlock')).filter(c => c[1] === 'lifeline'), []);
+        // P1 stands by P2 and holds E (a real key press) until P2 is up
+        const stay = setInterval(() => page.evaluate(() => {
+            const [p1, p2] = window.game.players;
+            p1.x = p2.x + 40; p1.y = p2.y;
+        }).catch(() => {}), 50);
+        await page.keyboard.down('e');
+        try {
+            await page.waitForFunction(() => !window.game.players[1].isDowned, null, { timeout: 20000 });
+        } finally {
+            clearInterval(stay);
+            await page.keyboard.up('e');
+        }
+        await page.waitForFunction(() => window.__fake.calls.some(c => c[0] === 'unlock' && c[1] === 'lifeline'), null, { timeout: 5000 });
+        assert.deepEqual(errors, []);
+    } finally { await ctx.close(); }
+});
+
 test('a custom game posts nothing and shows no board', { timeout: 180000 }, async () => {
     const { ctx, page } = await open();
     try {
