@@ -384,12 +384,19 @@ const deathScreen = (page) => page.evaluate(() => {
     };
 });
 
+/** Where the camera is: its yaw, pitch and distance, and the 3D camera's position (moved on the next drawn frame). */
+const camera = (page) => page.evaluate(() => {
+    const r = window.game.rendering, c = r.camera3D.position;
+    return { yaw: r.camYaw, pitch: r.camPitch, dist: r.camDist, at: [c.x, c.y, c.z] };
+});
+const moved = (a, b) => Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1], a.at[2] - b.at[2]);
+
 const MENU = { state: 'gameover', open: true, worldView: false, pane: '1', pill: 'hidden', paneTakesTaps: true };
 const WORLD = { state: 'gameover', open: true, worldView: true, pane: '0', backdrop: 'rgba(0, 0, 0, 0)', pill: 'visible', paneTakesTaps: false };
 const settle = (page) => page.waitForTimeout(450); // the 0.25 s fades
 const without = (o, k) => { const c = { ...o }; delete c[k]; return c; };
 
-test('death screen on a phone: View Scene in the menu (as big as its neighbours) hides the menu, a tap anywhere or the pill brings it back', { timeout: 180000 }, async () => {
+test('death screen on a phone: View Scene in the menu (as big as its neighbours) hides the menu, a drag turns and a pinch zooms the camera, a tap or the pill brings it back', { timeout: 180000 }, async () => {
     const { ctx, page, touch, errors } = await phone();
     try {
         await startRun(page);
@@ -409,6 +416,24 @@ test('death screen on a phone: View Scene in the menu (as big as its neighbours)
         await settle(page);
         assert.deepEqual(await deathScreen(page), WORLD, 'View Scene hides the pane and the backdrop');
 
+        // One finger drags the camera round; two pinch it closer; neither brings the menu back
+        const c0 = await camera(page);
+        const y = PHONE.height / 2;
+        await touch('touchStart', [[300, y, 1]]);
+        for (let i = 1; i <= 8; i++) { await touch('touchMove', [[300 + i * 20, y - i * 4, 1]]); await page.waitForTimeout(16); }
+        await touch('touchEnd', []);
+        await page.waitForTimeout(150);
+        const c1 = await camera(page);
+        assert.ok(Math.abs(c1.yaw - c0.yaw) > 1 && moved(c0, c1) > 50, `a drag turned the camera: yaw ${c0.yaw.toFixed(2)} to ${c1.yaw.toFixed(2)}, moved ${moved(c0, c1).toFixed(0)}`);
+        await touch('touchStart', [[380, y, 2]]);
+        await touch('touchStart', [[380, y, 2], [460, y, 3]]);
+        for (let i = 1; i <= 8; i++) { await touch('touchMove', [[380 - i * 15, y, 2], [460 + i * 15, y, 3]]); await page.waitForTimeout(16); }
+        await touch('touchEnd', []);
+        await page.waitForTimeout(150);
+        const c2 = await camera(page);
+        assert.ok(c2.dist < c1.dist - 50, `a pinch zoomed in: ${c1.dist} to ${c2.dist}`);
+        assert.deepEqual(await deathScreen(page), WORLD, 'turning and zooming keep the menu hidden');
+
         // A tap on the world (where the pane was) brings the menu back, and does not press what was under it
         await touch('touchStart', [[PHONE.width / 2, PHONE.height / 2, 1]]);
         await touch('touchEnd', []);
@@ -424,7 +449,7 @@ test('death screen on a phone: View Scene in the menu (as big as its neighbours)
     } finally { await ctx.close(); }
 });
 
-test('death screen with a mouse: View Scene (summary and stats views), Esc brings the menu back (a second Esc still leaves), a new death starts with the menu', { timeout: 180000 }, async () => {
+test('death screen with a mouse: View Scene (summary and stats views), drag turns and the wheel zooms the camera, Esc brings the menu back (a second Esc still leaves), a new death starts with the menu', { timeout: 180000 }, async () => {
     const ctx = await browser.newContext({ viewport: { width: 1300, height: 820 } });
     const page = await ctx.newPage();
     const errors = [];
@@ -439,6 +464,27 @@ test('death screen with a mouse: View Scene (summary and stats views), Esc bring
         await page.click('#gameover-view-scene-btn');
         await settle(page);
         assert.deepEqual(await deathScreen(page), WORLD, 'View Scene hides the pane and the backdrop');
+
+        // Left or right drag turns the camera, the wheel zooms; none brings the menu back
+        const c0 = await camera(page);
+        await page.mouse.move(300, 400);
+        await page.mouse.down();
+        for (let i = 1; i <= 10; i++) { await page.mouse.move(300 + i * 20, 400); await page.waitForTimeout(16); }
+        await page.mouse.up();
+        await page.waitForTimeout(150);
+        const c1 = await camera(page);
+        assert.ok(Math.abs(c1.yaw - c0.yaw) > 1 && moved(c0, c1) > 50, `a left drag turned the camera: yaw ${c0.yaw.toFixed(2)} to ${c1.yaw.toFixed(2)}`);
+        await page.mouse.down({ button: 'right' });
+        for (let i = 1; i <= 10; i++) { await page.mouse.move(500, 400 - i * 10); await page.waitForTimeout(16); }
+        await page.mouse.up({ button: 'right' });
+        await page.waitForTimeout(150);
+        const c2 = await camera(page);
+        assert.ok(Math.abs(c2.pitch - c1.pitch) > 0.3, `a right drag tilted the camera: pitch ${c1.pitch.toFixed(2)} to ${c2.pitch.toFixed(2)}`);
+        for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, -100); await page.waitForTimeout(30); }
+        await page.waitForTimeout(150);
+        const c3 = await camera(page);
+        assert.ok(c3.dist < c2.dist - 100, `the wheel zoomed in: ${c2.dist} to ${c3.dist}`);
+        assert.deepEqual(await deathScreen(page), WORLD, 'turning and zooming keep the menu hidden');
 
         await page.keyboard.press('Escape');
         await settle(page);
@@ -473,5 +519,27 @@ test('death screen with a mouse: View Scene (summary and stats views), Esc bring
         await settle(page);
         assert.deepEqual(without(await deathScreen(page), 'backdrop'), MENU, 'a new death shows the menu');
         assert.deepEqual(errors, []);
+    } finally { await ctx.close(); }
+});
+
+test('canary: with the death screen camera hookup gone, the drag judge sees no turn', { timeout: 180000 }, async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1300, height: 820 } });
+    const page = await ctx.newPage();
+    try {
+        await page.goto(BASE);
+        await page.waitForFunction(() => window.game && window.game.state === 'start');
+        await page.click('#start-btn');
+        await dieToMenu(page);
+        await page.evaluate(() => { window.game.ui.gameoverWorldView.game = null; });
+        await page.click('#gameover-view-scene-btn');
+        await settle(page);
+        const c0 = await camera(page);
+        await page.mouse.move(300, 400);
+        await page.mouse.down();
+        for (let i = 1; i <= 10; i++) { await page.mouse.move(300 + i * 20, 400); await page.waitForTimeout(16); }
+        await page.mouse.up();
+        await page.waitForTimeout(150);
+        const c1 = await camera(page);
+        assert.ok(!(Math.abs(c1.yaw - c0.yaw) > 1 && moved(c0, c1) > 50), `a broken game must fail the judge: yaw ${c0.yaw.toFixed(2)} to ${c1.yaw.toFixed(2)}`);
     } finally { await ctx.close(); }
 });

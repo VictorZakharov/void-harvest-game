@@ -508,6 +508,34 @@
         }
     }
 
+    .scene-hint {
+        display: flex;
+        align-items: center;
+        padding: 0 14px;
+        font-family: v.$font-ui;
+        font-size: 12px;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+        white-space: nowrap;
+        color: rgba(v.$color-white, 0.5);
+        border-right: 1px solid rgba(v.$color-primary, 0.3);
+        pointer-events: none;
+
+        .touch-only {
+            display: none;
+        }
+    }
+
+    :root body.touch & .scene-hint {
+        .mouse-only {
+            display: none;
+        }
+
+        .touch-only {
+            display: inline;
+        }
+    }
+
     .key-hint {
         font-size: 11px;
         padding: 1px 6px;
@@ -527,7 +555,13 @@
 
     &.world-view {
         background: transparent;
-        cursor: pointer;
+        cursor: grab;
+        touch-action: none; // one finger turns the camera, two pinch: no page scroll or zoom
+        user-select: none; // a drag turns the camera, it never selects the hint
+
+        &:active {
+            cursor: grabbing;
+        }
 
         // visibility, not just pointer-events: .btn sets pointer-events: all,
         // which would keep the invisible buttons clickable

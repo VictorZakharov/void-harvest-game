@@ -200,7 +200,7 @@ function renderSummaryView(game, souls, isVictory) {
 
         <div class="go-actions">
             <button id="gameover-exit-btn" class="btn">${backIcon}Main Menu</button>
-            <button id="gameover-view-scene-btn" class="btn" title="Hide this menu to see the scene (Esc or a click brings it back)">${VIEW_SCENE_ICON}View Scene</button>
+            <button id="gameover-view-scene-btn" class="btn" title="Hide this menu to see the scene: drag to turn the camera, scroll to zoom (a click or Esc brings it back)">${VIEW_SCENE_ICON}View Scene</button>
             <button id="restart-btn" class="btn btn-large">Play Again</button>
         </div>
     `;
@@ -304,7 +304,7 @@ function renderStatsView(game, prevStats, souls, isVictory) {
 
         <div class="go-actions">
             <button id="gameover-exit-btn" class="btn">${backIcon}Main Menu</button>
-            <button id="gameover-view-scene-btn" class="btn" title="Hide this menu to see the scene (Esc or a click brings it back)">${VIEW_SCENE_ICON}View Scene</button>
+            <button id="gameover-view-scene-btn" class="btn" title="Hide this menu to see the scene: drag to turn the camera, scroll to zoom (a click or Esc brings it back)">${VIEW_SCENE_ICON}View Scene</button>
             <button id="restart-btn" class="btn btn-large">Play Again</button>
         </div>
     `;
