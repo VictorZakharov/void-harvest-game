@@ -132,7 +132,6 @@ export class UIManager {
     });
   }
 
-  // The frame-rate overlay: the pause menu's FPS counter choice picks its size (Off | Mini | Full), kept in metaProgress
   // Every player colour choice (2P lobby, online): preset swatches plus a custom colour. A lobby card takes its
   // player's colour as its accent.
   setupColorPickers() {
@@ -141,8 +140,39 @@ export class UIManager {
     });
   }
 
+  // The frame-rate overlay: the pause menu's FPS counter choice picks its size (Off | Mini | Full), kept in metaProgress.
+  // A click on it copies a performance report; the game's part of it is said here.
   setupFpsCounter() {
-    this.fpsCounter = new FpsCounter(this.dom.fpsCounter);
+    const game = this.game;
+    const count = (a) => (Array.isArray(a) ? a.length : 0);
+    this.fpsCounter = new FpsCounter(this.dom.fpsCounter, {
+      frameContext: () => {
+        const bits = [game.state, `wave ${game.wave ?? '-'}`, `enemies ${count(game.enemies)}`,
+          `bullets ${count(game.bulletManager?.bullets)}`, `particles ${count(game.particleManager?.particles)}`];
+        if (this.isLevelUpActive) bits.push('level-up screen');
+        if (game.levelUpEffect?.isPlaying()) bits.push('level-up effect');
+        if (game.skillCardEffect?.isPlaying()) bits.push('card effect');
+        return bits.join(', ');
+      },
+      describe: () => {
+        const r = game.rendering?.renderer;
+        const lines = [];
+        if (r) {
+          const info = r.info, gl = r.getContext();
+          const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+          const gpu = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+          // (not draw calls: three counts them per render() call, and the last one is post-processing's quad)
+          lines.push(`Shader programs ${info.programs?.length ?? '?'} | geometries ${info.memory.geometries}`
+            + ` | textures ${info.memory.textures}`);
+          lines.push(`Canvas ${gl.drawingBufferWidth}x${gl.drawingBufferHeight} | pixel ratio ${r.getPixelRatio()} | GPU ${gpu}`);
+        }
+        lines.push(`State ${game.state} | biome ${game.currentBiome?.name ?? '-'} | wave ${game.wave ?? '-'}`
+          + ` | players ${count(game.players)} | online ${game.net ? 'yes' : 'no'} | speed ${game.timeScale ?? '-'}`);
+        lines.push(`Enemies ${count(game.enemies)} | bullets ${count(game.bulletManager?.bullets)}`
+          + ` | items ${count(game.itemManager?.items)} | particles ${count(game.particleManager?.particles)}`);
+        return lines;
+      }
+    });
     this.fpsCounter.setSize(this.game.metaProgress.fpsCounter || 'off');
     this.fpsSize = new SegmentedControl(document.getElementById('fps-counter-size'), {
       value: this.fpsCounter.size,
@@ -843,12 +873,17 @@ export class UIManager {
       'lobby-modal',
       'start-screen'          // Bottom (Main Menu)
     ];
+    // Listed so the modal under them holds still, but never tilted:
+    // they are for reading and comparing.
+    const still = new Set(['guide-modal', 'meta-modal']);
 
     // Cache elements
     const modals = {};
     parallaxTargets.forEach(id => {
       const el = document.getElementById(id);
-      if (el) {
+      if (el && still.has(id)) {
+        modals[id] = { el, content: null };
+      } else if (el) {
         const content = el.querySelector('.modal-content');
         if (content) {
           // Init styles
@@ -875,7 +910,7 @@ export class UIManager {
           }
         }
 
-        if (activeTarget) {
+        if (activeTarget && activeTarget.content) {
           const { clientX, clientY } = e;
           const { innerWidth, innerHeight } = window;
 
@@ -885,7 +920,7 @@ export class UIManager {
           const nx = (clientX - cx) / cx;
           const ny = (clientY - cy) / cy;
 
-          const maxTilt = 5;
+          const maxTilt = 2.5;
           const rx = -ny * maxTilt;
           const ry = nx * maxTilt;
 

@@ -308,9 +308,10 @@ export function warmStatusMessage(el, text = '[Q] Autoshoot: ON') {
 const DUST_WARM_FRAMES = 3;
 
 /**
- * Draws a level-up dust frame (styles of LevelUpEffectSystem._drawDust and
- * DownedLevelUpDustSystem: glow dots with a 3-stop radial gradient, added
- * with 'lighter', plus a ripple ring) on an overlay canvas for a few frames,
+ * Draws a level-up dust frame (styles of LevelUpEffectSystem._drawDust,
+ * DownedLevelUpDustSystem and SkillCardEffectSystem._dot: glow dots with a
+ * 3-stop radial gradient, added with 'lighter', plus a ripple ring) on an
+ * overlay canvas for a few frames,
  * too faint to see, while the menu shows. The browser's GPU process compiles
  * programs for those draws and for showing the full-screen canvas the first
  * time it draws them: that held up the first level-up ~100 ms, 0.1 s into
@@ -342,11 +343,22 @@ export function warmDustCanvas(canvas) {
             ctx.arc(x, y, size * 3, 0, Math.PI * 2);
             ctx.fill();
         }
-        ctx.strokeStyle = `rgba(68,204,255,${a})`;
+        // the skill card's dots: an opaque gradient faded by globalAlpha
+        const grad = ctx.createRadialGradient(600, 500, 0, 600, 500, 9);
+        grad.addColorStop(0, '#ffffff');
+        grad.addColorStop(0.4, '#44ccff');
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.globalAlpha = a;
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(600, 500, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#44ccff';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.arc(400, 400, 4 + frame * 6, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.globalAlpha = 1;
         ctx.globalCompositeOperation = 'source-over';
     };
     let frame = 0;
@@ -501,6 +513,11 @@ export async function warmUpShaders(game) {
     const stage = (id) => (done, total) => reportStage(game, id, done, total);
     try {
         makeSamples();
+        // the weather's, which only starts mid-run (kept with the samples)
+        if (game.weatherSystem && game.weatherSystem.warmupSamples && !samples.userData.weather) {
+            samples.add(game.weatherSystem.warmupSamples());
+            samples.userData.weather = true;
+        }
         rendering.scene.add(samples);
         // Programs differ by render target (tone mapping, colour space): compile
         // for the one the scene is drawn into, the composer's read buffer.

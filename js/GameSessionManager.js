@@ -68,6 +68,12 @@ export class GameSessionManager {
         // at the first enemy or pickup); the run's logic starts meanwhile
         game.shaderWarmup = warmUpShaders(game);
         game.state = 'playing';
+        // An Esc or Space pressed in the menus is still latched: without this
+        // the run's first frame read it and opened the pause menu (or froze)
+        if (game.input) {
+            game.input.escapePressed = false;
+            game.input.spacePressed = false;
+        }
         audio.sfx.runStart();
         game.lastTime = performance.now();
         this.applyCustomSkills();

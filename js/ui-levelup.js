@@ -240,8 +240,8 @@ export function showLevelUpScreen(game, dom, player, onComplete, opts = {}) {
             const { card, centerX, centerY } = item;
             const mouseX = x - centerX;
             const mouseY = y - centerY;
-            const rotateY = (mouseX / 35).toFixed(2);
-            const rotateX = (-mouseY / 35).toFixed(2);
+            const rotateY = (mouseX / 70).toFixed(2);
+            const rotateX = (-mouseY / 70).toFixed(2);
 
             card.style.transform = `perspective(1000px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale(0.90) translateZ(0px)`;
         }

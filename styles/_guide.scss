@@ -179,7 +179,7 @@ $guide-text: rgba(v.$color-white, 0.82);
 
 // Label / value rows: the label small and muted, the value in white
 .kv-list,
-.rule-list {
+#guide-content .rule-list {
     display: flex;
     flex-direction: column;
     border-top: 1px solid rgba(v.$color-white, 0.06);
@@ -221,7 +221,7 @@ $guide-text: rgba(v.$color-white, 0.82);
     }
 }
 
-.control-list {
+#guide-content .control-list {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 8px 24px;
@@ -254,7 +254,7 @@ $guide-text: rgba(v.$color-white, 0.82);
     border-radius: 4px;
 }
 
-.guide-cards {
+#guide-content .guide-cards {
     display: grid;
     gap: 12px;
 
@@ -272,7 +272,7 @@ $guide-text: rgba(v.$color-white, 0.82);
     }
 }
 
-.tag-row {
+#guide-content .tag-row {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
@@ -292,7 +292,7 @@ $guide-text: rgba(v.$color-white, 0.82);
 }
 
 // Enemy dossier: portrait, name in its colour, the wave it arrives, three stat chips
-.enemy-card {
+#guide-content .enemy-card {
     --enemy: #{v.$enemy-basic};
     display: flex;
     align-items: center;
@@ -354,7 +354,7 @@ $guide-text: rgba(v.$color-white, 0.82);
     }
 }
 
-.stat-chips {
+#guide-content .stat-chips {
     display: flex;
     gap: 6px;
     margin-top: 8px;
@@ -385,7 +385,7 @@ $guide-text: rgba(v.$color-white, 0.82);
 }
 
 // The big number that sums up the difficulty curve
-.callout {
+#guide-content .callout {
     display: flex;
     align-items: center;
     gap: 18px;
@@ -472,7 +472,7 @@ $guide-text: rgba(v.$color-white, 0.82);
 }
 
 // Numbered tips in two columns
-.tips-grid {
+#guide-content .tips-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 10px;
@@ -500,7 +500,7 @@ $guide-text: rgba(v.$color-white, 0.82);
 }
 
 // A vertical timeline: a rail with a node per phase
-.timeline {
+#guide-content .timeline {
     position: relative;
     padding-left: 22px;
 

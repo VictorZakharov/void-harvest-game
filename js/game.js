@@ -422,6 +422,14 @@ export class Game {
       t3 = performance.now();
     }
 
+    // The FPS overlay's report: what this frame did, and the shaders it compiled
+    if (this.ui && this.ui.fpsCounter) {
+      const progs = this.rendering?.renderer?.info.programs?.length ?? 0;
+      const made = Math.max(0, progs - (this.lastProgramCount ?? progs));
+      this.lastProgramCount = progs;
+      this.ui.fpsCounter.work(t1 && t2 ? t2 - t1 : 0, t2 && t3 ? t3 - t2 : 0, made);
+    }
+
     // Accumulate stats if playing (ignore paused frames for stats usually, but here we capture everything)
     if (t1 && t3) {
       this.perfStats.logic += (t2 - t1);
@@ -496,8 +504,9 @@ export class Game {
     // Effective Scale = TimeScale (User setting) * Dilation (resume ramp) * DT Correction
     const effectiveScale = this.timeScale * this.timeDilation * dtFactor;
 
-    // Advance game time by the scaled amount
-    this.gameTime += effectiveScale;
+    // Advance game time by the scaled amount. The run's clock stops the moment
+    // the player goes down: the death fall plays after the run has ended.
+    if (!this.gameOverPending) this.gameTime += effectiveScale;
 
     // SP catch-all: any damage source can down the player (e.g. the freeze
     // DoT bypasses the collision game-over checks), so detect it centrally.
