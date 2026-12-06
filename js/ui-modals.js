@@ -25,10 +25,31 @@ export function showGuide(dom) {
     });
 
     dom.show(dom.guideModal);
+    buildGuideNav(dom.guideContent, document.getElementById('guide-nav'));
+    dom.guideContent.scrollTop = 0;
+}
 
-    // Scroll to top when opening guide
-    const modalContent = dom.guideModal.querySelector('.modal-content');
-    if (modalContent) {
-        modalContent.scrollTop = 0;
-    }
+// The side rail: one entry per section, scrolls the content to it, and lights the section being read
+function buildGuideNav(content, nav) {
+    if (!nav) return;
+    const sections = [...content.querySelectorAll('section.guide-sec')];
+    nav.replaceChildren(...sections.map(sec => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'guide-nav-item';
+        b.textContent = sec.querySelector('h3').textContent;
+        b.onclick = () => content.scrollTo({ top: sec.offsetTop - content.offsetTop, behavior: 'smooth' });
+        return b;
+    }));
+    const items = [...nav.children];
+    const mark = () => {
+        const y = content.scrollTop + 24;
+        let at = 0;
+        sections.forEach((sec, i) => { if (sec.offsetTop - content.offsetTop <= y) at = i; });
+        // At the bottom, the last section counts even if it is too short to reach the top
+        if (content.scrollTop + content.clientHeight >= content.scrollHeight - 2) at = sections.length - 1;
+        items.forEach((it, i) => it.classList.toggle('active', i === at));
+    };
+    content.onscroll = mark;
+    mark();
 }

@@ -1,274 +1,251 @@
 import { SKILLS } from './skills.js';
 
+// The Survivor's Guide (styles/_guide.scss). Each <section class="guide-sec"> becomes an entry in the side rail
+// (js/ui-modals.js builds the rail from the sections' h3s).
+
+const keycap = k => `<kbd class="keycap">${k}</kbd>`;
+
+const ENEMIES = [
+    {
+        id: 'basic', name: 'Basic', wave: 1, hp: 30, speed: 'Medium', damage: '10',
+        text: 'The most common threat. They move straight at you and hit moderately on contact. Easy to kill alone, deadly in swarms.'
+    },
+    {
+        id: 'fast', name: 'Fast', wave: 3, hp: 15, speed: 'Fast', damage: '5',
+        text: 'Fragile but quick. They close the distance fast and are hard to avoid, but die easily and give double XP.'
+    },
+    {
+        id: 'shooter', name: 'Shooter', wave: 5, hp: 20, speed: 'Medium', damage: '5 + ranged',
+        text: 'The most dangerous foe. They keep their distance and fire at you every 2 seconds. Kill them first.'
+    },
+    {
+        id: 'tank', name: 'Tank', wave: 7, hp: 100, speed: 'Slow', damage: '20',
+        text: 'Living walls that soak up damage and hit hard. Slow, but they block escape routes. Killing one gives a lot of XP.'
+    },
+    {
+        id: 'ice', name: 'Ice Shooter', wave: 8, hp: 25, speed: 'Medium-slow', damage: '5 + slow',
+        text: 'Each ice bullet slows you by 15% for 1 second, and the slows stack: enough hits freeze you completely. The ❄ count next to your health bar shows your stacks, and the screen frosts over as they build.'
+    }
+];
+
+const TIPS = [
+    'Keep moving. Circle the arena to bunch enemies up behind you, then turn and unload.',
+    'Kill Shooters first. Their bullets pile up fast; the melee swarm can wait.',
+    'XP orbs are pulled in from 80 pixels away. Kite enemies through uncollected XP to gather it safely.',
+    'Health pickups restore 20 HP. Leave them on the ground at full health and come back when you\'re hurt.',
+    'Spend your first Souls on Base Health I. More HP means more room for mistakes while you learn.',
+    'Watch the ❄ count by your health bar. At 7 stacks you are frozen solid; speed is your best defence.',
+    'Esc opens the pause menu. Space is Quick Freeze: the action stops but the battlefield stays in view.'
+];
+
+const BUILDS = [
+    {
+        name: 'Glass Cannon', focus: ['Damage', 'Rapid Fire', 'Multi-Shot', 'Explosive Rounds'],
+        text: 'Kill everything before it reaches you. High risk, high reward, and it needs good positioning.'
+    },
+    {
+        name: 'Immortal Tank', focus: ['Max Health', 'Passive Heal', 'Armor', 'Energy Shield'],
+        text: 'Very hard to kill. Slower to clear waves, but forgiving. Good for a first win.'
+    },
+    {
+        name: 'Piercing Artillery', focus: ['Multi-Shot', 'Piercing Shots', 'Extended Range', 'Freeze Chance'],
+        text: 'Crowd control: your shots tear through whole enemy formations.'
+    },
+    {
+        name: 'Balanced Survivor', focus: ['Offense', 'Defense'],
+        text: 'A bit of everything. Flexible and forgiving; the one to start with.'
+    }
+];
+
+const TIMELINE = [
+    { time: '0:00 – 1:15', waves: 'Waves 1–5', phase: 'Early game', text: 'Learn the patterns and stack Damage and Rapid Fire.' },
+    { time: '1:15 – 3:45', waves: 'Waves 6–15', phase: 'Mid game', text: 'Shooters and Tanks arrive. Pick defensive skills and crowd control.' },
+    { time: '3:45 – 6:15', waves: 'Waves 16–25', phase: 'Late game', text: 'Survival comes first. Prioritise health and regeneration.' },
+    { time: '6:15 – 10:00', waves: 'Waves 26–40', phase: 'Endgame', text: 'Extreme difficulty. Just stay alive: victory is at 10:00.' }
+];
+
+function skillCard(skill) {
+    let description;
+    if (skill.id === 'luck') {
+        description = '+2% health drop rate per level';
+    } else {
+        const space = skill.unit === '%' ? '' : ' ';
+        description = `+${skill.baseValue}${space}${skill.unit}${skill.maxLevel > 1 ? ' per level' : ''}`;
+    }
+    const levels = skill.maxLevel || 3;
+    return `
+        <div class="guide-skill-card ${skill.category || 'defensive'}">
+            <div class="guide-skill-icon">${skill.icon}</div>
+            <div class="guide-skill-body">
+                <h4>${skill.name}</h4>
+                <p>${description}</p>
+            </div>
+            <div class="guide-skill-max">Max ${levels}</div>
+        </div>`;
+}
+
+function enemyCard(e) {
+    return `
+        <div class="enemy-card ${e.id}">
+            <div class="enemy-card-model"><img data-enemy-model="${e.id}" alt="${e.name}"></div>
+            <div class="enemy-card-body">
+                <div class="enemy-card-head">
+                    <h4>${e.name}</h4>
+                    <span class="enemy-card-wave">From wave ${e.wave}</span>
+                </div>
+                <div class="stat-chips">
+                    <span class="stat-chip"><span class="k">Health</span><span class="v">${e.hp}</span></span>
+                    <span class="stat-chip"><span class="k">Speed</span><span class="v">${e.speed}</span></span>
+                    <span class="stat-chip"><span class="k">Damage</span><span class="v">${e.damage}</span></span>
+                </div>
+                <p>${e.text}</p>
+            </div>
+        </div>`;
+}
+
 export function getGuideHTML() {
     return `
-        <div class="guide-intro">
-            <p style="font-size: 16px; color: #fff;">
-                <strong>Welcome, Survivor.</strong>
-            </p>
-            <p>
-                The invasion has begun. Waves of hostile entities materialize from the void,
-                and you stand as humanity's last line of defense. Your mission: <span class="stat-highlight">survive 10 minutes</span>
-                against the relentless onslaught.
-            </p>
-            <p>
-                Each kill makes you stronger. Each death teaches you something new.
-                Your collected Souls will ensure your next attempt starts with greater power.
-            </p>
-        </div>
+        <section class="guide-sec" id="guide-welcome">
+            <h3>Welcome</h3>
+            <p class="guide-lead">The invasion has begun. Waves of hostile entities pour out of the void, and you are
+            humanity's last line of defence. Your mission: <span class="hl">survive 10 minutes</span>.</p>
+            <p>Each kill makes you stronger. Each death teaches you something new, and the Souls you collect make your
+            next attempt start with more power.</p>
+        </section>
 
-        <h3>Your Objective</h3>
-        <div class="guide-section">
-            <p><span class="stat-highlight">Win Condition:</span> Survive for 10 minutes (600 seconds)</p>
-            <p><span class="stat-highlight">Lose Condition:</span> Health reaches 0</p>
-            <p style="margin-top: 12px;">
-                As you fight, you'll gain experience and level up, choosing powerful skills to enhance your combat abilities.
-                Collect Souls from fallen enemies to unlock permanent upgrades that persist between runs.
-            </p>
-        </div>
-
-        <h3>Controls</h3>
-        <div class="guide-section">
-            <p><span class="stat-highlight">WASD:</span> Move</p>
-            <p><span class="stat-highlight">Mouse Left:</span> Aim & Shoot</p>
-            <p><span class="stat-highlight">Mouse Right:</span> Rotate Camera</p>
-            <p><span class="stat-highlight">Scroll:</span> Zoom In/Out</p>
-            <p><span class="stat-highlight">ESC:</span> Pause Menu</p>
-            <p><span class="stat-highlight">SPACE:</span> Quick Freeze (Tactical Pause)</p>
-        </div>
-
-        <h3>Game Modes</h3>
-        <div class="guide-section">
-            <p><span class="stat-highlight">Normal Game:</span> The standard roguelite experience. All enemy types spawn according to wave progression.</p>
-            <p style="margin-top: 8px;"><span class="stat-highlight">Custom Game:</span> Practice mode for testing specific enemies!</p>
-            <ul>
-                <li>Select which enemy types can spawn by checking/unchecking boxes</li>
-                <li>Perfect for learning enemy patterns or testing mechanics (like ice slow stacking!)</li>
-                <li>Can select just one type for focused practice</li>
-                <li>After death, returns to config screen so you can quickly adjust and retry</li>
-            </ul>
-        </div>
-
-        <h3>2 Player Co-op</h3>
-        <div class="guide-section">
-            <p>Two survivors, one screen, one light. <span class="stat-highlight">P1 moves with WASD</span> and aims/shoots with the mouse;
-            <span class="stat-highlight">P2 moves with the arrow keys</span> and fires automatically. The mouse controls the shared light —
-            coordinate to stay inside it.</p>
-            <ul>
-                <li><span class="stat-highlight">Shared XP:</span> pickups are split evenly, so both players level up together</li>
-                <li><span class="stat-highlight">Level-up heal:</span> leveling up restores a standing player to full health</li>
-                <li><span class="stat-highlight">Going down:</span> at 0 HP a player is downed, not dead. A rescue call marks them on screen
-                (with an edge arrow if they're off-screen) — but after 30 seconds they bleed out: body and HUD turn grey,
-                no more revives, no more level-ups. The run continues on one survivor</li>
-                <li><span class="stat-highlight">Reviving:</span> stand next to your partner and hold <strong>[E]</strong> (P1) or
-                <strong>[R-Ctrl]</strong> (P2) for 2 seconds — the dashed ring fills as you channel. They get back up at 50% HP</li>
-                <li><span class="stat-highlight">Leveling while down:</span> a downed player still gains the level, but skips the skill pick
-                and gets no heal — their XP dust circles the body and scatters skyward. Get them up before the next level!</li>
-                <li><span class="stat-highlight">Game Over</span> only when BOTH players are down</li>
-                <li><span class="stat-highlight">Friendly Fire</span> is off by default; enable it in the Custom Game config if you like danger</li>
-            </ul>
-        </div>
-
-        <h3>Know Your Enemy</h3>
-        <p>Four types of hostile entities will hunt you. Learn their patterns to survive.</p>
-
-        <div class="enemy-card basic">
-            <div class="enemy-card-model"><img data-enemy-model="basic" alt="Basic Enemy"></div>
-            <div class="enemy-card-body">
-                <h4 style="color: #ff3333; margin-top: 0;">Basic Enemy</h4>
-                <p><strong>Health:</strong> 30 | <strong>Speed:</strong> Medium | <strong>Damage:</strong> 10</p>
-                <p>The most common threat. They move directly toward you and deal moderate damage on contact.
-                Easy to kill individually, but deadly in swarms.</p>
-                <p><span class="stat-highlight">First Appears:</span> Wave 1</p>
+        <section class="guide-sec" id="guide-objective">
+            <h3>Objective</h3>
+            <div class="kv-list">
+                <div class="kv"><span class="k">Win</span><span class="v">Survive for 10 minutes (600 seconds)</span></div>
+                <div class="kv"><span class="k">Lose</span><span class="v">Your health reaches 0</span></div>
+                <div class="kv"><span class="k">Grow</span><span class="v">Level up during the run to pick skills; spend Souls between runs on permanent upgrades</span></div>
             </div>
-        </div>
+        </section>
 
-        <div class="enemy-card fast">
-            <div class="enemy-card-model"><img data-enemy-model="fast" alt="Fast Enemy"></div>
-            <div class="enemy-card-body">
-                <h4 style="color: #ff66aa; margin-top: 0;">Fast Enemy</h4>
-                <p><strong>Health:</strong> 15 | <strong>Speed:</strong> Fast | <strong>Damage:</strong> 5</p>
-                <p>Fragile but quick. These enemies close the distance rapidly and are hard to avoid.
-                They die easily but yield double the XP as a reward for your precision.</p>
-                <p><span class="stat-highlight">First Appears:</span> Wave 3</p>
+        <section class="guide-sec" id="guide-controls">
+            <h3>Controls</h3>
+            <div class="control-list">
+                <div class="control"><span class="keys">${keycap('W')}${keycap('A')}${keycap('S')}${keycap('D')}</span><span>Move</span></div>
+                <div class="control"><span class="keys">${keycap('Left mouse')}</span><span>Aim and shoot</span></div>
+                <div class="control"><span class="keys">${keycap('Right mouse')}</span><span>Orbit the camera</span></div>
+                <div class="control"><span class="keys">${keycap('Scroll')}</span><span>Zoom in and out</span></div>
+                <div class="control"><span class="keys">${keycap('Esc')}</span><span>Pause menu</span></div>
+                <div class="control"><span class="keys">${keycap('Space')}</span><span>Quick Freeze (tactical pause)</span></div>
             </div>
-        </div>
+        </section>
 
-        <div class="enemy-card tank">
-            <div class="enemy-card-model"><img data-enemy-model="tank" alt="Tank Enemy"></div>
-            <div class="enemy-card-body">
-                <h4 style="color: #cc88cc; margin-top: 0;">Tank Enemy</h4>
-                <p><strong>Health:</strong> 100 | <strong>Speed:</strong> Slow | <strong>Damage:</strong> 20</p>
-                <p>Living walls that soak tremendous damage. They move slowly but hit hard.
-                Killing one grants massive XP. Often block your escape routes.</p>
-                <p><span class="stat-highlight">First Appears:</span> Wave 7</p>
+        <section class="guide-sec" id="guide-modes">
+            <h3>Game Modes</h3>
+            <div class="guide-cards two">
+                <div class="guide-card">
+                    <h4>Normal game</h4>
+                    <p>The standard roguelite run. Every enemy type spawns as the waves progress.</p>
+                </div>
+                <div class="guide-card">
+                    <h4>Custom game</h4>
+                    <p>Practice: choose which enemies spawn, the biome, and the skills you start with. Pick a single
+                    enemy type to study it. After a death you return to the setup to adjust and retry.</p>
+                </div>
             </div>
-        </div>
+        </section>
 
-        <div class="enemy-card shooter">
-            <div class="enemy-card-model"><img data-enemy-model="shooter" alt="Shooter Enemy"></div>
-            <div class="enemy-card-body">
-                <h4 style="color: #ffaa44; margin-top: 0;">Shooter Enemy</h4>
-                <p><strong>Health:</strong> 20 | <strong>Speed:</strong> Medium | <strong>Damage:</strong> 5 (contact + ranged)</p>
-                <p>The most dangerous foe. They maintain distance and fire projectiles at you every 2 seconds.
-                Priority targets - eliminate them before they overwhelm you with bullets.</p>
-                <p><span class="stat-highlight">First Appears:</span> Wave 5</p>
+        <section class="guide-sec" id="guide-coop">
+            <h3>2 Player Co-op</h3>
+            <p>Two survivors, one screen, one light. P1 moves with ${keycap('W')}${keycap('A')}${keycap('S')}${keycap('D')}
+            and aims with the mouse; P2 moves with the arrow keys and fires automatically. The mouse steers the shared
+            light, so stay inside it together.</p>
+            <div class="rule-list">
+                <div class="rule"><span class="k">Shared XP</span><span class="v">Pickups are split evenly, so you level up together.</span></div>
+                <div class="rule"><span class="k">Level-up heal</span><span class="v">Levelling up restores a standing player to full health.</span></div>
+                <div class="rule"><span class="k">Going down</span><span class="v">At 0 HP a player is downed, not dead, and a rescue marker shows where (with an edge arrow when off-screen). After 30 seconds they bleed out: no more revives or level-ups, and the run goes on with one survivor.</span></div>
+                <div class="rule"><span class="k">Reviving</span><span class="v">Stand by your partner and hold ${keycap('E')} (P1) or ${keycap('R-Ctrl')} (P2) for 2 seconds. They get up with 50% HP.</span></div>
+                <div class="rule"><span class="k">Down at level-up</span><span class="v">A downed player still gains the level, but skips the skill pick and the heal. Get them up before the next one.</span></div>
+                <div class="rule"><span class="k">Game over</span><span class="v">Only when both players are down.</span></div>
+                <div class="rule"><span class="k">Friendly fire</span><span class="v">Off by default; turn it on in Custom Game if you like danger.</span></div>
             </div>
-        </div>
+        </section>
 
-        <div class="enemy-card ice">
-            <div class="enemy-card-model"><img data-enemy-model="ice" alt="Ice Shooter Enemy"></div>
-            <div class="enemy-card-body">
-                <h4 style="color: #66ccff; margin-top: 0;">Ice Shooter Enemy</h4>
-                <p><strong>Health:</strong> 25 | <strong>Speed:</strong> Medium-Slow | <strong>Damage:</strong> 5 (contact), Slow (ranged)</p>
-                <p>A chilling threat that fires ice projectiles. Each bullet applies a <span class="stat-highlight">15% slow for 1 second</span>, and <strong>effects stack cumulatively!</strong>
-                Multiple hits can reduce your speed by 30%, 45%, or even freeze you completely at 100% slow.
-                Watch for the ❄ counter next to your health bar - it shows how many slow stacks you have. Screen glow intensifies dramatically with more stacks!</p>
-                <p><span class="stat-highlight">First Appears:</span> Wave 8</p>
+        <section class="guide-sec" id="guide-enemies">
+            <h3>Know Your Enemy</h3>
+            <p>Five kinds of hostile entity will hunt you. Learn their patterns to survive.</p>
+            ${ENEMIES.map(enemyCard).join('')}
+        </section>
+
+        <section class="guide-sec" id="guide-scaling">
+            <h3>Difficulty Scaling</h3>
+            <div class="callout">
+                <span class="callout-number">5×</span>
+                <span class="callout-text">Enemies have about five times their base stats by wave 40, which is where
+                you win.</span>
             </div>
-        </div>
+            <div class="rule-list">
+                <div class="rule"><span class="k">Every 15 s</span><span class="v">A new wave begins.</span></div>
+                <div class="rule"><span class="k">Each wave</span><span class="v">Enemy stats rise by 10%, and they spawn faster.</span></div>
+                <div class="rule"><span class="k">Wave 15+</span><span class="v">A further 5% per wave.</span></div>
+                <div class="rule"><span class="k">Wave 25+</span><span class="v">A further 10% per wave.</span></div>
+            </div>
+        </section>
 
-        <h3>Difficulty Scaling</h3>
-        <div class="guide-section">
-            <p>Every <span class="stat-highlight">15 seconds</span>, a new wave begins. The challenge escalates rapidly:</p>
-            <ul>
-                <li>Enemy stats increase by <strong>10% per wave</strong></li>
-                <li>Spawn rate accelerates (more enemies, less time between spawns)</li>
-                <li>Wave 15+: Additional 5% stat boost per wave</li>
-                <li>Wave 25+: Additional 10% stat boost per wave</li>
-            </ul>
-            <p>By wave 40, enemies have roughly <span class="stat-highlight">5x their base stats</span>.
-            Fortunately, you only need to survive to wave 40 to win!</p>
-        </div>
+        <section class="guide-sec" id="guide-skills">
+            <h3>Skills</h3>
+            <p>Each level-up offers 3 random skills; pick one. Stack them to build your loadout.</p>
+            <div class="guide-skills-grid">
+                ${SKILLS.map(skillCard).join('')}
+            </div>
+        </section>
 
-        <h3>Skills & Power-Ups</h3>
-        <p>Each time you level up, choose 1 of 3 random skills. Stack them to build your perfect loadout.</p>
-
-        <div class="guide-skills-grid">
-            ${SKILLS.map(skill => {
-        let description;
-        if (skill.id === 'luck') {
-            description = '+2% health pickup drop rate per level (5% without skill)';
-        } else {
-            const space = skill.unit === '%' ? '' : ' ';
-            description = `+${skill.baseValue}${space}${skill.unit}${skill.maxLevel > 1 ? ' per level' : ''}`;
-        }
-        return `
-                <div class="guide-skill-card">
-                    <div class="guide-skill-pips">
-                        ${Array(skill.maxLevel || 3).fill(0).map(() => '<div class="pip"></div>').join('')}
-                    </div>
-                    <div class="guide-skill-icon">
-                        ${skill.icon}
-                    </div>
-                    <div class="guide-skill-body">
-                        <h4>${skill.name}</h4>
-                        <p>${description}</p>
+        <section class="guide-sec" id="guide-souls">
+            <h3>Souls &amp; Upgrades</h3>
+            <p>Death is progress. Souls carry over between runs and buy permanent power.</p>
+            <div class="guide-cards two">
+                <div class="guide-card">
+                    <h4>Earning Souls</h4>
+                    <div class="kv-list compact">
+                        <div class="kv"><span class="k">Defeat</span><span class="v">1 Soul per 5 kills</span></div>
+                        <div class="kv"><span class="k">Victory</span><span class="v">1 Soul per 3 kills, plus 50</span></div>
                     </div>
                 </div>
-            `;
-    }).join('')}
-        </div>
+                <div class="guide-card">
+                    <h4>Permanent upgrades</h4>
+                    <div class="kv-list compact">
+                        <div class="kv"><span class="k">Base Damage I</span><span class="v">+10% damage per level, max 5</span></div>
+                        <div class="kv"><span class="k">Base Health I</span><span class="v">+20 max HP per level, max 5</span></div>
+                        <div class="kv"><span class="k">Base Speed I</span><span class="v">+5% speed per level, max 3</span></div>
+                        <div class="kv"><span class="k">XP Boost</span><span class="v">+10% XP per level, max 3</span></div>
+                    </div>
+                </div>
+            </div>
+        </section>
 
-        <h3>Souls & Meta Progression</h3>
-        <div class="guide-section">
-            <p>Death is not the end—it's progress. Souls persist between runs and unlock permanent power.</p>
-            <p><span class="stat-highlight">Earning Souls:</span></p>
-            <ul>
-                <li>1 Soul per 5 kills (on defeat)</li>
-                <li>1 Soul per 3 kills + 50 bonus (on victory)</li>
-            </ul>
-            <p style="margin-top: 12px;"><span class="stat-highlight">Permanent Upgrades:</span></p>
-            <ul>
-                <li><strong>Base Damage I:</strong> +10% starting damage per level (max 5)</li>
-                <li><strong>Base Health I:</strong> +20 max HP per level (max 5)</li>
-                <li><strong>Base Speed I:</strong> +5% starting speed per level (max 3)</li>
-                <li><strong>XP Boost:</strong> +10% XP gain per level (max 3) - Level up faster!</li>
-            </ul>
-        </div>
+        <section class="guide-sec" id="guide-tips">
+            <h3>Survival Tips</h3>
+            <div class="tips-grid">
+                ${TIPS.map((t, i) => `<div class="tip"><span class="tip-n">${String(i + 1).padStart(2, '0')}</span><p>${t}</p></div>`).join('')}
+            </div>
+        </section>
 
-        <h3>Survival Tips</h3>
+        <section class="guide-sec" id="guide-builds">
+            <h3>Build Archetypes</h3>
+            <div class="guide-cards two">
+                ${BUILDS.map(b => `
+                <div class="guide-card build">
+                    <h4>${b.name}</h4>
+                    <div class="tag-row">${b.focus.map(f => `<span class="tag">${f}</span>`).join('')}</div>
+                    <p>${b.text}</p>
+                </div>`).join('')}
+            </div>
+        </section>
 
-        <div class="tip-box">
-            <p><strong>Tip:</strong> Always keep moving. Standing still means death. Circle the arena to
-            bunch up enemies behind you, then turn and unleash your full firepower.</p>
-        </div>
-
-        <div class="tip-box">
-            <p><strong>Tip:</strong> Prioritize Shooter enemies! Their ranged attacks stack up fast.
-            Kill them before dealing with the melee swarm.</p>
-        </div>
-
-        <div class="tip-box">
-            <p><strong>Tip:</strong> XP orbs are magnetic within 80 pixels. Use this to your advantage—
-            kite enemies through uncollected XP to gather it safely.</p>
-        </div>
-
-        <div class="tip-box">
-            <p><strong>Tip:</strong> Health pickups (5% drop rate) restore 20 HP. Don't waste them at full health!
-            Leave them on the ground and grab them when you're injured.</p>
-        </div>
-
-        <div class="tip-box">
-            <p><strong>Tip:</strong> Your first investment should be <span class="stat-highlight">Base Health I</span>.
-            More HP means more room for mistakes while you learn enemy patterns.</p>
-        </div>
-
-        <div class="tip-box">
-            <p><strong>Tip:</strong> Watch the status effects counter next to your health bar! The ❄ number shows ice slow stacks.
-            If it hits 7+, you'll be completely frozen. Movement speed is your best defense against ice.</p>
-        </div>
-
-        <div class="tip-box">
-            <p><strong>Tip:</strong> Press <strong>ESC</strong> for the Pause Menu (Restart/Exit).
-            Press <strong>SPACE</strong> for "Quick Freeze" to tactically pause the action while keeping the battlefield visible.</p>
-        </div>
-
-        <h3>Build Archetypes</h3>
-
-        <div class="guide-section">
-            <h4>Glass Cannon</h4>
-            <p><strong>Focus:</strong> Damage, Rapid Fire, Multi-Shot, Explosive Rounds</p>
-            <p>Obliterate everything before it reaches you. High risk, high reward. Requires excellent positioning.</p>
-        </div>
-
-        <div class="guide-section">
-            <h4>Immortal Tank</h4>
-            <p><strong>Focus:</strong> Max Health, Passive Heal, Armor, Energy Shield</p>
-            <p>Become unkillable. Slower clear speed, but very forgiving. Great for first victories.</p>
-        </div>
-
-        <div class="guide-section">
-            <h4>Piercing Artillery</h4>
-            <p><strong>Focus:</strong> Multi-Shot, Piercing Shots, Extended Range, Freeze Chance</p>
-            <p>Turn yourself into a crowd-control machine. Projectiles tear through entire enemy formations.</p>
-        </div>
-
-        <div class="guide-section">
-            <h4>Balanced Survivor</h4>
-            <p><strong>Focus:</strong> Mix of offense and defense</p>
-            <p>Jack of all trades. Flexible and forgiving. Recommended for beginners.</p>
-        </div>
-
-        <h3>Timeline of Survival</h3>
-        <div class="guide-section">
-            <p><strong>0:00 - 1:15 (Waves 1-5):</strong> Early game. Focus on learning patterns and stacking Damage/Fire Rate.</p>
-            <p><strong>1:15 - 3:45 (Waves 6-15):</strong> Mid game. Shooters and Tanks appear. Pick defensive skills and crowd control.</p>
-            <p><strong>3:45 - 6:15 (Waves 16-25):</strong> Late game. Survival becomes paramount. Prioritize health and regeneration.</p>
-            <p><strong>6:15 - 10:00 (Waves 26-40):</strong> Extreme difficulty. Just stay alive. Victory is at 10:00!</p>
-        </div>
-
-        <div class="guide-intro" style="margin-top: 25px;">
-            <p style="text-align: center; font-size: 18px; color: #00ffff;">
-                <strong>The invasion waits for no one.</strong>
-            </p>
-            <p style="text-align: center;">
-                Every run makes you stronger. Every death teaches you more. <br>
-                The question isn't if you'll survive—it's <span class="stat-highlight">how long</span> it will take.
-            </p>
-            <p style="text-align: center; margin-top: 15px; color: #00ff00;">
-                Good luck, Survivor. 🎯
-            </p>
-        </div>
+        <section class="guide-sec" id="guide-timeline">
+            <h3>Timeline</h3>
+            <div class="timeline">
+                ${TIMELINE.map(t => `
+                <div class="tl-step">
+                    <div class="tl-time">${t.time}<span>${t.waves}</span></div>
+                    <div class="tl-body"><h4>${t.phase}</h4><p>${t.text}</p></div>
+                </div>`).join('')}
+            </div>
+            <p class="guide-outro">The invasion waits for no one. Every run makes you stronger. Good luck, Survivor.</p>
+        </section>
     `;
 }

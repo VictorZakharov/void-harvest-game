@@ -471,8 +471,13 @@
             <div id="guide-modal" class="modal hidden">
                 <div class="modal-content">
                     <h2>Survivor's Guide</h2>
-                    <div id="guide-content"></div>
-                    <button id="close-guide-btn" class="btn">Close</button>
+                    <div class="guide-layout">
+                        <nav id="guide-nav" class="guide-nav" aria-label="Guide sections"></nav>
+                        <div id="guide-content"></div>
+                    </div>
+                    <div class="guide-footer">
+                        <button id="close-guide-btn" class="btn action-btn">Close</button>
+                    </div>
                 </div>
                 <!-- Sticky Close X: sibling of the scroll container so it
                      stays in the corner regardless of scroll position -->
@@ -482,86 +487,71 @@
             <!-- Custom Game Config Modal -->
             <div id="custom-modal" class="modal hidden">
                 <div class="modal-content">
-                    <h2>Custom Game Configuration</h2>
-
-                    <div class="cfg-row">
-                        <div class="cfg-label">
-                            <h3>Enemy Types</h3>
-
-                            <!-- Select All Checkbox -->
-                            <div class="sci-fi-checkbox-wrapper">
-                                <input type="checkbox" id="enemy-select-all" class="sci-fi-checkbox">
-                                <label for="enemy-select-all">Select All</label>
+                    <h2>Custom Game</h2>
+                    <div class="cfg-body">
+                        <section class="cfg-section">
+                            <div class="cfg-head">
+                                <h3>Enemies</h3>
+                                <div class="sci-fi-checkbox-wrapper">
+                                    <input type="checkbox" id="enemy-select-all" class="sci-fi-checkbox">
+                                    <label for="enemy-select-all">Select all</label>
+                                </div>
                             </div>
+                            <div id="enemy-type-config" class="cfg-tiles"></div>
+                        </section>
+
+                        <div class="cfg-split">
+                            <section class="cfg-section">
+                                <div class="cfg-head"><h3>Spawning</h3></div>
+                                <div class="spawn-config-group">
+                                    <div class="input-wrapper">
+                                        <label for="custom-spawn-rate">Spawn rate <span>per second</span></label>
+                                        <input type="number" id="custom-spawn-rate" class="sci-fi-input" min="0.1" value="1"
+                                            step="0.1">
+                                    </div>
+                                    <div class="input-wrapper">
+                                        <label for="custom-max-enemies">Max enemies <span>at once</span></label>
+                                        <input type="number" id="custom-max-enemies" class="sci-fi-input" min="1" value="100">
+                                    </div>
+                                </div>
+                            </section>
+
+                            <section class="cfg-section">
+                                <div class="cfg-head"><h3>Mode</h3></div>
+                                <div class="game-mode-group">
+                                    <div class="sci-fi-checkbox-wrapper">
+                                        <input type="checkbox" id="custom-2p-check" class="sci-fi-checkbox">
+                                        <label for="custom-2p-check">2 player co-op</label>
+                                    </div>
+                                    <div class="sci-fi-checkbox-wrapper">
+                                        <input type="checkbox" id="custom-friendly-fire-check" class="sci-fi-checkbox" disabled>
+                                        <label for="custom-friendly-fire-check">Friendly fire</label>
+                                    </div>
+                                </div>
+                            </section>
                         </div>
 
-                        <!-- Enemy Options -->
-                        <div id="enemy-type-config" class="enemy-selector-group">
-                            <!-- Populated by JS -->
-                        </div>
+                        <section class="cfg-section">
+                            <div class="cfg-head">
+                                <h3>Biome</h3>
+                                <div class="sci-fi-checkbox-wrapper">
+                                    <input type="checkbox" id="debug-weather-check" class="sci-fi-checkbox">
+                                    <label for="debug-weather-check">Debug weather</label>
+                                </div>
+                            </div>
+                            <div id="custom-biome-config" class="cfg-tiles"></div>
+                        </section>
+
+                        <section class="cfg-section">
+                            <div class="cfg-head">
+                                <h3>Starting skills</h3>
+                                <p class="cfg-hint"><kbd class="keycap">Left click</kbd> level up
+                                    <kbd class="keycap">Right click</kbd> level down</p>
+                            </div>
+                            <div id="custom-skill-config"></div>
+                        </section>
                     </div>
 
-                    <div class="cfg-row">
-                        <div class="cfg-label">
-                            <h3>Spawn Settings</h3>
-                        </div>
-
-                        <div class="spawn-config-group">
-                            <div class="input-wrapper">
-                                <label for="custom-spawn-rate">Spawn Rate (per sec)</label>
-                                <input type="number" id="custom-spawn-rate" class="sci-fi-input" min="0.1" value="1"
-                                    step="0.1">
-                            </div>
-                            <div class="input-wrapper">
-                                <label for="custom-max-enemies">Max Enemies</label>
-                                <input type="number" id="custom-max-enemies" class="sci-fi-input" min="1" value="100">
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="cfg-row">
-                        <div class="cfg-label">
-                            <h3>Biome Selection</h3>
-
-                            <div class="sci-fi-checkbox-wrapper">
-                                <input type="checkbox" id="debug-weather-check" class="sci-fi-checkbox">
-                                <label for="debug-weather-check" style="font-size: 12px;">Debug Weather</label>
-                            </div>
-                        </div>
-
-                        <!-- Biome Options -->
-                        <div id="custom-biome-config" class="biome-selector-group">
-                            <!-- Populated by JS -->
-                        </div>
-                    </div>
-
-                    <div class="cfg-row">
-                        <div class="cfg-label">
-                            <h3>Game Mode</h3>
-                        </div>
-
-                        <div class="game-mode-group">
-                            <div class="sci-fi-checkbox-wrapper">
-                                <input type="checkbox" id="custom-2p-check" class="sci-fi-checkbox">
-                                <label for="custom-2p-check">2 Player Co-op</label>
-                            </div>
-
-                            <div class="sci-fi-checkbox-wrapper">
-                                <input type="checkbox" id="custom-friendly-fire-check" class="sci-fi-checkbox" disabled>
-                                <label for="custom-friendly-fire-check">Friendly Fire</label>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="cfg-row cfg-row-stack">
-                        <h3>Starting Skills</h3>
-                        <p class="cfg-hint">Left click to advance level, right click to decrease. Click at max level to
-                            reset.</p>
-                        <div id="custom-skill-config"></div>
-                    </div>
-
-                    <!-- Footer with Speed Slider and Start Button -->
-                    <!-- Footer with Speed Buttons and Start Button -->
                     <div class="modal-footer">
                         <div class="game-speed-control">
                             <div class="label-mono">Game Speed</div>
@@ -573,7 +563,6 @@
                         </div>
 
                         <button id="start-custom-btn" class="btn btn-large">Start Custom Game</button>
-                        <!-- removed cancel button -->
                     </div>
                 </div>
                 <!-- Sticky Close X -->
@@ -583,43 +572,45 @@
             <!-- Multiplayer Lobby Modal -->
             <div id="lobby-modal" class="modal hidden">
                 <div class="modal-content">
-                    <h2>Co-op Lobby</h2>
-                    <p class="lobby-tagline">Two players survive together. Mouse controls shared light.</p>
+                    <h2>Co-op</h2>
+                    <p class="lobby-tagline">Two players, one screen, one shared light</p>
 
                     <div class="lobby-columns">
-
-                        <!-- Player 1 (Left) -->
                         <div class="lobby-player p1">
-                            <h3>Player 1</h3>
-
-                            <!-- Color Picker -->
-                            <div class="lobby-color-picker">
-                                <label for="p1-color">Color</label>
-                                <input type="color" id="p1-color" value="#00ffff">
+                            <div class="lobby-player-head">
+                                <span class="lobby-player-tag">P1</span>
+                                <h3>Player 1</h3>
                             </div>
 
-                            <!-- WASD -->
-                            <div class="keyboard-section lobby-move-keys">
-                                <div class="key">W</div>
-                                <div class="keyboard-row">
-                                    <div class="key">A</div>
-                                    <div class="key">S</div>
-                                    <div class="key">D</div>
+                            <div class="lobby-field">
+                                <span class="lobby-field-label">Colour</span>
+                                <div class="color-picker"><input type="color" id="p1-color" value="#00ffff" aria-label="Player 1 colour"></div>
+                            </div>
+
+                            <div class="lobby-field">
+                                <span class="lobby-field-label">Controls</span>
+                                <div class="lobby-keys">
+                                    <div class="lobby-key-group">
+                                        <div class="keyboard-section lobby-move-keys">
+                                            <div class="key">W</div>
+                                            <div class="keyboard-row">
+                                                <div class="key">A</div>
+                                                <div class="key">S</div>
+                                                <div class="key">D</div>
+                                            </div>
+                                        </div>
+                                        <div class="key-label">Move</div>
+                                    </div>
+                                    <div class="lobby-key-group">
+                                        <div class="key">E</div>
+                                        <div class="key-label">Revive <span>hold 2s</span></div>
+                                    </div>
                                 </div>
-                                <div class="key-label">Move</div>
-                            </div>
-
-                            <!-- Revive E -->
-                            <div class="keyboard-section">
-                                <div class="key">E</div>
-                                <div class="key-label">Revive (Hold 2s)</div>
                             </div>
                         </div>
 
-                        <!-- Shared Mouse (Center) -->
                         <div class="lobby-shared">
-                            <h3>Shared Controls</h3>
-
+                            <span class="lobby-field-label">Shared</span>
                             <div class="mouse-section">
                                 <div class="mouse">
                                     <div class="mouse-buttons">
@@ -629,53 +620,55 @@
                                     <div class="mouse-wheel"></div>
                                 </div>
                             </div>
-
-                            <p class="lobby-shared-note">
-                                <strong>Mouse Controls Shared Light</strong>
-                                P1 Aims/Shoots<br>
-                                P2 Autoshoots
-                            </p>
+                            <p class="lobby-shared-note">The mouse steers the light</p>
+                            <div class="lobby-shared-roles">
+                                <div><span class="p1">P1</span> aims and shoots</div>
+                                <div><span class="p2">P2</span> fires automatically</div>
+                            </div>
                         </div>
 
-                        <!-- Player 2 (Right) -->
                         <div class="lobby-player p2">
-                            <h3>Player 2</h3>
-
-                            <!-- Color Picker -->
-                            <div class="lobby-color-picker">
-                                <label for="p2-color">Color</label>
-                                <input type="color" id="p2-color" value="#0088ff">
+                            <div class="lobby-player-head">
+                                <span class="lobby-player-tag">P2</span>
+                                <h3>Player 2</h3>
                             </div>
 
-                            <!-- Arrow Keys -->
-                            <div class="keyboard-section lobby-move-keys">
-                                <div class="key">↑</div>
-                                <div class="keyboard-row">
-                                    <div class="key">←</div>
-                                    <div class="key">↓</div>
-                                    <div class="key">→</div>
+                            <div class="lobby-field">
+                                <span class="lobby-field-label">Colour</span>
+                                <div class="color-picker"><input type="color" id="p2-color" value="#0088ff" aria-label="Player 2 colour"></div>
+                            </div>
+
+                            <div class="lobby-field">
+                                <span class="lobby-field-label">Controls</span>
+                                <div class="lobby-keys">
+                                    <div class="lobby-key-group">
+                                        <div class="keyboard-section lobby-move-keys">
+                                            <div class="key">↑</div>
+                                            <div class="keyboard-row">
+                                                <div class="key">←</div>
+                                                <div class="key">↓</div>
+                                                <div class="key">→</div>
+                                            </div>
+                                        </div>
+                                        <div class="key-label">Move</div>
+                                    </div>
+                                    <div class="lobby-key-group">
+                                        <div class="key key-wide">R-Ctrl</div>
+                                        <div class="key-label">Revive <span>hold 2s</span></div>
+                                    </div>
                                 </div>
-                                <div class="key-label">Move</div>
-                            </div>
-
-                            <!-- Revive R-Ctrl -->
-                            <div class="keyboard-section">
-                                <div class="key key-wide">R-Ctrl</div>
-                                <div class="key-label">Revive (Hold 2s)</div>
                             </div>
                         </div>
-
                     </div>
 
-                    <div class="lobby-mechanic">
-                        <strong>Mechanic:</strong> Players split XP. If a player falls, they can be revived. Game Over
-                        if BOTH players fall.
-                        <br><span class="lobby-mechanic-warning">Both players must coordinate to stay within
-                            the light!</span>
+                    <div class="lobby-rules">
+                        <div class="lobby-rule"><span class="k">Shared XP</span><span class="v">Pickups split evenly; you level up together</span></div>
+                        <div class="lobby-rule"><span class="k">Downed, not dead</span><span class="v">Revive your partner before they bleed out</span></div>
+                        <div class="lobby-rule"><span class="k">Game over</span><span class="v">Only when both of you are down</span></div>
                     </div>
 
                     <div class="modal-footer">
-                        <button id="start-coop-btn" class="btn btn-large">START CO-OP</button>
+                        <button id="start-coop-btn" class="btn btn-large">Start Co-op</button>
                     </div>
                 </div>
                 <span id="close-lobby-modal" class="modal-close-btn">&times;</span>
@@ -691,8 +684,10 @@
                         <label for="online-name-input" class="label-mono">Your name</label>
                         <input id="online-name-input" class="online-name-input" maxlength="16"
                             autocomplete="off" spellcheck="false">
-                        <input type="color" id="online-color-input" class="online-color-input"
-                            value="#00ffff" aria-label="Your color" title="Your color">
+                    </div>
+                    <div class="online-name-row">
+                        <span class="label-mono">Your colour</span>
+                        <div class="color-picker"><input type="color" id="online-color-input" value="#00ffff" aria-label="Your colour"></div>
                     </div>
 
                     <div id="online-menu" class="online-section">

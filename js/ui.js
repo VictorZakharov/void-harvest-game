@@ -14,6 +14,7 @@ import { canvasRect as readCanvasRect } from './ui/canvasRect.js';
 import { OnlineUI } from './ui-online.js';
 import { FpsCounter } from './ui/FpsCounter.js';
 import { SegmentedControl } from './ui/SegmentedControl.js';
+import { ColorPicker } from './ui/ColorPicker.js';
 
 export class UIManager {
   constructor(game) {
@@ -33,6 +34,7 @@ export class UIManager {
     this.setupSpeedControls();
     this.setupSoundControls();
     this.setupFpsCounter();
+    this.setupColorPickers();
     this.setupMainParallax();
     this.setupSpeedControls();
     this.setupMainParallax();
@@ -131,6 +133,14 @@ export class UIManager {
   }
 
   // The frame-rate overlay: the pause menu's FPS counter choice picks its size (Off | Mini | Full), kept in metaProgress
+  // Every player colour choice (2P lobby, online): preset swatches plus a custom colour. A lobby card takes its
+  // player's colour as its accent.
+  setupColorPickers() {
+    document.querySelectorAll('.color-picker').forEach(el => {
+      new ColorPicker(el, { accentOn: el.closest('.lobby-player') });
+    });
+  }
+
   setupFpsCounter() {
     this.fpsCounter = new FpsCounter(this.dom.fpsCounter);
     this.fpsCounter.setSize(this.game.metaProgress.fpsCounter || 'off');

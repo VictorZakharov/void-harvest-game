@@ -119,3 +119,65 @@
         }
     }
 }
+
+// ============================================
+// Colour picker (js/ui/ColorPicker.js): preset swatches, then a custom colour wheel holding the real input.
+// The picked swatch gets a white ring; the custom one shows the colour when it isn't a preset.
+// ============================================
+.color-picker {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+
+    .color-swatch {
+        position: relative;
+        width: 22px;
+        height: 22px;
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+        flex-shrink: 0;
+        border: none;
+        border-radius: 50%;
+        background: var(--swatch);
+        box-shadow: inset 0 0 0 1px rgba(v.$color-black, 0.35);
+        cursor: pointer;
+        transition: transform 0.12s ease, box-shadow 0.12s ease;
+
+        &:hover {
+            transform: scale(1.12);
+        }
+
+        &:focus-visible {
+            outline: none;
+            box-shadow: 0 0 0 2px rgba(v.$color-white, 0.6);
+        }
+
+        &.active {
+            box-shadow: 0 0 0 2px #071019, 0 0 0 4px v.$color-white;
+        }
+
+        // The custom colour: a hue wheel until a custom colour is picked, then that colour in a wheel ring
+        &.custom {
+            background: conic-gradient(#ff4d4d, #ffe94d, #4dff88, #4de1ff, #6b4dff, #ff4dd2, #ff4d4d);
+
+            &.active {
+                background:
+                    radial-gradient(circle, var(--swatch) 52%, transparent 54%),
+                    conic-gradient(#ff4d4d, #ffe94d, #4dff88, #4de1ff, #6b4dff, #ff4dd2, #ff4d4d);
+            }
+
+            input[type="color"] {
+                position: absolute;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+                opacity: 0;
+                cursor: pointer;
+                border: none;
+                padding: 0;
+            }
+        }
+    }
+}

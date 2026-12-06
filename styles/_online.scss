@@ -41,10 +41,18 @@
     align-items: center;
     justify-content: center;
     gap: v.$spacing-md;
-    margin-bottom: v.$spacing-lg;
+    margin-bottom: v.$spacing-md;
 
     .label-mono {
         margin: 0;
+        width: 96px;
+        text-align: right;
+    }
+
+    // The name and colour rows line their fields up on one edge
+    > :last-child {
+        width: 248px;
+        box-sizing: border-box;
     }
 }
 
@@ -69,14 +77,6 @@
     }
 }
 
-.online-color-input {
-    width: 44px;
-    height: 38px;
-    padding: 0;
-    background: none;
-    border: none;
-    cursor: pointer;
-}
 
 .online-join-row {
     display: flex;

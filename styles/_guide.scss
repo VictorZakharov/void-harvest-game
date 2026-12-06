@@ -1,91 +1,320 @@
 // ============================================
-// USER GUIDE MODAL
+// USER GUIDE MODAL - a side rail of sections beside a scrolling page (markup: js/ui-templates.js)
 // ============================================
 
 @use 'variables' as v;
 @use 'hud-theme' as hud;
 
+$guide-muted: rgba(v.$color-white, 0.55);
+$guide-text: rgba(v.$color-white, 0.82);
+
 #guide-modal .modal-content {
-    max-width: 800px;
-    max-height: 85vh;
-    overflow-y: auto;
+    max-width: 1080px;
+    width: 94%;
+    height: 86vh;
+    padding: 28px 0 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
     position: relative;
     @include hud.modal-chrome;
     animation: hud-modal-rise 0.3s ease-out;
 
     >h2 {
-        @include hud.modal-title;
+        @include hud.modal-title(26px);
+        letter-spacing: 6px;
+        margin-bottom: 18px;
+    }
+}
+
+.guide-layout {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 200px 1fr;
+    border-top: 1px solid rgba(v.$color-primary, 0.14);
+}
+
+// The rail: section names, the one being read lit with a cyan bar
+.guide-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 18px 0 18px 22px;
+    border-right: 1px solid rgba(v.$color-primary, 0.14);
+    overflow-y: auto;
+    text-align: left;
+
+    .guide-nav-item {
+        position: relative;
+        padding: 8px 12px 8px 16px;
+        background: none;
+        border: none;
+        border-radius: 3px 0 0 3px;
+        font-family: v.$font-ui;
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: 1.5px;
+        text-transform: uppercase;
+        text-align: left;
+        color: $guide-muted;
+        cursor: pointer;
+        transition: color 0.15s ease, background 0.15s ease;
+
+        &::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 7px;
+            bottom: 7px;
+            width: 2px;
+            background: transparent;
+            transition: background 0.15s ease;
+        }
+
+        &:hover {
+            color: v.$color-white;
+            background: rgba(v.$color-primary, 0.05);
+        }
+
+        &.active {
+            color: v.$color-primary;
+            background: linear-gradient(90deg, rgba(v.$color-primary, 0.12), transparent);
+
+            &::before {
+                background: v.$color-primary;
+            }
+        }
     }
 }
 
 #guide-content {
+    overflow-y: auto;
+    padding: 4px 36px 40px 32px;
     text-align: left;
-    line-height: 1.6;
+    line-height: 1.55;
     font-family: v.$font-ui;
+    color: $guide-text;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(v.$color-primary, 0.45) transparent;
+
+    &::-webkit-scrollbar {
+        width: 6px;
+    }
+
+    &::-webkit-scrollbar-thumb {
+        background: rgba(v.$color-primary, 0.45);
+        border-radius: 3px;
+    }
 
     h3 {
         @include hud.section-heading(13px);
-        margin-top: 28px;
-        margin-bottom: v.$spacing-md;
+        margin: 30px 0 14px;
     }
 
     h4 {
+        margin: 0;
         font-family: v.$font-ui;
+        font-size: 17px;
         font-weight: 700;
-        letter-spacing: 1px;
-        color: v.$color-primary;
-        margin-top: v.$spacing-xxl - 2px;
-        margin-bottom: v.$spacing-xs + v.$spacing-xs;
-        font-size: v.$font-size-xl;
+        letter-spacing: 1.5px;
+        text-transform: uppercase;
+        color: v.$color-white;
     }
 
     p {
-        margin: v.$spacing-xs + v.$spacing-xs 0;
-        color: v.$color-light-gray;
+        margin: 8px 0;
+        font-size: 15px;
+        color: $guide-text;
+    }
+
+    .hl {
+        color: v.$color-primary;
+        font-weight: 700;
+    }
+}
+
+.guide-sec {
+    scroll-margin-top: 8px;
+}
+
+.guide-footer {
+    display: flex;
+    justify-content: flex-end;
+    padding: 12px 28px;
+    border-top: 1px solid rgba(v.$color-primary, 0.14);
+    background: rgba(v.$color-black, 0.25);
+}
+
+#guide-content .guide-lead {
+    font-size: 18px;
+    line-height: 1.5;
+    color: v.$color-white;
+    padding-left: 16px;
+    border-left: 2px solid v.$color-primary;
+}
+
+// Keycaps inline in text and in the controls list
+.keycap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 26px;
+    height: 26px;
+    padding: 0 7px;
+    margin: 0 2px;
+    box-sizing: border-box;
+    font-family: v.$font-ui;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    color: rgba(v.$color-white, 0.9);
+    background: linear-gradient(180deg, #1c2632, #111820);
+    border: 1px solid rgba(v.$color-white, 0.16);
+    border-radius: 4px;
+    box-shadow: inset 0 -2px 0 rgba(v.$color-black, 0.55);
+    vertical-align: middle;
+}
+
+// Label / value rows: the label small and muted, the value in white
+.kv-list,
+.rule-list {
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid rgba(v.$color-white, 0.06);
+
+    .kv,
+    .rule {
+        display: grid;
+        grid-template-columns: 150px 1fr;
+        gap: 16px;
+        padding: 10px 4px;
+        border-bottom: 1px solid rgba(v.$color-white, 0.06);
+        align-items: baseline;
+    }
+
+    .k {
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 1.5px;
+        text-transform: uppercase;
+        color: rgba(v.$color-primary, 0.8);
+    }
+
+    .v {
+        font-size: 15px;
+        color: $guide-text;
+    }
+
+    &.compact {
+        border-top: none;
+
+        .kv {
+            grid-template-columns: 120px 1fr;
+            padding: 7px 0;
+        }
+
+        .v {
+            font-size: 14px;
+        }
+    }
+}
+
+.control-list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 24px;
+
+    .control {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 8px 12px;
+        background: rgba(v.$color-white, 0.025);
+        border: 1px solid rgba(v.$color-white, 0.06);
+        border-radius: 4px;
         font-size: 15px;
     }
 
-    ul {
-        margin: v.$spacing-xs + v.$spacing-xs 0;
-        padding-left: v.$spacing-xl;
-        color: v.$color-light-gray;
-    }
-
-    li {
-        margin: v.$spacing-sm 0;
-        font-size: 15px;
+    .keys {
+        display: flex;
+        gap: 2px;
+        order: 2;
     }
 }
 
-.guide-intro {
-    @include hud.panel;
-    padding: v.$spacing-xl;
-    margin-bottom: v.$spacing-xl;
+// A plain card: dark glass, a thin edge
+.guide-card,
+.enemy-card,
+#guide-content .guide-skill-card {
+    background: linear-gradient(180deg, rgba(v.$color-white, 0.035), rgba(v.$color-white, 0.01));
+    border: 1px solid rgba(v.$color-white, 0.08);
+    border-radius: 4px;
 }
 
-.guide-section {
-    @include hud.panel(rgba(v.$color-primary, 0.25));
-    padding: v.$spacing-lg;
-    margin: v.$spacing-lg 0;
+.guide-cards {
+    display: grid;
+    gap: 12px;
+
+    &.two {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .guide-card {
+        padding: 16px 18px;
+        border-top: 2px solid rgba(v.$color-primary, 0.6);
+    }
+
+    h4 {
+        margin-bottom: 6px !important;
+    }
 }
 
+.tag-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 8px 0 4px;
+
+    .tag {
+        padding: 2px 8px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+        color: rgba(v.$color-primary, 0.9);
+        background: rgba(v.$color-primary, 0.08);
+        border: 1px solid rgba(v.$color-primary, 0.25);
+        border-radius: 3px;
+    }
+}
+
+// Enemy dossier: portrait, name in its colour, the wave it arrives, three stat chips
 .enemy-card {
-    @include hud.panel(rgba(v.$color-white, 0.15));
-    padding: v.$spacing-md v.$spacing-lg;
-    margin: v.$spacing-md 0;
+    --enemy: #{v.$enemy-basic};
     display: flex;
     align-items: center;
-    gap: v.$spacing-xl;
+    gap: 20px;
+    padding: 12px 18px 12px 12px;
+    margin: 10px 0;
+    border-left: 3px solid var(--enemy);
 
-    // 3D model portrait (same renderer as the custom config cards,
-    // just displayed larger)
+    &.basic { --enemy: #{v.$enemy-basic}; }
+    &.fast { --enemy: #{v.$enemy-fast}; }
+    &.tank { --enemy: #{v.$enemy-tank}; }
+    &.shooter { --enemy: #{v.$enemy-shooter}; }
+    &.ice { --enemy: #{v.$enemy-ice}; }
+
     .enemy-card-model {
         flex-shrink: 0;
-        width: 120px;
-        height: 120px;
+        width: 110px;
+        height: 110px;
         display: flex;
         align-items: center;
         justify-content: center;
+        background: radial-gradient(circle at 50% 60%, color-mix(in srgb, var(--enemy) 16%, transparent), transparent 70%);
 
         img {
             width: 100%;
@@ -98,104 +327,242 @@
     .enemy-card-body {
         flex: 1;
         min-width: 0;
-    }
 
-    // Type accent on the clipped layer so the color follows the shape
-    &.basic::before {
-        border-left: 3px solid v.$enemy-basic;
-    }
-
-    &.fast::before {
-        border-left: 3px solid v.$enemy-fast;
-    }
-
-    &.tank::before {
-        border-left: 3px solid v.$enemy-tank;
-    }
-
-    &.shooter::before {
-        border-left: 3px solid v.$enemy-shooter;
-    }
-
-    &.ice::before {
-        border-left: 3px solid v.$enemy-ice;
-    }
-}
-
-// Skill compendium cards (markup in ui-templates.js). Scoped under
-// #guide-content so these win over its generic h4/p rules — bare
-// classes lose to the ID selector and inherit its 28px h4 margins.
-#guide-content .guide-skills-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-    gap: v.$spacing-lg;
-}
-
-#guide-content .guide-skill-card {
-    @include hud.panel(rgba(v.$color-primary, 0.25));
-    padding: v.$spacing-md;
-    display: flex;
-    align-items: flex-start;
-    gap: v.$spacing-md;
-
-    .guide-skill-pips {
-        position: absolute;
-        top: 8px;
-        right: 10px;
-        display: flex;
-        gap: 3px;
-
-        .pip {
-            width: 7px;
-            height: 7px;
-            border-radius: 50%;
-            background: rgba(v.$color-primary, 0.5);
+        p {
+            font-size: 14px !important;
+            margin: 8px 0 0 !important;
         }
     }
 
-    .guide-skill-icon {
-        width: 40px;
-        height: 40px;
-        flex-shrink: 0;
+    .enemy-card-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+
+        h4 {
+            color: var(--enemy) !important;
+        }
+    }
+
+    .enemy-card-wave {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 1.5px;
+        text-transform: uppercase;
+        color: $guide-muted;
+    }
+}
+
+.stat-chips {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+
+    .stat-chip {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 8px;
+        padding: 3px 10px;
+        background: rgba(v.$color-black, 0.35);
+        border: 1px solid rgba(v.$color-white, 0.08);
+        border-radius: 3px;
+
+        .k {
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+            color: $guide-muted;
+        }
+
+        .v {
+            font-size: 14px;
+            font-weight: 700;
+            color: v.$color-white;
+        }
+    }
+}
+
+// The big number that sums up the difficulty curve
+.callout {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 14px 18px;
+    margin-bottom: 12px;
+    background: linear-gradient(90deg, rgba(v.$color-primary, 0.08), transparent);
+    border-left: 2px solid v.$color-primary;
+
+    .callout-number {
+        font-family: v.$font-display;
+        font-size: 34px;
         color: v.$color-primary;
+        line-height: 1;
+    }
+
+    .callout-text {
+        font-size: 15px;
+        color: v.$color-white;
+    }
+}
+
+// Skill cards, tinted by category like the level-up cards
+#guide-content .guide-skills-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+}
+
+#guide-content .guide-skill-card {
+    --cat: #{v.$skill-defensive};
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+
+    &.offensive { --cat: #{v.$skill-offensive}; }
+    &.survival { --cat: #{v.$skill-survival}; }
+
+    .guide-skill-icon {
+        width: 38px;
+        height: 38px;
+        flex-shrink: 0;
+        color: var(--cat);
         display: flex;
         align-items: center;
         justify-content: center;
-        background: rgba(v.$color-primary, 0.1);
-        border: 1px solid rgba(v.$color-primary, 0.25);
+        background: color-mix(in srgb, var(--cat) 10%, transparent);
+        border: 1px solid color-mix(in srgb, var(--cat) 40%, transparent);
+        border-radius: 6px;
+
+        svg {
+            width: 22px;
+            height: 22px;
+        }
     }
 
     .guide-skill-body {
         flex: 1;
+        min-width: 0;
 
         h4 {
-            margin: 0 0 6px 0;
-            font-size: 15px;
+            font-size: 14px;
+            color: var(--cat);
         }
 
         p {
-            margin: 0;
+            margin: 2px 0 0;
             font-size: 13px;
-            line-height: 1.4;
+            line-height: 1.35;
         }
     }
+
+    .guide-skill-max {
+        align-self: flex-start;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+        color: $guide-muted;
+        white-space: nowrap;
+    }
 }
 
-.stat-highlight {
-    color: v.$color-info;
-    font-weight: bold;
+// Numbered tips in two columns
+.tips-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+
+    .tip {
+        display: flex;
+        gap: 14px;
+        padding: 12px 14px;
+        background: rgba(v.$color-white, 0.025);
+        border: 1px solid rgba(v.$color-white, 0.06);
+        border-radius: 4px;
+
+        p {
+            margin: 0 !important;
+            font-size: 14px !important;
+        }
+    }
+
+    .tip-n {
+        font-family: v.$font-display;
+        font-size: 18px;
+        line-height: 1.2;
+        color: rgba(v.$color-primary, 0.6);
+    }
 }
 
-.tip-box {
-    @include hud.panel(rgba(v.$color-info, 0.3));
-    padding: v.$spacing-md v.$spacing-lg;
-    margin: v.$spacing-md 0;
+// A vertical timeline: a rail with a node per phase
+.timeline {
+    position: relative;
+    padding-left: 22px;
 
     &::before {
-        border-left: 3px solid v.$color-info;
+        content: '';
+        position: absolute;
+        left: 5px;
+        top: 8px;
+        bottom: 8px;
+        width: 1px;
+        background: linear-gradient(180deg, v.$color-primary, rgba(v.$color-primary, 0.15));
     }
 
-    strong {
-        color: v.$color-info;
+    .tl-step {
+        position: relative;
+        display: grid;
+        grid-template-columns: 130px 1fr;
+        gap: 16px;
+        padding: 8px 0 14px;
+
+        &::before {
+            content: '';
+            position: absolute;
+            left: -21px;
+            top: 13px;
+            width: 9px;
+            height: 9px;
+            transform: rotate(45deg);
+            background: v.$color-bg-darker;
+            border: 1px solid v.$color-primary;
+        }
     }
+
+    .tl-time {
+        font-family: v.$font-display;
+        font-size: 13px;
+        color: v.$color-white;
+
+        span {
+            display: block;
+            margin-top: 2px;
+            font-family: v.$font-ui;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+            color: $guide-muted;
+        }
+    }
+
+    .tl-body p {
+        margin: 2px 0 0 !important;
+        font-size: 14px !important;
+    }
+}
+
+#guide-content .guide-outro {
+    margin-top: 28px;
+    padding-top: 16px;
+    border-top: 1px solid rgba(v.$color-primary, 0.14);
+    text-align: center;
+    font-size: 14px;
+    letter-spacing: 1px;
+    color: $guide-muted;
 }
