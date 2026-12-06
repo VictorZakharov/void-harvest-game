@@ -31,6 +31,10 @@
         document.body.style.cssText = 'margin:0;display:grid;grid-template-columns:1fr 1fr;';
         H.frames = names.map((name) => {
             const f = document.createElement('iframe');
+            // Sandboxed like Cassette's frame (allow-scripts allow-pointer-lock allow-modals): no
+            // allow-forms, so a form's submit is blocked here as it is there. allow-same-origin is
+            // ours alone, for the tests to reach each game.
+            f.sandbox = 'allow-scripts allow-same-origin allow-pointer-lock allow-modals';
             f.src = `/?name=${encodeURIComponent(name)}${query ? '&' + query : ''}`;
             f.style.cssText = 'width:640px;height:400px;border:0;';
             document.body.appendChild(f);

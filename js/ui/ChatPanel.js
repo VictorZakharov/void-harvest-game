@@ -38,11 +38,11 @@ export class ChatPanel {
                 <span class="chat-unread hidden"></span>
             </div>
             <div class="chat-log" role="log" aria-live="polite" aria-label="Chat"></div>
-            <form class="chat-form" autocomplete="off">
-                <input class="chat-input" type="text" enterkeyhint="send" maxlength="${CHAT.most}"
+            <div class="chat-form">
+                <input class="chat-input" type="text" enterkeyhint="send" maxlength="${CHAT.most}" autocomplete="off"
                     aria-label="Say to the party" placeholder="Say to the party…" spellcheck="false">
-                <button type="submit" class="chat-send" aria-label="Send">Send <span class="chat-enter" aria-hidden="true">⏎</span></button>
-            </form>
+                <button type="button" class="chat-send" aria-label="Send">Send <span class="chat-enter" aria-hidden="true">⏎</span></button>
+            </div>
             <button type="button" class="chat-opener">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-4 4v-4H4z"/></svg>
                 <span>Chat</span>
@@ -60,16 +60,20 @@ export class ChatPanel {
             b.addEventListener('pointerdown', (e) => e.preventDefault());
         }
         this.opener.addEventListener('click', () => { if (this.open) this.shut(); else this.show(); });
-        this.form.addEventListener('submit', (e) => {
-            e.preventDefault();
-            this.send();
-        });
+        // No <form>: Cassette's frame is sandboxed without allow-forms, and there a form's submit
+        // never fires (Chrome blocks it first). Enter and Send send directly.
+        root.querySelector('.chat-send').addEventListener('click', () => this.send());
         // The game's keys aren't the box's: every key stays in the field (Esc shuts it, and pauses nothing)
         const keep = (e) => {
             e.stopPropagation();
             if (e.type === 'keydown' && e.key === 'Escape') {
                 e.preventDefault();
                 this.shut();
+            }
+            // (an IME's Enter picks a word, it doesn't send)
+            if (e.type === 'keydown' && e.key === 'Enter' && !e.isComposing) {
+                e.preventDefault();
+                this.send();
             }
         };
         this.field.addEventListener('keydown', keep);
