@@ -68,3 +68,9 @@ The Pause Screen logic has been extracted from the generic modals file to improv
 
 ## 🧪 Testing
 -   **Custom Game Mode**: Use the "Custom Game" button on the start screen to test specific enemy interactions or skill builds immediately without playing 10 minutes.
+
+## 📸 Pull requests and screenshots
+-   **Attach PR screenshots with `gh pr create --attach` or `gh pr edit --attach`; never push them to a branch** (no `pr-N-screenshots` branches). Write the body with Markdown image references to the local files, for example `![Pause, after](./pause-after.png)`, and pass each file as `--attach ./pause-after.png`. gh uploads each file and points the reference at the upload.
+-   gh rewrites Markdown `![alt](./file.png)` references only, not HTML `<img src>`. For a sized image, upload first, then put the uploaded `https://github.com/user-attachments/assets/...` URL into the `<img>`.
+-   Keep attached files in the body file's own folder with flat names (`before-pause.png`, not `before/pause.png`): gh on Windows rejects paths in subfolders.
+-   After uploading, count the `user-attachments` links against the files you sent: a file can be skipped without an error.
