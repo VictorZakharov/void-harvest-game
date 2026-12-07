@@ -84,3 +84,8 @@ The Pause Screen logic has been extracted from the generic modals file to improv
 -   gh rewrites Markdown `![alt](./file.png)` references only, not HTML `<img src>`. For a sized image, upload first, then put the uploaded `https://github.com/user-attachments/assets/...` URL into the `<img>`.
 -   Keep attached files in the body file's own folder with flat names (`before-pause.png`, not `before/pause.png`): gh on Windows rejects paths in subfolders.
 -   After uploading, count the `user-attachments` links against the files you sent: a file can be skipped without an error.
+
+## ⏱️ Long-running jobs (Codex, lab runs, builds)
+-   **Estimate the run time before starting** any job you leave running in the background (a `codex exec` review is about 5-15 minutes, a `lab perf --ab` about 1.5 minutes a biome, a `lab look` under 30 s), and say the estimate when you start it.
+-   **Check on it periodically, and act as soon as it runs past the estimate**: look at its output file's last-modified time and tail, and whether its process is still alive. A job that finished but never reported, or one that hangs, is a bug of yours to fix, not something to wait out.
+-   Run the job itself as the background command, so its exit is the notification. Never detach it (`( ... &)`) and then wait in a loop for a condition: a loop that checks the wrong thing (`tasklist | grep codex` also matches the CodexUsage tray app) never ends, and a finished Codex review once sat unread for 50 minutes.
