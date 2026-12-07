@@ -214,27 +214,33 @@ export async function run(page, opts, log) {
                 }
             }
             const med = (v, k) => quantile(got[v].map(x => x[k]), 0.5);
-            const all = { gpu: med('all', 'gpu'), render: med('all', 'render'), draws: med('all', 'draws'), tris: med('all', 'tris') };
             const share = (n, k) => quantile(diffs[n].map(d => d[k]), 0.5);
-            const bare = { gpu: all.gpu - share('bare', 'gpu'), render: all.render - share('bare', 'render') };
+            // the game's own frame: the canary's layers are the lab's, not the game's, so its share comes off the
+            // total and its row is printed apart (shares of a total with the canary in read a third too small)
+            const canary = names.includes('canary');
+            const off = (k) => (canary ? share('canary', k) : 0);
+            const all = { gpu: med('all', 'gpu') - off('gpu'), render: med('all', 'render') - off('render'), draws: med('all', 'draws') - off('draws'), tris: med('all', 'tris') - off('tris') };
+            const bare = { gpu: med('all', 'gpu') - share('bare', 'gpu'), render: med('all', 'render') - share('bare', 'render') };
             const noise = quantile(got.noise, 0.5);
             log(`\n${biome} ${scene}: frame GPU ${all.gpu.toFixed(2)} ms, render CPU ${all.render.toFixed(2)} ms, ${Math.round(all.draws)} draws, ${(all.tris / 1000).toFixed(1)}k tris  (noise: alternate whole frames' medians differ by ${noise.toFixed(2)} ms GPU)`);
             log(`  ${'part'.padEnd(16)}    GPU ms  share    CPU ms  share   draws    tris`);
-            const rows = names.map(n => ({ n, gpu: share(n, 'gpu'), render: share(n, 'render'), draws: share(n, 'draws'), tris: share(n, 'tris') }))
+            const rows = names.filter(n => n !== 'canary').map(n => ({ n, gpu: share(n, 'gpu'), render: share(n, 'render'), draws: share(n, 'draws'), tris: share(n, 'tris') }))
                 .sort((a, b) => b.gpu - a.gpu);
             const pct = (x, of) => `${Math.round((x / of) * 100)}%`.padStart(5);
-            for (const r of rows) {
-                log(`  ${r.n.padEnd(16)}    ${ms(r.gpu)}  ${pct(r.gpu, all.gpu)}    ${ms(r.render)}  ${pct(r.render, all.render)}  ${String(Math.round(r.draws)).padStart(6)}  ${String(Math.round(r.tris / 100) / 10 + 'k').padStart(7)}`);
-            }
+            const row = (n, gpu, render, extra = '') => log(`  ${n.padEnd(16)}    ${ms(gpu)}  ${pct(gpu, all.gpu)}    ${ms(render)}  ${pct(render, all.render)}${extra}`);
+            for (const r of rows) row(r.n, r.gpu, r.render, `  ${String(Math.round(r.draws)).padStart(6)}  ${String(Math.round(r.tris / 100) / 10 + 'k').padStart(7)}`);
             const sum = (k) => rows.reduce((a, r) => a + r[k], 0);
-            log(`  ${'bare'.padEnd(16)}    ${ms(bare.gpu)}  ${pct(bare.gpu, all.gpu)}    ${ms(bare.render)}  ${pct(bare.render, all.render)}`);
-            log(`  ${'rest'.padEnd(16)}    ${ms(all.gpu - bare.gpu - sum('gpu'))}  ${pct(all.gpu - bare.gpu - sum('gpu'), all.gpu)}    ${ms(all.render - bare.render - sum('render'))}  ${pct(all.render - bare.render - sum('render'), all.render)}`);
+            row('bare', bare.gpu, bare.render);
+            const rest = { gpu: all.gpu - bare.gpu - sum('gpu'), render: all.render - bare.render - sum('render') };
+            row('rest', rest.gpu, rest.render);
+            row('= frame', sum('gpu') + bare.gpu + rest.gpu, sum('render') + bare.render + rest.render);
+            if (canary) log(`  ${'canary'.padEnd(16)}    ${ms(share('canary', 'gpu'))}          the lab's 8 ground layers, not in the frame above`);
             const nul = quantile(diffs.none.map(d => d.gpu), 0.5);
             log(`  ${'(none)'.padEnd(16)}    ${ms(nul)}          nothing left out: the measure's own bias, must read about 0`);
             if (!(Math.abs(nul) <= Math.max(0.08, 3 * noise))) problems.push(`${biome} ${scene}: null check: leaving nothing out read ${nul.toFixed(2)} ms of GPU (the halves differ by more than the part)`);
             if (pairs.length) problems.push(`${biome} ${scene}: shader programs compiled while timed, leaving out ${[...new Set(pairs)].join(', ')} (leaving a part out must never change a program)`);
             if (opts.canary) {
-                const c = rows.find(r => r.n === 'canary');
+                const c = canary ? { gpu: share('canary', 'gpu') } : null;
                 if (!c || !(c.gpu >= 0.2)) problems.push(`${biome} ${scene}: canary missed: 8 lit ground layers read ${c ? c.gpu.toFixed(2) : 'nothing'} ms of GPU`);
             }
         }
