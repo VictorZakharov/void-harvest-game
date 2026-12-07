@@ -410,47 +410,41 @@ function patchGeo(seed, inner, outer, bands = 5, stripe = 0.9) {
 }
 
 /**
- * A quicksand pit, radius about 1, in the low-poly look of the props: faceted rings sloping in to a dark
- * middle (lit smoothly as a funnel's walls would be, though it lies flat on the ground), in wet dark sand
- * apart from the dry ground, with three spiral arms of darker facets. The arms turn slowly as the pit turns
+ * A quicksand pool, radius about 1, flat on the ground: wet dark sand apart from the dry ground, darkest
+ * in its middle, with three smooth spiral arms of darker sand winding in. The arms turn slowly as the pit turns
  * (ObstacleView.update), a quarter turn a minute.
  */
 function pitGeo(seed) {
-    const segs = 40, rings = 12;
+    const segs = 64, rings = 18;
     const rand = rng(seed);
     const wob = Array.from({ length: segs }, () => 0.95 + rand() * 0.1);
+    const grain = Array.from({ length: (rings + 1) * segs }, () => 0.94 + rand() * 0.1);
     const pos = [], nor = [], col = [];
     // wet, dark sand (dry sand the ground's own colour read as a crater dug in the ground, not a hazard)
     const rim = new THREE.Color(0x8a6434), wet = new THREE.Color(0x6a4826), deep = new THREE.Color(0x1c120a);
-    const c = new THREE.Color();
-    const at = (t, i, y) => {
+    const at = (t, i) => {
         const a = (i / segs) * Math.PI * 2;
         const r = t * wob[i % segs];
-        return [Math.cos(a) * r, y, Math.sin(a) * r];
+        return [Math.cos(a) * r, 0, Math.sin(a) * r];
     };
-    // a vertex's normal leans in toward the middle, more near it: shaded smoothly as a funnel (a lean per
-    // ring lit each ring apart, a terraced pit)
-    const normalAt = (t, i) => {
-        const a = (i / segs) * Math.PI * 2;
-        const lean = 0.2 + 0.7 * (1 - Math.min(1, t));
-        return new THREE.Vector3(-Math.cos(a) * lean, 1, -Math.sin(a) * lean).normalize().toArray();
+    // a colour per vertex, blended across each face: the arms' edges are smooth curves (a colour per face
+    // drew them as sawtooth stairs)
+    const colorAt = (b, i) => {
+        const t = b / rings, a = (i / segs) * Math.PI * 2;
+        const c = deep.clone().lerp(wet, Math.min(1, t / 0.5)).lerp(rim, Math.max(0, (t - 0.5) / 0.5));
+        // three spiral arms winding in to the middle, darker, wetter sand; the sand between a touch lighter
+        const arm = Math.sin(a * 3 + Math.log(t + 0.04) * 3 + seed);
+        const k = THREE.MathUtils.smoothstep(arm, -0.15, 0.35) * Math.min(1, t / 0.12);
+        c.multiplyScalar(THREE.MathUtils.lerp(1.1, 0.4, k) * grain[b * segs + (i % segs)]);
+        return c;
     };
-    const vert = (p, n, color) => { pos.push(...p); nor.push(...n); col.push(color.r, color.g, color.b); };
-    const ringT = (b) => b / rings;
+    // normals straight up: a lean toward the middle lit the near side and darkened the far one, read as a dome
+    const up = [0, 1, 0];
+    const vert = (b, i) => { pos.push(...at(b / rings, i)); nor.push(...up); const c = colorAt(b, i); col.push(c.r, c.g, c.b); };
     for (let b = 0; b < rings; b++) {
-        const t0 = ringT(b), t1 = ringT(b + 1), tm = (t0 + t1) / 2;
         for (let i = 0; i < segs; i++) {
-            const am = ((i + 0.5) / segs) * Math.PI * 2;
-            // three spiral arms winding in to the middle: bands of darker, wetter sand, the sand between them
-            // a touch lighter, so the swirl reads from afar
-            const arm = Math.sin(am * 3 + Math.log(tm + 0.04) * 3 + seed);
-            c.copy(deep).lerp(wet, Math.min(1, tm / 0.5)).lerp(rim, Math.max(0, (tm - 0.5) / 0.5));
-            c.multiplyScalar(arm > 0.1 && tm > 0.06 ? 0.38 : 1.1);
-            c.multiplyScalar(0.96 + rand() * 0.06);
-            const p00 = at(t0, i, 0), p01 = at(t0, i + 1, 0), p10 = at(t1, i, 0), p11 = at(t1, i + 1, 0);
-            const n00 = normalAt(t0, i), n01 = normalAt(t0, i + 1), n10 = normalAt(t1, i), n11 = normalAt(t1, i + 1);
-            if (b > 0) { vert(p00, n00, c); vert(p01, n01, c); vert(p11, n11, c); } // wound to face up
-            vert(p00, n00, c); vert(p11, n11, c); vert(p10, n10, c);
+            if (b > 0) { vert(b, i); vert(b, i + 1); vert(b + 1, i + 1); } // wound to face up
+            vert(b, i); vert(b + 1, i + 1); vert(b + 1, i);
         }
     }
     const g = new THREE.BufferGeometry();
@@ -562,7 +556,7 @@ function kinds(biomeId) {
         out.pebble = { geos: [pebbleGeo(0x9b7a55)], mat: plain(), place: d => [7 * d.s, 7 * d.s, 7 * d.s] };
         out.quicksand = { geos: [pitGeo(5)], mat: plain({ flatShading: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), zone: true, spin: 1.5 / 60 }; // a quarter turn a minute
     } else {
-        const mossy = { a: grey.a, b: grey.b, cap: new THREE.Color(0x45582f), capShare: 0.45, capNy: 0.8 };
+        const mossy = { a: grey.a, b: grey.b, cap: new THREE.Color(0x45582f), capShare: 0.45, capNy: 0.86 };
         out.boulder = { geos: [rockGeo(31, 0.72, mossy), rockGeo(32, 0.58, mossy)], mat: rough(), solid: true, place: s => [s.r * 1.08, s.r, s.r * 1.08] };
         out.pillar = { geos: [pillarGeo(false), pillarGeo(true)], mat: rough(), solid: true, pick: s => (s.h < 70 ? 1 : 0), place: s => [s.r, s.h, s.r] };
         out.tuft = { geos: [tuftGeo()], mat: plain(), place: d => [16 * d.s, 18 * d.s, 16 * d.s] };
