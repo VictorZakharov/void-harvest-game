@@ -179,7 +179,12 @@
             };
             wrap('update', 'logic');
             wrap('render3D', 'render');
+            // the game's own overlay timer would start its query first, and WebGL runs one timer query at a time:
+            // the lab's was refused (every GPU reading NaN), or, before it timed the drawing alone, cut short
+            const overlayTimer = g.ui ? g.ui.gpuTimer : undefined;
+            if (g.ui) g.ui.gpuTimer = { begin() {}, end() {}, ms: NaN, supported: false };
             const unwrap = () => {
+                if (g.ui) g.ui.gpuTimer = overlayTimer;
                 for (const [name, fn] of Object.entries(own)) { if (fn === undefined) delete g[name]; else g[name] = fn; }
             };
             try {
@@ -187,11 +192,24 @@
                 if (each) each(i);
                 lab.now += 1000 / 144;
                 const before = { ...spent };
+                // the GPU timed around the drawing alone (the scene, its shadow maps, the post passes), as the game's
+                // own overlay times it: WebGL's timer counts the GPU waiting on the CPU, so around the whole frame
+                // it read the update and the CPU's placing of foes as GPU time
                 let q = null;
-                if (ext && pending.length < 8) { q = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, q); }
+                if (ext && pending.length < 8) q = gl.createQuery();
+                // from the frame's first drawing to its last (the perf canary draws twice)
+                const drawing = g.rendering.render;
+                let began = false;
+                g.rendering.render = function (...args) {
+                    if (q && !began) { gl.beginQuery(ext.TIME_ELAPSED_EXT, q); began = true; }
+                    return drawing.apply(this, args);
+                };
                 const t0 = realNow();
-                g.gameLoop();
-                if (q) gl.endQuery(ext.TIME_ELAPSED_EXT);
+                try { g.gameLoop(); } finally {
+                    g.rendering.render = drawing;
+                    if (began) gl.endQuery(ext.TIME_ELAPSED_EXT);
+                }
+                if (!began && q) { gl.deleteQuery(q); q = null; }
                 gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
                 const t1 = realNow();
                 const after = spent;

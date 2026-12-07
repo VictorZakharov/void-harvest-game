@@ -451,9 +451,7 @@ export class Game {
       // over at every render() call, and post-processing makes several)
       if (gl) { gl.info.autoReset = false; gl.info.reset(); }
       if (this.ui && !this.ui.gpuTimer && gl && this.ui.fpsCounter) this.ui.gpuTimer = new GpuTimer(gl.getContext());
-      if (this.ui && this.ui.gpuTimer) this.ui.gpuTimer.begin();
       this.render3D(dt);
-      if (this.ui && this.ui.gpuTimer) this.ui.gpuTimer.end();
       t3 = performance.now();
       if (gl) this.frameDraws = { calls: gl.info.render.calls, tris: gl.info.render.triangles };
     }
@@ -807,7 +805,13 @@ export class Game {
     // on them: the loading bar shows instead
     this.runLoading.update(this);
     if (this.warmingShaders) return;
+    // the FPS overlay's GPU row times the drawing alone: WebGL's timer counts the GPU waiting on the CPU, so
+    // around all of render3D it read the CPU's work placing foes and grass as GPU time (Last Stand's figure is
+    // its passes' own timestamps)
+    const timer = this.ui && this.ui.gpuTimer;
+    if (timer) timer.begin();
     this.rendering.render();
+    if (timer) timer.end();
   }
 
   onEnemyDeath(enemy) {

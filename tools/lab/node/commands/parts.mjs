@@ -12,7 +12,8 @@ so a horde spawns and moves the same). Parts:
   ground, grass, prop:<kind> (each obstacle or decor kind; the lake's edge pieces as prop:edge), enemies,
   players, shots, sparks (particles), drops, weather, cursor (aim ring and glow), labels (health bars, names),
   other (anything drawn that no part names: listed with --list, give it a part when it matters)
-  shadows (the shadow maps not redrawn), bloom, grade (the cinematic pass)
+  shadow:<light> (that light's shadow map not redrawn: cursor, p2, moon, the player's), shadows (all of them),
+  bloom, grade (the vignette)
 "bare" is the frame with every part left out: what no part accounts for (clearing, the composer's copies).
 The rows end with "rest" = all - bare - the parts' shares: near 0 when the parts add up, and its size says
 how much parts overlap (a part hidden behind another costs less alone than it frees). Leaving a part out
@@ -66,10 +67,28 @@ async function install(page) {
             return out;
         };
 
+        /** Each light that casts a shadow, by a name saying whose it is. */
+        parts.shadowLights = () => {
+            const game = g();
+            const L = game.lighting || {};
+            const named = new Map([[L.cursorLight, 'cursor'], [L.p2Light, 'p2'], [L.dirLight, 'moon']]);
+            const out = [];
+            game.scene.traverse(o => {
+                if (!o.isLight || !o.castShadow) return;
+                let who = named.get(o);
+                if (!who) { let p = o.parent; while (p && p.parent !== game.scene) p = p.parent; who = (p && p.name) || o.type; }
+                out.push({ light: o, name: `shadow:${who}` });
+            });
+            // two of one kind (two players' lights) get a number
+            const seen = {};
+            out.forEach(x => { seen[x.name] = (seen[x.name] || 0) + 1; if (seen[x.name] > 1) x.name += `#${seen[x.name]}`; });
+            return out;
+        };
+
         /** The part names now present, the passes' last. */
         parts.names = () => {
             const set = new Set(parts.objects().map(x => x.part));
-            return [...set].sort().concat(['shadows', 'bloom', 'grade']);
+            return [...set].sort().concat(parts.shadowLights().map(x => x.name), ['shadows', 'bloom', 'grade']);
         };
 
         let undo = [];
@@ -83,6 +102,13 @@ async function install(page) {
                 const mask = o.layers.mask;
                 o.layers.set(LEFT_OUT);
                 undo.push(() => { o.layers.mask = mask; });
+            }
+            // one light's shadow map not redrawn (it keeps its last picture: no program changes)
+            for (const { light, name } of parts.shadowLights()) {
+                if (!want.has(name)) continue;
+                const sh = light.shadow;
+                sh.autoUpdate = false; sh.needsUpdate = false;
+                undo.push(() => { sh.autoUpdate = true; });
             }
             const r = game.rendering;
             if (want.has('shadows')) {
