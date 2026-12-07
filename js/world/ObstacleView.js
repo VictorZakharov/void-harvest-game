@@ -81,6 +81,68 @@ function rockGeo(seed, tall, colors) {
 }
 
 /**
+ * One broken chunk of granite, about unit radius on y=0: a jittered ball sliced by a few fracture planes
+ * (each flattens what lies past it into one facet), so it has the flat broken faces of real rock and not
+ * a potato's.
+ */
+function chunkGeo(seed, tall) {
+    const rand = rng(seed);
+    const g = new THREE.IcosahedronGeometry(1, 2);
+    jitter(g, 0.18, seed, false);
+    const pos = g.attributes.position;
+    const v = new THREE.Vector3();
+    const planes = [];
+    for (let k = 0; k < 5; k++) {
+        // mostly steep side fractures, one across the top
+        const a = rand() * Math.PI * 2, up = k === 0 ? 0.85 + rand() * 0.15 : rand() * 0.45;
+        const n = new THREE.Vector3(Math.cos(a) * (1 - up), up, Math.sin(a) * (1 - up)).normalize();
+        planes.push([n, 0.55 + rand() * 0.25]);
+    }
+    for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i);
+        for (const [n, d] of planes) {
+            const over = v.dot(n) - d;
+            if (over > 0) v.addScaledVector(n, -over);
+        }
+        // squat, and its underside flat and sunk (downward faces stayed black)
+        const y = v.y < 0 ? v.y * 0.25 : v.y;
+        pos.setXYZ(i, v.x, (y + 0.1) * tall, v.z);
+    }
+    return g;
+}
+
+/**
+ * A plains outcrop: a big granite chunk, a smaller one leaning on it, a few fallen chips; weathered dark
+ * grey with a lichen speckle, moss in soft patches on its level tops only.
+ */
+function outcropGeo(seed) {
+    const rand = rng(seed);
+    const stone = [0x5f5c57, 0x56544f, 0x67635c].map(c => new THREE.Color(c));
+    const lichen = new THREE.Color(0x6f6e60);
+    const moss = [0x3e5a2a, 0x4b6a31].map(c => new THREE.Color(c));
+    const parts = [];
+    const pieces = [[-0.12, 0, 0.82, 0.78], [0.5, 0.25, 0.45, 0.62], [0.62, -0.42, 0.16, 0.6], [-0.55, 0.62, 0.12, 0.7], [0.1, -0.8, 0.1, 0.6]];
+    const turn = rand() * Math.PI * 2;
+    pieces.forEach(([x, z, size, tall], i) => {
+        const g = chunkGeo(seed * 7 + i, tall);
+        g.rotateY(rand() * Math.PI * 2);
+        g.scale(size, size, size);
+        const c = Math.cos(turn), s = Math.sin(turn);
+        g.translate(x * c - z * s, 0, x * s + z * c);
+        parts.push(paint(g, (px, py, pz, ny) => {
+            const h = hash3(px, py, pz);
+            if (ny > 0.75 && py > 0.25 * size) {
+                const n = Math.sin(px * 4.1 + seed) + Math.sin(pz * 3.7 + seed * 0.3) + Math.sin((px - pz) * 2.9);
+                if (n > 0.6) return moss[h < 0.5 ? 0 : 1];
+            }
+            if (h < 0.03) return lichen;
+            return stone[Math.floor(h * 3) % 3];
+        }));
+    });
+    return mergeGeometries(parts);
+}
+
+/**
  * A broad-leaf tree, height 1 in its true proportions (placed at one scale on all axes): a tapered trunk
  * forking into two limbs, under a crown of a few lumpy leaf clusters, lighter on top and dark beneath.
  */
@@ -623,7 +685,6 @@ function cutAway(mat) {
 function kinds(biomeId) {
     const rough = (extra = {}) => cutAway(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, flatShading: true, ...extra }));
     const plain = (extra = {}) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, flatShading: true, ...extra });
-    const grey = { a: new THREE.Color(0x77736b), b: new THREE.Color(0x6a665f) };
     const out = {};
     if (biomeId === 'snow') {
         const snowRock = { a: new THREE.Color(0x4c535e), b: new THREE.Color(0x454c57), cap: SNOW, capNy: 0.62 };
@@ -641,8 +702,7 @@ function kinds(biomeId) {
         out.pebble = { geos: [pebbleGeo(0x9b7a55)], mat: plain(), place: d => [7 * d.s, 7 * d.s, 7 * d.s] };
         out.quicksand = { geos: [pitGeo(5)], mat: quicksandMaterial(TextureGenerator.generateGroundMaps('desert')), zone: true };
     } else {
-        const mossy = { a: grey.a, b: grey.b, cap: new THREE.Color(0x45582f), capShare: 0.45, capNy: 0.86 };
-        out.boulder = { geos: [rockGeo(31, 0.72, mossy), rockGeo(32, 0.58, mossy)], mat: rough(), solid: true, place: s => [s.r * 1.08, s.r, s.r * 1.08] };
+        out.boulder = { geos: [outcropGeo(31), outcropGeo(32)], mat: rough(), solid: true, place: s => [s.r * 1.08, s.r, s.r * 1.08] };
         out.tree = { geos: [treeGeo(41), stumpGeo()], mat: rough(), solid: true, pick: s => (s.h < 60 ? 1 : 0), place: s => (s.h < 60 ? [s.r, s.h, s.r] : [s.h, s.h, s.h]) }; // trunk radius 0.13 of its height: 12-18 inside the 20-26 it blocks
         out.tuft = { geos: [tuftGeo()], mat: plain(), place: d => [16 * d.s, 18 * d.s, 16 * d.s] };
         out.pebble = { geos: [pebbleGeo(0x7d786f)], mat: plain(), place: d => [7 * d.s, 7 * d.s, 7 * d.s] };
