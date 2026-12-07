@@ -53,6 +53,7 @@ import { TouchControls } from './ui/TouchControls.js';
 import { ScreenFit } from './ui/ScreenFit.js';
 import { EnemyManager } from './entities/EnemyManager.js';
 import { audio } from './audio/index.js';
+import { groundH } from './world/terrain.js';
 
 export class Game {
   constructor() {
@@ -124,9 +125,27 @@ export class Game {
     this.sessionManager.prepareRunAssets();
   }
 
+  /** Shapes the ground mesh to this run's swells (flat off the plains). */
+  applyTerrain() {
+    const g = this.groundMesh && this.groundMesh.geometry;
+    if (!g) return;
+    const pos = g.attributes.position;
+    // the plane lies flat by a turn of -90 degrees round x: its local (x, y, z) is the world's (x, -z, y)
+    for (let i = 0; i < pos.count; i++) pos.setZ(i, groundH(pos.getX(i), -pos.getY(i)));
+    pos.needsUpdate = true;
+    g.computeVertexNormals();
+    g.computeBoundingSphere();
+  }
+
+  /** The ground's height at field point (x, y): the plains' swells, 0 elsewhere (the lab's look checks read it). */
+  groundHeight(x, y) {
+    return groundH(x, y);
+  }
+
   init3D() {
     // Create Ground
-    const groundGeometry = new THREE.PlaneGeometry(10000, 10000);
+    // (segments so the plains' swells can shape it: js/world/terrain.js, applyTerrain)
+    const groundGeometry = new THREE.PlaneGeometry(10000, 10000, 320, 320); // ~31 units a cell: the drawn ground stays within a unit of groundH
     this.groundMaterial = new THREE.MeshStandardMaterial({
       color: 0x224422,
       roughness: 0.8,
@@ -136,6 +155,7 @@ export class Game {
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     this.scene.add(ground);
+    this.groundMesh = ground;
 
     // Initialize Weather System
     this.weatherSystem = new WeatherSystem(this.scene);

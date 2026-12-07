@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rng, boundaryRadius } from './obstacles.js';
 import { TextureGenerator } from '../texture-generator.js';
+import { groundH } from './terrain.js';
 
 // under the bloom threshold where the cursor light is brightest (pure white snow lit up glowed)
 const SNOW = new THREE.Color(0xd6dde8);
@@ -1349,7 +1350,7 @@ function edgeMeshes(biomeId, b) {
             const inst = new THREE.InstancedMesh(geo, mat, mine.length);
             mine.forEach((it, k) => {
                 const r = boundaryRadius(b, it.th) + it.off;
-                p.set(b.cx + Math.cos(it.th) * r, it.y, b.cy + Math.sin(it.th) * r);
+                { const ex = b.cx + Math.cos(it.th) * r, ez = b.cy + Math.sin(it.th) * r; p.set(ex, it.y + groundH(ex, ez), ez); }
                 q.setFromAxisAngle(up, it.rot);
                 m.compose(p, q, sc.set(it.sx, it.sy, it.sz));
                 inst.setMatrixAt(k, m);
@@ -1641,8 +1642,8 @@ export class ObstacleView {
                 const mesh = new THREE.InstancedMesh(geo, def.mat, mine.length);
                 mine.forEach((it, i) => {
                     q.setFromAxisAngle(up, it.rot || 0);
-                    if (isZone) { p.set(it.x, 0.6, it.y); sc.set(it.r, 1, it.r); }
-                    else { p.set(it.x, 0, it.y); sc.fromArray(def.place(it)); }
+                    if (isZone) { p.set(it.x, 0.6 + groundH(it.x, it.y), it.y); sc.set(it.r, 1, it.r); }
+                    else { p.set(it.x, groundH(it.x, it.y), it.y); sc.fromArray(def.place(it)); }
                     m.compose(p, q, sc);
                     mesh.setMatrixAt(i, m);
                     const v = 0.9 + shade() * 0.2;
@@ -1666,7 +1667,7 @@ export class ObstacleView {
             const mat = new THREE.MeshBasicMaterial({ map: contactShadowTexture(), color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
             const mesh = new THREE.InstancedMesh(disc, mat, layout.solids.length);
             layout.solids.forEach((s, i) => {
-                p.set(s.x, 0.8, s.y);
+                p.set(s.x, 0.8 + groundH(s.x, s.y), s.y);
                 sc.setScalar(s.r * 1.35);
                 m.compose(p, q.identity(), sc);
                 mesh.setMatrixAt(i, m);

@@ -10,6 +10,7 @@ import { canvasRect } from './ui/canvasRect.js';
 import { generateLayout, ObstacleField, setActiveField, newSeed } from './world/obstacles.js';
 import { ObstacleView } from './world/ObstacleView.js';
 import { GrassField } from './world/GrassField.js';
+import { setTerrain } from './world/terrain.js';
 
 /** Removes the run's obstacles (both reset paths call this). */
 export function clearObstacles(game) {
@@ -314,6 +315,8 @@ export class GameSessionManager {
         game.obstacleField = new ObstacleField(layout);
         setActiveField(game.obstacleField);
         if (!game.obstacleView) game.obstacleView = new ObstacleView(game.scene);
+        setTerrain(game.currentBiome.id, seed, layout.boundary); // before the props, which stand on it
+        if (game.applyTerrain) game.applyTerrain();
         game.obstacleView.build(game.currentBiome.id, layout);
         if (!game.grassField) game.grassField = new GrassField(game.scene);
         game.grassField.build(game.currentBiome.id, game.obstacleField);

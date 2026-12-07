@@ -5,7 +5,7 @@ import { OUT } from '../sides.mjs';
 
 export const summary = 'pictures of each biome and each prop (fixed seed, camera and light) and pixel checks: the cut-away cuts only between camera and player, shadows reach the base';
 
-export const help = `lab look [--biome neutral,snow,desert] [--seed 4242] [--only overview,props,edge,cut,shadow] [--canary] [--screen 1280x720@1]
+export const help = `lab look [--biome neutral,snow,desert] [--seed 4242] [--only overview,props,edge,cut,shadow,slopes] [--canary] [--screen 1280x720@1]
 
 Pictures go in tools/lab/out/look/ (<biome>-overview.png, <biome>-<kind>.png): judge them there, and hand
 them to a reviewer who hasn't seen the code before calling a look done.
@@ -14,6 +14,9 @@ Checks (each fails the run):
           may differ; with a prop right in the way some must
   shadow  one prop of each kind lit from one side on a plain ground: the ground just past its base, away
           from the light, must be in its shadow (darker than a point as far from the light off to one side)
+  slopes  where the biome's ground has swells: the steepest open spot pictured with foes round the player
+          (from above and low down); the ground drawn must lie within 1 unit of the height everything
+          stands at (groundH), and the player's body must stand at it
 --canary  each check also run broken (a phantom second player beside a prop; back faces drawn into the
           shadow map), and must fail there`;
 
@@ -315,6 +318,7 @@ export async function run(page, opts, log) {
         if (opts.only.includes('edge')) await edges(page, biome, dir, shots);
         if (opts.only.includes('cut')) await cutCheck(page, biome, opts.canary, problems, log);
         if (opts.only.includes('shadow')) await shadows(page, biome, opts.canary, problems, log, shots);
+        if (opts.only.includes('slopes')) await slopes(page, biome, dir, shots, problems, log);
     }
     if (opts.canary && shadowCanary.tried && !shadowCanary.caught) problems.push('shadow: canary missed: a shadow camera near plane of 0.5 left no gap the check saw on any kind');
     log(`\npictures (${shots.length}) in ${dir}`);
@@ -417,4 +421,75 @@ async function shadowOf(page, kind, picture, away = 40) {
         n: read.length,
         gap
     };
+}
+
+/**
+ * The plains' swells: the open spot where the ground rises and falls most within a stride, with foes round
+ * the player, pictured from the usual camera and from low down. Checks the ground drawn (a ray down onto the
+ * ground mesh) against groundH, the height players, foes, shots and props are placed at, and the player's
+ * body against its spot's height. A biome without swells is skipped.
+ */
+async function slopes(page, biome, dir, shots, problems, log) {
+    const spot = await page.evaluate(async () => {
+        const g = window.game;
+        const groundH = (x, y) => g.groundHeight(x, y);
+        let best = null;
+        for (let x = 900; x < 3600; x += 60) for (let y = 900; y < 3600; y += 60) {
+            if (g.obstacleField.solidAt(x, y, 120)) continue;
+            let lo = Infinity, hi = -Infinity;
+            for (let a = 0; a < 8; a++) { const h = groundH(x + Math.cos(a * 0.785) * 140, y + Math.sin(a * 0.785) * 140); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+            if (!best || hi - lo > best.rise) best = { x, y, rise: hi - lo };
+        }
+        if (!best || best.rise < 0.5) return null;
+        // the ground drawn against groundH, on a grid round the spot: the ground mesh's own triangles read at
+        // each point (a PlaneGeometry laid flat at the origin: rows from far z to near, each cell split b-d)
+        const geo = g.groundMesh.geometry, pos = geo.attributes.position, { width, widthSegments: n } = geo.parameters;
+        const step = width / n, at = (i, j) => pos.getZ(j * (n + 1) + i);
+        const drawn = (x, z) => {
+            const fx = (x + width / 2) / step, fy = (z + width / 2) / step;
+            const i = Math.floor(fx), j = Math.floor(fy), tx = fx - i, ty = fy - j;
+            const a = at(i, j), b = at(i, j + 1), c = at(i + 1, j + 1), d = at(i + 1, j);
+            return tx + ty <= 1 ? a + (d - a) * tx + (b - a) * ty : c + (b - c) * (1 - tx) + (d - c) * (1 - ty);
+        };
+        let worst = 0;
+        for (let i = -10; i <= 10; i++) for (let j = -10; j <= 10; j++) {
+            const x = best.x + i * 17.3, y = best.y + j * 17.3;
+            worst = Math.max(worst, Math.abs(drawn(x, y) - groundH(x, y)));
+        }
+        best.worst = worst;
+        return best;
+    });
+    if (!spot) { log(`  slopes: none in ${biome}`); return; }
+    await page.evaluate(async ({ x, y }) => {
+        const lab = window.__lab, g = window.game;
+        g.autoshootEnabled = false;
+        lab.clearEnemies();
+        await lab.look.settle(x, y, 520, 30);
+        for (let i = 0; i < 10; i++) {
+            const a = i * 0.628, r = 110 + (i % 3) * 45;
+            g.enemySpawner.createEnemy(x + Math.cos(a) * r, y + Math.sin(a) * r, 'basic', 1);
+        }
+        await lab.step(40, () => lab.hold());
+    }, spot);
+    const feet = await page.evaluate(() => {
+        const g = window.game, p = g.player;
+        const px = p.x + p.width / 2, py = p.y + p.height / 2;
+        return { body: p.visuals ? p.visuals.mesh.position.y : NaN, ground: g.groundHeight(px, py) };
+    });
+    log(`  slopes: rise ${spot.rise.toFixed(1)} within 140 at (${spot.x}, ${spot.y}); ground drawn off groundH by ${spot.worst.toFixed(2)} at most; player at ${feet.body.toFixed(2)} on ${feet.ground.toFixed(2)}`);
+    if (!(spot.worst <= 1)) problems.push(`${biome} slopes: the ground drawn is ${spot.worst.toFixed(2)} off the height things stand at`);
+    if (!(Math.abs(feet.body - feet.ground) <= 0.5)) problems.push(`${biome} slopes: the player stands at ${feet.body.toFixed(2)}, the ground there is ${feet.ground.toFixed(2)}`);
+    await lightAt(page, spot.x + 60, spot.y - 40);
+    let file = join(dir, `${biome}-slopes.png`);
+    await page.screenshot({ path: file });
+    shots.push(file);
+    await page.evaluate(async () => {
+        const lab = window.__lab, r = window.game.rendering;
+        r.camPitch = 0.3; r.camDist = 360;
+        await lab.step(40, () => lab.hold());
+    });
+    file = join(dir, `${biome}-slopes-low.png`);
+    await page.screenshot({ path: file });
+    shots.push(file);
+    await page.evaluate(() => { window.__lab.clearEnemies(); window.game.autoshootEnabled = true; });
 }

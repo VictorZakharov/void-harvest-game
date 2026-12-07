@@ -191,7 +191,11 @@ export function generateLayout(biomeId, seed) {
             if (zones.some(z => Math.hypot(z.x - p.x, z.y - p.y) < z.r)) continue; // none on a pit or on ice
             // nor under a solid (a mound inside a pine showed when the pine was cut away)
             if (solids.some(o => Math.hypot(o.x - p.x, o.y - p.y) < o.r + 12)) continue;
-            decor.push({ x: p.x, y: p.y, kind: kinds[Math.floor(rand() * kinds.length)], s: between(0.7, 1.4), rot: rand() * Math.PI * 2 });
+            const kind = kinds[Math.floor(rand() * kinds.length)];
+            const s = between(0.7, 1.4), rot = rand() * Math.PI * 2;
+            // logs keep apart (two laid across each other passed through one another)
+            if (kind === 'log' && decor.some(d => d.kind === 'log' && Math.hypot(d.x - p.x, d.y - p.y) < 90)) continue;
+            decor.push({ x: p.x, y: p.y, kind, s, rot });
         }
     };
 
@@ -236,7 +240,8 @@ export function generateLayout(biomeId, seed) {
                 tryPlace({ x: c.x + Math.cos(a) * d, y: c.y + Math.sin(a) * d, r: between(20, 26), kind: 'tree', h: stump ? between(18, 30) : between(95, 135), rot: rand() * 6.283, group }, MIN_GAP);
             }
         }
-        sprinkle(380, ['tuft', 'tuft', 'pebble', 'flowers', 'flowers', 'bush', 'log']);
+        // (no tufts: the real grass round the players took their place, and their flat-shaded cones read as black splats)
+        sprinkle(380, ['pebble', 'pebble', 'flowers', 'flowers', 'bush', 'log']);
     }
 
     return { solids, zones, decor, boundary };

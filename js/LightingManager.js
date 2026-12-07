@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { groundH } from './world/terrain.js';
 
 /** Share of the way a teammate's light moves toward their latest report each tick (144 a second). */
 const TEAMMATE_LIGHT_EASE = 0.12;
@@ -156,17 +157,18 @@ export class LightingManager {
     update(target, p1, p2) {
         // Update cursor light and glow (P1 Control)
         if (target) {
+            const gy = groundH(target.x, target.z); // the ground at the cursor: on the plains' swells
             const radiusMultiplier = p1 ? (1 + p1.lightRadiusBonus) : 1;
             const lightHeight = 300 * radiusMultiplier;
 
             if (this.cursorLight) {
                 this.cursorLight.position.set(target.x, lightHeight, target.z);
-                this.cursorLight.target.position.set(target.x, 0, target.z);
+                this.cursorLight.target.position.set(target.x, gy, target.z);
                 this.cursorLight.intensity = 800 * radiusMultiplier;
                 this.cursorLight.distance = 3000 * radiusMultiplier;
             }
             if (this.cursorGlow) {
-                this.cursorGlow.position.set(target.x, 20, target.z);
+                this.cursorGlow.position.set(target.x, 20 + gy, target.z);
             }
 
             // Update P2 Personal Light
@@ -187,7 +189,7 @@ export class LightingManager {
 
             // Update reticle (P1)
             if (this.reticle && p1) {
-                this.reticle.position.set(target.x, 2, target.z);
+                this.reticle.position.set(target.x, 2 + gy, target.z);
                 const dx = target.x - (p1.x + p1.width / 2);
                 const dz = target.z - (p1.y + p1.height / 2);
                 const dist = Math.sqrt(dx * dx + dz * dz);

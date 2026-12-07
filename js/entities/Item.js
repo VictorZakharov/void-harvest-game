@@ -6,6 +6,7 @@ import {
 import { SpriteGenerator } from '../sprites.js';
 import { Entity } from './Entity.js';
 import { activeField } from '../world/obstacles.js';
+import { groundH } from '../world/terrain.js';
 
 // Geometries are shared across all items of a type (positions/scales are per-mesh).
 let heartGeometryCache = null;
@@ -295,7 +296,7 @@ export class Item extends Entity {
         }
 
         pose.x = this.x + this.width / 2;
-        pose.y = hoverY;
         pose.z = this.y + this.height / 2;
+        pose.y = hoverY + groundH(pose.x, pose.z); // over the plains' swells
     }
 }

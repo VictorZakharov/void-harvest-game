@@ -3,6 +3,7 @@ import {
   POLAR_VORTEX_RADIUS, POLAR_VORTEX_INNER_RADIUS_RATIO
 } from '../constants.js';
 import { PlayerMeshFactory } from './PlayerMeshFactory.js';
+import { groundH } from '../world/terrain.js';
 
 /**
  * Manages all 3D visual components for the Player character,
@@ -213,7 +214,8 @@ export class PlayerVisuals {
 
     // Position & Main Rotation
     // Position
-    this.mesh.position.set(this.player.x + this.player.width / 2, 0, this.player.y + this.player.height / 2);
+    const px = this.player.x + this.player.width / 2, pz = this.player.y + this.player.height / 2;
+    this.mesh.position.set(px, groundH(px, pz), pz); // standing on the plains' swells (0 elsewhere)
 
     // 1. ROTATE TORSO TO AIM (Smooth Mouse Tracking)
     // This ensures Head and Arms always face the cursor smoothly.
@@ -365,7 +367,7 @@ export class PlayerVisuals {
     if (this.vortexMesh) {
       this.vortexMesh.position.copy(this.mesh.position);
       // Keep vortex at ground level
-      this.vortexMesh.position.y = 10;
+      this.vortexMesh.position.y = 10 + this.mesh.position.y;
     }
 
     // Shield Visual Update
@@ -454,7 +456,7 @@ export class PlayerVisuals {
           shield.rotation.y = -currentAngle + Math.PI / 2;
         } else {
           // Keep it at player center if hidden so it spawns from there? 
-          shield.position.set(this.player.x + this.player.width / 2, 25, this.player.y + this.player.height / 2);
+          shield.position.set(this.player.x + this.player.width / 2, 25 + this.mesh.position.y, this.player.y + this.player.height / 2);
         }
       }
     }
@@ -608,7 +610,7 @@ export class PlayerVisuals {
     if (this.reviveRing) {
       if (this.player.isDowned && this.player.canBeRevived) {
         this.reviveRing.visible = true;
-        this.reviveRing.position.set(this.player.x + this.player.width / 2, 5, this.player.y + this.player.height / 2);
+        this.reviveRing.position.set(this.player.x + this.player.width / 2, 5 + this.mesh.position.y, this.player.y + this.player.height / 2);
         // Rotate slowly
         this.reviveRing.rotation.y += dt * 0.001;
       } else {
@@ -654,7 +656,7 @@ export class PlayerVisuals {
         this.reviveRing.material.uniforms.uColor.value.set(this.player.color);
       }
       // Synchronize ring position with player mesh
-      this.reviveRing.position.set(this.mesh.position.x, 2, this.mesh.position.z);
+      this.reviveRing.position.set(this.mesh.position.x, 2 + this.mesh.position.y, this.mesh.position.z);
     } else {
       this.reviveRing.visible = false;
     }

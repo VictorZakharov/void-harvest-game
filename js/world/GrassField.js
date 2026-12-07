@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { insideBoundary } from './obstacles.js';
+import { groundH } from './terrain.js';
 
 /**
  * Real grass on the plains: clumps of curved blades, one per cell of a world grid, standing in a disc round the
@@ -81,6 +82,7 @@ export class GrassField {
             const mesh = new THREE.InstancedMesh(clumpGeo(seed), mat, MAX);
             mesh.count = 0;
             mesh.frustumCulled = false; // the disc is round the players, always in view
+            mesh.receiveShadow = true; // (lit blades inside a tree's or a boulder's shadow read as pasted on)
             mesh.userData.kind = 'grass';
             this.scene.add(mesh);
             this.meshes.push(mesh);
@@ -132,7 +134,7 @@ export class GrassField {
                 const k = hash(i, j, 4) < 0.5 ? 0 : 1, mesh = this.meshes[k];
                 const s = 13 + hash(i, j, 5) * 10, h = s * (0.8 + hash(i, j, 6) * 0.5);
                 q.setFromAxisAngle(up, hash(i, j, 7) * Math.PI * 2);
-                m4.compose(v.set(x, 0, y), q, sc.set(s, h, s));
+                m4.compose(v.set(x, groundH(x, y), y), q, sc.set(s, h, s));
                 mesh.setMatrixAt(count[k]++, m4);
             }
         }

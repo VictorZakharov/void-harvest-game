@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { warmPostProcessing } from './ShaderWarmup.js';
+import { groundH } from './world/terrain.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -173,7 +174,15 @@ export class RenderingManager {
 
         this.raycaster.setFromCamera(this.mouse, this.camera3D);
         const target = new THREE.Vector3();
-        this.raycaster.ray.intersectPlane(this.groundPlane, target);
+        // the ground under the cursor: on the plains' swells, the flat plane at the height found, a few times
+        this.groundPlane.constant = 0;
+        for (let k = 0; k < 4; k++) {
+            if (!this.raycaster.ray.intersectPlane(this.groundPlane, target)) break;
+            const h = groundH(target.x, target.z);
+            if (Math.abs(h + this.groundPlane.constant) < 0.05) break;
+            this.groundPlane.constant = -h;
+        }
+        this.groundPlane.constant = 0;
         return target;
     }
 
@@ -208,13 +217,16 @@ export class RenderingManager {
             this.camDist = Math.max(100, Math.min(750, this.camDist)); // Scaled limits (was 200/1500)
         }
 
+        // over the ground's height there (the plains' swells), eased so the camera never bobs
+        const gy = groundH(targetX, targetZ);
+        this._camGy = this._camGy === undefined ? gy : this._camGy + (gy - this._camGy) * 0.08;
         const hRadius = this.camDist * Math.cos(this.camPitch);
-        const camY = this.camDist * Math.sin(this.camPitch);
+        const camY = this.camDist * Math.sin(this.camPitch) + this._camGy;
         const camX = targetX + hRadius * Math.sin(this.camYaw);
         const camZ = targetZ + hRadius * Math.cos(this.camYaw);
 
         this.camera3D.position.set(camX, camY, camZ);
-        this.camera3D.lookAt(targetX, 10, targetZ);
+        this.camera3D.lookAt(targetX, 10 + this._camGy, targetZ);
     }
 
     /**
