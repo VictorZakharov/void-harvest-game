@@ -475,23 +475,25 @@ function logGeo() {
  * cattails on stems (the meadow's bright tufts at the water's edge read as lime cut-outs, apart from the lake).
  */
 function reedGeo(seed) {
+    // One cattail plant, as the reference photos show it: long flat strap leaves standing nearly upright from a
+    // tight base and arching over only near their tips, a darker wet foot, and one or two brown heads on stiff
+    // stems standing a little above the leaves, each with a thin spike (fountains of splayed blades read as grass)
     const rand = rng(seed);
-    const greens = [0x4e5c2e, 0x5c6438, 0x424e28, 0x706840].map(c => new THREE.Color(c));
-    const brown = new THREE.Color(0x4a3320), stemC = new THREE.Color(0x5d6638);
+    const greens = [0x506048, 0x5a6a4a, 0x48583e, 0x64704e, 0x6a6a46].map(c => new THREE.Color(c)); // Typha's grey-green
+    const sheath = new THREE.Color(0x5a4a30);
+    const brown = new THREE.Color(0x4a2e18), stemC = new THREE.Color(0x4e6432), spikeC = new THREE.Color(0x6a5a3a);
     const parts = [];
-    // flat strap leaves, broad at the foot and tapering, arching out and over from a tight base
-    // (thin cones read as sticks driven into the water); the flat side faces up so the camera sees it
-    for (let i = 0; i < 14; i++) {
-        const a = rand() * Math.PI * 2, d = rand() * 0.07, len = 0.45 + rand() * 0.6, w = 0.05 + rand() * 0.035;
-        const tilt = 0.05 + rand() * 0.35, bend = 0.4 + rand() * 1.1, SEG = 5;
+    for (let i = 0; i < 9; i++) {
+        const a = rand() * Math.PI * 2, d = rand() * 0.05, len = 0.55 + rand() * 0.45, w = 0.045 + rand() * 0.03;
+        const tilt = 0.03 + rand() * 0.14, bend = 0.12 + rand() * 0.45, SEG = 6; // stiff straps from a basal fan (drooping blades read as grass)
         const pos = [], idx = [];
         let x = 0, y = 0;
         for (let k = 0; k <= SEG; k++) {
-            const t = k / SEG, half = w * (1 - t * 0.92) / 2;
+            const t = k / SEG, half = w * (1 - t * 0.85) / 2;
             pos.push(x, y, -half, x, y, half);
-            const ang = tilt + bend * t * t, step = len / SEG;
+            const ang = tilt + bend * t * t * t, step = len / SEG;
             x += Math.sin(ang) * step; y += Math.cos(ang) * step;
-            if (k < SEG) { const b = k * 2; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); }
+            if (k < SEG) { const b = k * 2; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2, b, b + 2, b + 1, b + 1, b + 2, b + 3); } // both windings, front-facing: a DoubleSide material turns the up normals down on the back, black
         }
         const leaf = new THREE.BufferGeometry();
         leaf.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -499,20 +501,23 @@ function reedGeo(seed) {
         leaf.rotateY(-a);
         leaf.translate(Math.cos(a) * d, 0, Math.sin(a) * d);
         const c = greens[i % greens.length];
-        parts.push(paint(leaf, (px, py) => c.clone().multiplyScalar(0.3 + Math.min(1, py * 4) * 0.35 + py * 0.25)));
+        parts.push(paint(leaf, (px, py) => sheath.clone().lerp(c, Math.min(1, py * 5)).multiplyScalar(0.55 + Math.min(1, py * 6) * 0.3 + py * 0.15))); // brown dead sheaths at the water
     }
-    const n = [0, 0, 0, 1, 1][Math.floor(rand() * 5)]; // few heads: one on every clump read as lollipops
+    const n = 1 + (rand() < 0.35 ? 1 : 0);
     for (let i = 0; i < n; i++) {
-        const a = rand() * Math.PI * 2, d = rand() * 0.12, h = 0.85 + rand() * 0.3;
-        const st = new THREE.CylinderGeometry(0.012, 0.016, h, 3);
-        st.translate(Math.cos(a) * d, h / 2, Math.sin(a) * d);
-        parts.push(paint(st, (x, y) => stemC.clone().multiplyScalar(0.35 + Math.min(1, y * 4) * 0.5)));
-        const head = new THREE.CylinderGeometry(0.03, 0.035, 0.14, 6);
-        head.translate(Math.cos(a) * d, h - 0.05, Math.sin(a) * d);
+        const a = rand() * Math.PI * 2, d = rand() * 0.04, h = 0.95 + rand() * 0.2, lean = (rand() - 0.5) * 0.08;
+        const st = new THREE.CylinderGeometry(0.011, 0.014, h, 3);
+        st.translate(0, h / 2, 0);
+        parts.push(paint(st, (px, py) => stemC.clone().multiplyScalar(0.5 + Math.min(1, py * 6) * 0.5)));
+        const head = new THREE.CylinderGeometry(0.032, 0.032, 0.17, 6);
+        head.translate(0, h - 0.13, 0);
         parts.push(paint(head, () => brown));
+        const spike = new THREE.CylinderGeometry(0.004, 0.008, 0.12, 3);
+        spike.translate(0, h + 0.01, 0);
+        parts.push(paint(spike, () => spikeC));
+        for (const g of parts.slice(-3)) { g.rotateZ(lean); g.rotateY(-a); g.translate(Math.cos(a) * d, 0, Math.sin(a) * d); }
     }
-    // normals straight up, as foliage does: each reed takes the light of the ground it stands in
-    // (lit as cones, they shone out of the dark or went black beside lit grass)
+    // normals straight up, as foliage does: each plant takes the light of the ground it stands in
     const g = mergeGeometries(parts), nrm = g.attributes.normal;
     for (let k = 0; k < nrm.count; k++) nrm.setXYZ(k, 0, 1, 0);
     return g;
@@ -1197,7 +1202,7 @@ function edgeMeshes(biomeId, b) {
         const spit = (i) => (b.spit ? b.spit[i] : 0);
         // (colours here tint the shore's texture: green-grey where it meets the grass, darker as it gets wetter,
         // and patchy along the shore so no stretch matches the next)
-        const shore = [[124, 0x9ab07a, 0], [80, 0x9aa47e, 0.55], [44, 0xffffff, 0.9], [16, 0x8a7e6c, 1], [0, 0x4a4036, 1]];
+        const shore = [[92, 0x8aa070, 0], [58, 0x8a9470, 0.55], [32, 0xb0a088, 0.9], [12, 0x6e6252, 1], [0, 0x3e362e, 1]]; // narrow and dark, as in the references (a wide pale band read as a halo)
         const tint = new THREE.Color();
         mesh(edgeBand(b, shore.map(() => -26), (i, j) => {
             const th = thAt(i), v = valueNoise3(Math.cos(th) * 14, Math.sin(th) * 14, j * 0.7, 21);
@@ -1213,17 +1218,26 @@ function edgeMeshes(biomeId, b) {
         const wmat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0, normalMap: ripple, normalScale: new THREE.Vector2(0.06, 0.06) }); /* 0.55 and 0.12 left a pale sheen along the bank */ // (0.42 still threw white cloud-like blotches)
         wmat.userData.ripple = true;
         mesh(water, wmat);
+        // stones washed up along the waterline, a few at a time
+        let sClump = 0, sLeft = 0;
+        along(pebbleGeo(0x3a3632), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, flatShading: true }), 280, () => {
+            const sz = 3 + rand() * rand() * 7;
+            return [-30 + rand() * 16, 0.4, sz * (1 + rand() * 0.5), sz, sz];
+        }, false, () => {
+            if (sLeft-- <= 0) { sClump = rand() * Math.PI * 2; sLeft = 2 + Math.floor(rand() * 6); }
+            return sClump + (rand() - 0.5) * 0.02;
+        });
         // reeds in clumps (one stalk at a time along the bank read as a picket line)
         let clump = 0, inClump = 0;
         // (no cut-away fill: with normals up they are lit as the ground is, and the fill kept them showing in the dark)
         let stand = 1;
-        along(reedGeo(9), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, side: THREE.DoubleSide }), 460, () => {
+        along(reedGeo(9), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 }), 300, () => {
             // in the water only (it starts 16 in from the edge), feet under its surface; tallest mid-stand
-            const h = (44 + rand() * 30) * stand, w = 20 + rand() * 14; /* mature cattails 1.5-2x a player (about 54) */
+            const h = (48 + rand() * 22) * stand, w = 30 + rand() * 16; /* mature cattails 1.5-2x a player (about 54) */
             return [-4 + rand() * rand() * 40, -3, w, h, w]; /* sunk a little through the surface */
         }, false, () => {
-            if (inClump-- <= 0) { clump = rand() * Math.PI * 2; inClump = 3 + Math.floor(rand() * rand() * 26); stand = 0.75 + rand() * 0.45; }
-            return clump + (rand() - 0.5) * (0.015 + inClump * 0.0015); /* small stands tight, big ones spread */
+            if (inClump-- <= 0) { clump = rand() * Math.PI * 2; inClump = 1 + Math.floor(rand() * rand() * 12); /* one big stand, some medium, single sprigs */ stand = 0.85 + rand() * 0.3; }
+            return clump + (rand() - 0.5) * 0.03; /* small stands tight, big ones spread */
         });
     }
     return out;
