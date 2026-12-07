@@ -499,7 +499,11 @@ function reedGeo(seed) {
         head.translate(Math.cos(a) * d, h - 0.05, Math.sin(a) * d);
         parts.push(paint(head, () => brown));
     }
-    return mergeGeometries(parts);
+    // normals straight up, as foliage does: each reed takes the light of the ground it stands in
+    // (lit as cones, they shone out of the dark or went black beside lit grass)
+    const g = mergeGeometries(parts), nrm = g.attributes.normal;
+    for (let k = 0; k < nrm.count; k++) nrm.setXYZ(k, 0, 1, 0);
+    return g;
 }
 
 function pebbleGeo(color) {
@@ -1175,7 +1179,7 @@ function edgeMeshes(biomeId, b) {
         // even width read as a kerb).
         const swell = (i) => {
             const th = thAt(i), c = Math.cos(th), sn = Math.sin(th);
-            return 0.35 + 1.4 * valueNoise3(c * 3 + 7, sn * 3, 1.5, 11) + 0.5 * (valueNoise3(c * 11, sn * 11 + 3, 2.5, 12) - 0.5);
+            return 0.15 + 2.1 * valueNoise3(c * 3 + 7, sn * 3, 1.5, 11) + 0.8 * (valueNoise3(c * 11, sn * 11 + 3, 2.5, 12) - 0.5);
         };
         // (colours here tint the shore's texture: green-grey where it meets the grass, darker as it gets wetter,
         // and patchy along the shore so no stretch matches the next)
@@ -1184,10 +1188,10 @@ function edgeMeshes(biomeId, b) {
         mesh(edgeBand(b, shore.map(() => -26), (i, j) => {
             const th = thAt(i), v = valueNoise3(Math.cos(th) * 14, Math.sin(th) * 14, j * 0.7, 21);
             tint.set(shore[j][1]).multiplyScalar(0.8 + v * 0.4);
-            return [0.9, tint.getHex(), shore[j][2], -shore[j][0] * Math.max(0.2, swell(i)) + 8];
+            const creep = j < 3 ? Math.min(1, 0.25 + 1.3 * valueNoise3(Math.cos(th) * 40, Math.sin(th) * 40, j * 1.3, 23)) : 1; /* grass creeps into the mud in tongues */ return [0.9, tint.getHex(), shore[j][2] * creep, -shore[j][0] * Math.max(0.2, swell(i)) + 16] /* its water side runs under the water (it stopped 2 short: grass showed as a lime rim) */;
         }), new THREE.MeshStandardMaterial({ map: shoreTexture(), vertexColors: true, transparent: true, depthWrite: false, roughness: 0.7, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { order: 1 });
         // where the water laps: a faint pale wet line along the water's edge
-        mesh(edgeBand(b, [-19, -14, -6], (i, j) => [1.5, 0x8c9a92, [0, 0.36 * THREE.MathUtils.smoothstep(valueNoise3(Math.cos(thAt(i)) * 20, Math.sin(thAt(i)) * 20, 0.5, 31), 0.3, 0.7), 0][j]]), // broken in places
+        mesh(edgeBand(b, [-19, -14, -6], (i, j) => [1.5, 0x15140f, [0, 0.55 * THREE.MathUtils.smoothstep(valueNoise3(Math.cos(thAt(i)) * 20, Math.sin(thAt(i)) * 20, 0.5, 31), 0.3, 0.7), 0][j]]), // broken in places
             new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 0.4, metalness: 0 }), { order: 2 });
         const ripple = rippleTexture();
         // dark night water (lighter teal glowed brighter than the lit grass)
@@ -1200,10 +1204,10 @@ function edgeMeshes(biomeId, b) {
         mesh(water, wmat);
         // reeds in clumps (one stalk at a time along the bank read as a picket line)
         let clump = 0, inClump = 0;
-        along(reedGeo(9), cutAway(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, flatShading: true })), 520, /* the props' dim fill: unlit sides read as black spikes */ () => {
+        along(reedGeo(9), cutAway(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 })), 520, /* the props' dim fill: unlit sides read as black spikes */ () => {
             // standing in the shallows and the wet mud, their feet under the water line
-            const h = 34 + rand() * 30, w = 24 + rand() * 16;
-            return [-26 + rand() * 50, 0, w, h, w];
+            const h = 22 + rand() * rand() * 26, w = 16 + rand() * 12; /* about 1-1.6x a player */
+            return [-24 + rand() * 30, 0, w, h, w];
         }, false, () => {
             if (inClump-- <= 0) { clump = rand() * Math.PI * 2; inClump = 5 + Math.floor(rand() * 8); }
             return clump + (rand() - 0.5) * 0.03;
