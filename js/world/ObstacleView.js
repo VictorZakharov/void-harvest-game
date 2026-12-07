@@ -12,6 +12,7 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
 import { rng } from './obstacles.js';
 import { TextureGenerator } from '../texture-generator.js';
 
@@ -81,36 +82,24 @@ function rockGeo(seed, tall, colors) {
 }
 
 /**
- * One broken chunk of granite, about unit radius on y=0: a jittered ball sliced by a few fracture planes
- * (each flattens what lies past it into one facet), so it has the flat broken faces of real rock and not
- * a potato's.
+ * One broken block of granite on y=0, about unit radius: the convex hull of a dozen points scattered
+ * round a squat, flat-topped box, so it has a few big flat faces meeting at sharp edges (a sphere, however
+ * cut and shaken, read as a potato).
  */
-function chunkGeo(seed, tall) {
+function chunkGeo(seed, tall, count = 13) {
     const rand = rng(seed);
-    // coarse and only a little shaken, so each fracture flattens many triangles into one plane (a fine,
-    // shaken ball shaded like crumpled foil)
-    const g = new THREE.IcosahedronGeometry(1, 1);
-    jitter(g, 0.08, seed, false);
-    const pos = g.attributes.position;
-    const v = new THREE.Vector3();
-    const planes = [];
-    for (let k = 0; k < 8; k++) {
-        // a flat top, steep side joints round it, a few slanted breaks between
-        const a = (k / 8) * Math.PI * 2 + rand() * 0.6, up = k === 0 ? 0.95 : k < 6 ? rand() * 0.2 : 0.4 + rand() * 0.25;
-        const n = new THREE.Vector3(Math.cos(a) * (1 - up), up, Math.sin(a) * (1 - up)).normalize();
-        planes.push([n, k === 0 ? 0.5 + rand() * 0.1 : 0.5 + rand() * 0.22]);
+    const pts = [];
+    const top = 0.75 + rand() * 0.2;
+    for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2 + rand() * 0.5;
+        const r = 0.65 + rand() * 0.35;
+        // a ring at the foot, one at the shoulder, a few points on the flat top
+        const band = i % 3;
+        const y = band === 0 ? 0 : band === 1 ? top * (0.45 + rand() * 0.25) : top * (0.92 + rand() * 0.08);
+        const rr = band === 2 ? r * (0.35 + rand() * 0.3) : band === 1 ? r : r * (0.9 + rand() * 0.1);
+        pts.push(new THREE.Vector3(Math.cos(a) * rr, y * tall, Math.sin(a) * rr));
     }
-    for (let i = 0; i < pos.count; i++) {
-        v.fromBufferAttribute(pos, i);
-        for (const [n, d] of planes) {
-            const over = v.dot(n) - d;
-            if (over > 0) v.addScaledVector(n, -over);
-        }
-        // squat, and its underside flat and sunk (downward faces stayed black, read as seams)
-        const y = v.y < 0 ? v.y * 0.1 : v.y;
-        pos.setXYZ(i, v.x, (y + 0.03) * tall, v.z);
-    }
-    return g;
+    return new ConvexGeometry(pts).toNonIndexed();
 }
 
 /**
@@ -121,22 +110,20 @@ function outcropGeo(seed) {
     const rand = rng(seed);
     const stone = [0x74706a, 0x6a6761, 0x7c776f].map(c => new THREE.Color(c));
     const lichen = new THREE.Color(0x6f6e60);
-    const moss = [0x3a4a2a, 0x43552f].map(c => new THREE.Color(c)); // dull, near the grass (bright read as a sticker)
+    const moss = [0x4e6236, 0x58693c].map(c => new THREE.Color(c)); // muted, near the grass in tone (bright read as a sticker, dark as a burn)
     const parts = [];
-    const pieces = [[-0.12, 0, 0.82, 0.78], [0.5, 0.25, 0.45, 0.62], [0.62, -0.42, 0.16, 0.6], [-0.55, 0.62, 0.12, 0.7], [0.1, -0.8, 0.1, 0.6]];
+    const pieces = [[-0.1, 0, 0.85, 0.85], [0.52, 0.28, 0.42, 0.7], [0.66, -0.4, 0.15, 0.7], [-0.6, 0.6, 0.12, 0.8], [0.12, -0.82, 0.1, 0.7]];
     const turn = rand() * Math.PI * 2;
     pieces.forEach(([x, z, size, tall], i) => {
-        const g = chunkGeo(seed * 7 + i, tall);
+        const g = chunkGeo(seed * 7 + i, tall, i < 2 ? 14 : 8);
         g.rotateY(rand() * Math.PI * 2);
         g.scale(size, size, size);
         const c = Math.cos(turn), s = Math.sin(turn);
         g.translate(x * c - z * s, 0, x * s + z * c);
         parts.push(paint(g, (px, py, pz, ny) => {
             const h = hash3(px, py, pz);
-            if (ny > 0.88 && py > 0.3 * size) {
-                const n = Math.sin(px * 4.1 + seed) + Math.sin(pz * 3.7 + seed * 0.3) + Math.sin((px - pz) * 2.9);
-                if (n > 0.6) return moss[h < 0.5 ? 0 : 1];
-            }
+            // moss on some of the level top faces only
+            if (ny > 0.9 && py > 0.4 * size && hash3(Math.round(px * 3), 2, Math.round(pz * 3)) < 0.6) return moss[h < 0.5 ? 0 : 1];
             if (h < 0.03) return lichen;
             // a shade per fracture face (by its normal), not per triangle: a face reads as one plane
             const f = hash3(Math.round(ny * 4), 1, Math.round(Math.atan2(pz, px) * 1.3));
