@@ -9,7 +9,8 @@ import { launch } from '../browser.mjs';
 import { quantile } from '../stats.mjs';
 
 export const summary = 'ground texture paint time per biome, this tree vs main';
-export const help = `npm run lab -- ground [--biome neutral,snow,desert] [--rounds 15] [--canary]
+export const help = `npm run lab -- ground [--biome neutral,snow,desert] [--rounds 15] [--canary] [--dump]
+--dump saves this tree's finished colour and normal maps as PNGs instead of timing.
 Paints each biome's ground canvas (TextureGenerator.generateGroundCanvas) --rounds times per side,
 interleaved, and prints the median and slowest ms, and the longest single step of this tree's paint
 (the game paints in steps in the menu's idle time). --canary adds a side whose paint waits 30 ms more,
@@ -36,6 +37,11 @@ window.longestStep = (biome) => {
     window.lastSteps = all.map(v => v.toFixed(1)).join(' ');
     return Math.max(...all);
 };
+// this tree's finished maps as PNG data URLs (colour, normal), for --dump
+window.maps = (biome) => {
+    const m = Tree.generateGroundMaps(biome);
+    return { map: m.map.image.toDataURL(), normal: m.normalMap.image.toDataURL() };
+};
 window.ready = true;
 </script></body></html>`;
 
@@ -54,6 +60,14 @@ export async function run(opts, log) {
         await page.goto(`${srv.url}tools/lab/out/ground/index.html`);
         await page.waitForFunction(() => window.ready, null, { timeout: 30000 }).catch(() => problems.push(`the page never loaded: ${errors.join(' | ')}`));
         if (problems.length) return problems;
+        if (opts.dump) {
+            for (const biome of opts.biomes) {
+                const m = await page.evaluate((b) => window.maps(b), biome);
+                for (const [k, url] of Object.entries(m)) writeFileSync(join(dir, `${biome}-${k}.png`), Buffer.from(url.split(',')[1], 'base64'));
+            }
+            log(`maps in ${dir} (<biome>-map.png, <biome>-normal.png)`);
+            return problems;
+        }
         const sides = ['this', 'main'].concat(opts.canary ? ['canary'] : []);
         const rounds = Math.max(opts.rounds, 5);
         log(`ground: ${rounds} paints a side and biome, interleaved (ms on the main thread)`);

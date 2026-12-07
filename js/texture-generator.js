@@ -205,11 +205,17 @@ export class TextureGenerator {
         const ctx = canvas.getContext('2d', CPU_CANVAS);
         const src = ctx.getImageData(0, 0, size, size).data;
 
-        // Height field from luminance
-        const height = new Float32Array(size * size);
+        // Height field from luminance, or the painted shape's own height where it has one (the dunes), with
+        // the luminance kept as fine grain
+        const lum = new Float32Array(size * size);
         for (let i = 0; i < size * size; i++) {
             const j = i * 4;
-            height[i] = (src[j] * 0.299 + src[j + 1] * 0.587 + src[j + 2] * 0.114) / 255;
+            lum[i] = (src[j] * 0.299 + src[j + 1] * 0.587 + src[j + 2] * 0.114) / 255;
+        }
+        let height = lum;
+        if (canvas.heightField) {
+            height = new Float32Array(size * size);
+            for (let i = 0; i < size * size; i++) height[i] = canvas.heightField[i] * 5 + lum[i] * 0.15; // more grain cut cracks along the painted crest edges
         }
         yield;
 
@@ -243,7 +249,7 @@ export class TextureGenerator {
                 nData.data[idx + 2] = ((1 / len) * 0.5 + 0.5) * 255;
                 nData.data[idx + 3] = 255;
 
-                const rough = 255 * (0.95 - at(x, y) * 0.45);
+                const rough = 255 * (0.95 - lum[y * size + x] * 0.45);
                 rData.data[idx] = rough;
                 rData.data[idx + 1] = rough;
                 rData.data[idx + 2] = rough;
@@ -370,18 +376,19 @@ export class TextureGenerator {
             }
 
             // Draw sequence: Include the last dune as a "Ghost" at the top to cover the seam
-            const drawIndices = [-1];
-            for (let i = 0; i < numRidges; i++) drawIndices.push(i);
+            // (every dune again one tile up first: one ghost left bare sand at the top where its crest dipped)
+            const drawIndices = [];
+            for (let i = -numRidges; i < numRidges; i++) drawIndices.push(i);
 
             for (const gridIndex of drawIndices) {
                 yield; // a dune a step
                 let i = gridIndex;
                 let yOffset = 0;
 
-                // Handle Ghost Dune (The last dune, wrapped to top)
-                if (i === -1) {
-                    i = numRidges - 1;
-                    yOffset = -size; // Shift up by full canvas height
+                // a ghost dune: one tile up
+                if (i < 0) {
+                    i += numRidges;
+                    yOffset = -size;
                 }
 
                 const data = duneData[i];
@@ -392,10 +399,8 @@ export class TextureGenerator {
                 const noise3 = data.noise3;
                 const thickMap = data.thickMap;
 
-                const ridge = (x) => {
-                    const seed = Math.floor(x % size);
-                    return yBase + noise1(x) + noise2(x) + noise3(x) + (Math.sin(seed * 999) - 0.5) * 3;
-                };
+                // (no per-point jitter: against the smooth height it zigzagged the crest's light into a comb)
+                const ridge = (x) => yBase + noise1(x) + noise2(x) + noise3(x);
                 const startX = -50;
                 const endX = size + 50;
                 // the band below `ridge` shifted down by `drop`, to the skirt far below
@@ -413,14 +418,15 @@ export class TextureGenerator {
                 // 1. The lee side: darkest just under the crest, lightening down to the next ridge in soft
                 // steps (one flat brown fill a band read as zebra stripes)
                 ctx.globalAlpha = 1.0;
-                const lee = ['#664422', '#6e4a26', '#77502a', '#80562e', '#895c32', '#926236', '#9b693a', '#a4703e'];
+                // close tones: the slopes' light shapes the dunes now, and strong painted bands read as stripes
+                const lee = ['#94643a', '#98683c', '#9c6b3e', '#a06e40', '#a47242', '#a87544', '#ab7846', '#ae7b48'];
                 lee.forEach((color, k) => { ctx.fillStyle = color; band(k * 7); });
 
                 // 2. The crest's glow: a sharp top edge fading down the slope (layers of the glow, each
                 // shallower, stacked)
-                ctx.fillStyle = '#ffcc66';
+                ctx.fillStyle = '#d9a466';
                 for (const share of [1, 0.75, 0.5, 0.3]) {
-                    ctx.globalAlpha = 0.28;
+                    ctx.globalAlpha = 0.16;
                     ctx.beginPath();
                     for (let x = startX; x <= endX; x += 4) {
                         if (x === startX) ctx.moveTo(x, ridge(x) - 2);
@@ -434,6 +440,53 @@ export class TextureGenerator {
 
             ctx.globalAlpha = 1.0;
             ctx.filter = 'none';
+
+            // The dunes' height, so the light shades them as slopes (painted bands alone read as stripes):
+            // each pixel belongs to the last dune drawn whose crest is above it, as the paint does; from its
+            // crest a steep slip face drops, then the sand rises gently to the next crest. The canvas
+            // carries it to _buildGroundMaps' normal map.
+            const crestRaw = (gi, x) => {
+                const i = ((gi % numRidges) + numRidges) % numRidges;
+                const data = duneData[i];
+                const off = Math.floor(gi / numRidges) * size;
+                // (the paint's ±1.5 px jitter left out: it streaked the slopes)
+                return (size / numRidges) * i + data.shift + off + data.noise1(x) + data.noise2(x) + data.noise3(x);
+            };
+            // the smooth curve itself (the paint's 4 px straight steps put a comb of kinks into the slopes' light)
+            const crestAt = crestRaw;
+            const order = [];
+            for (let i = -numRidges; i < numRidges * 2; i++) order.push(i); // the tile above's dunes, this tile's, the next's
+            const SLIP = 26; // px of the lee face (steeper drew hard dark lines along the crests)
+            const heightField = new Float32Array(size * size);
+            const crests = new Float32Array(order.length);
+            const owner = new Int16Array(size * 2);
+            for (let x = 0; x < size; x++) {
+                if (x % 64 === 0) yield;
+                for (let k = 0; k < order.length; k++) crests[k] = crestAt(order[k], x);
+                for (let y = 0; y < size * 2; y++) {
+                    let o = -1;
+                    for (let k = order.length - 1; k >= 0; k--) if (crests[k] <= y) { o = k; break; }
+                    owner[y] = o;
+                }
+                for (let y = 0; y < size; y++) {
+                    const o = owner[y];
+                    let end = y + 1;
+                    while (end < size * 2 && owner[end] === o) end++;
+                    // the slip face takes at most 40% of the way to the next crest, so where two crests nearly
+                    // meet the sand still climbs back up (a cut-off face left a cliff, read as a black crack)
+                    // to the next crest's exact height, not the whole row it starts on (that jumped a px between
+                    // columns and streaked the slopes)
+                    const next = end < size * 2 ? crests[owner[end]] : end;
+                    const d = y - crests[o], len = Math.max(2, next - crests[o]), slip = Math.min(SLIP, len * 0.4);
+                    let h;
+                    // and drops less the closer the next crest (the full drop over a few px was a cliff)
+                    const drop = 0.8 * Math.min(1, len / (SLIP * 2.5));
+                    if (d < slip) { const u = d / slip; h = 1 - drop * u * u * (3 - 2 * u); } // a rounded crest, not a crack
+                    else { const t = Math.min(1, (d - slip) / (len - slip)); h = 1 - drop + drop * t * t * (3 - 2 * t); }
+                    heightField[y * size + x] = h;
+                }
+            }
+            canvas.heightField = heightField;
 
             // Soft mottling across the bands and fine wind ripples along them (flat bands read as painted
             // stripes)
@@ -461,7 +514,7 @@ export class TextureGenerator {
             yield;
             const t = new Float32Array(drift.length);
             for (let i = 0; i < t.length; i++) t[i] = drift[i] * 0.8 + grain[i] * 0.35 - 0.15;
-            fillBetween(ctx, size, [92, 94, 124], [138, 142, 172], t);
+            fillBetween(ctx, size, [122, 126, 156], [172, 176, 204], t); // (darker read as slate beside the boulders' snow)
             yield;
             const wind = -0.35;
             yield* strokes(ctx, size, 2500, [{ color: 'rgba(190,196,224,0.18)', width: 1.7 }, { color: 'rgba(70,72,100,0.16)', width: 1.7 }], () => {

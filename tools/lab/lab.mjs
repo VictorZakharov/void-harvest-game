@@ -25,6 +25,7 @@ const { values, positionals } = parseArgs({
         screen: { type: 'string' },
         canary: { type: 'boolean', default: false },
         ab: { type: 'boolean', default: false },
+        dump: { type: 'boolean', default: false },
         'no-build': { type: 'boolean', default: false },
         help: { type: 'boolean', default: false }
     }
@@ -48,6 +49,7 @@ const opts = {
     seed: +values.seed,
     only: values.only.split(','),
     canary: values.canary,
+    dump: values.dump,
     screen: parseScreen(values.screen || (name === 'perf' ? '1920x1080@1' : '1280x720@1'))
 };
 opts.phases = ['stand', 'walk', ...opts.hordes.map(n => `horde${n}`)].concat(opts.canary ? ['canary'] : []);

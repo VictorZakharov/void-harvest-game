@@ -119,7 +119,7 @@ export function generateLayout(biomeId, seed) {
     let group = 0;
     if (biomeId === 'snow') {
         // Ice first so solids may stand on its edges.
-        zone(12, 'ice', 170, 320);
+        zone(12, 'ice', 120, 230); // (up to 320 covered half the screen and read as a tiled floor)
         scatter(26, () => ({ ...point(), r: between(42, 80), kind: 'boulder', h: 0, rot: rand() * 6.283, snow: true }));
         // Groves of snowy pines: a few trunks close together.
         for (let gI = 0; gI < 9; gI++) {
@@ -138,7 +138,7 @@ export function generateLayout(biomeId, seed) {
         zone(10, 'quicksand', 130, 220);
         scatter(10, () => ({ ...point(), r: between(95, 140), kind: 'mesa', h: between(70, 110), rot: rand() * 6.283 }));
         scatter(20, () => ({ ...point(), r: between(40, 68), kind: 'rock', h: 0, rot: rand() * 6.283 }));
-        scatter(38, () => ({ ...point(), r: 16, kind: 'cactus', h: between(70, 115), rot: rand() * 6.283 }));
+        scatter(38, () => ({ ...point(), r: 16, kind: 'cactus', h: between(95, 140), rot: rand() * 6.283 }));
         sprinkle(160, ['bones', 'pebble']);
     } else {
         // Plains: boulders and groves of broad-leaf trees, some felled to stumps (marble columns had no
