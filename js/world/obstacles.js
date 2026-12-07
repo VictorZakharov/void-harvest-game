@@ -112,6 +112,8 @@ export function generateLayout(biomeId, seed) {
         for (let i = 0; i < count; i++) {
             const p = point();
             if (zones.some(z => z.kind === 'quicksand' && Math.hypot(z.x - p.x, z.y - p.y) < z.r)) continue;
+            // nor under a solid (a mound inside a pine showed when the pine was cut away)
+            if (solids.some(o => Math.hypot(o.x - p.x, o.y - p.y) < o.r + 12)) continue;
             decor.push({ x: p.x, y: p.y, kind: kinds[Math.floor(rand() * kinds.length)], s: between(0.7, 1.4), rot: rand() * Math.PI * 2 });
         }
     };

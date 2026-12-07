@@ -481,7 +481,7 @@ function pitGeo(seed) {
     // a dark warm tint alone read as a shadow
     // (linear factors on the sand's own colour: a hex tint is turned linear, and 0x6c6c72 took the sand to 15%)
     const wet = new THREE.Color().setRGB(0.6, 0.6, 0.63, THREE.LinearSRGBColorSpace);
-    const crust = new THREE.Color().setRGB(1.75, 1.65, 1.45, THREE.LinearSRGBColorSpace); // the dried crust round its edge, paler than the sand
+    const crust = new THREE.Color().setRGB(1.35, 1.3, 1.2, THREE.LinearSRGBColorSpace); // the dried crust round its edge, paler than the sand
     const dry = new THREE.Color(0xffffff);
     const c = new THREE.Color();
     const at = (b, i) => {
@@ -544,7 +544,7 @@ function quicksandMaterial(maps) {
             `#include <color_fragment>
             float qsWet = clamp((1.0 - vColor.g) * 2.2, 0.0, 1.0);
             float qsLum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-            diffuseColor.rgb = mix(diffuseColor.rgb, qsLum * vec3(0.94, 0.97, 1.06), qsWet * 0.8);`
+            diffuseColor.rgb = mix(diffuseColor.rgb, qsLum * vec3(0.94, 0.97, 1.06), qsWet * 0.5); // half: fully grey read as another material`
         );
     };
     mat.userData.sharedMaps = true;
