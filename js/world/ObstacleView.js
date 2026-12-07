@@ -104,7 +104,7 @@ function pillarGeo(broken) {
         const r = Math.hypot(x, z);
         if (r < 1e-4) { if (broken && y > 0.99) pos.setY(i, 0.9); continue; }
         const k = ((Math.round((Math.atan2(z, x) / (Math.PI * 2)) * segs * 2) % (segs * 2)) + segs * 2) % (segs * 2);
-        const f = k & 1 ? 0.92 : 1;
+        const f = k & 1 ? 0.86 : 1;
         pos.setX(i, x * f);
         pos.setZ(i, z * f);
         // a jagged snapped top, its height by the corner's angle so the side and the top stay joined
@@ -114,11 +114,11 @@ function pillarGeo(broken) {
     parts.push(paint(shaft, (x, y, z) => (y < 0.2 + 0.1 * Math.sin(Math.atan2(z, x) * 3 + 1) ? moss : (Math.floor(y * 6) & 1 ? stone : stone.clone().multiplyScalar(0.94)))));
     if (!broken) {
         // capital: a flared echinus under a round abacus
-        const ech = new THREE.CylinderGeometry(1.04, 0.86, 0.1, segs);
-        ech.translate(0, 1.05, 0);
+        const ech = new THREE.CylinderGeometry(0.96, 0.86, 0.07, segs);
+        ech.translate(0, 1.035, 0);
         parts.push(paint(ech, () => stone));
-        const aba = new THREE.CylinderGeometry(1.08, 1.08, 0.07, segs);
-        aba.translate(0, 1.135, 0);
+        const aba = new THREE.CylinderGeometry(1.04, 1.04, 0.09, 8); // an octagonal abacus with crisp edges
+        aba.translate(0, 1.115, 0);
         parts.push(paint(aba, () => stone.clone().multiplyScalar(0.94)));
     }
     return mergeGeometries(parts);
@@ -202,7 +202,7 @@ function mesaGeo(seed) {
         const corner = Array.from({ length: segs }, () => 0.8 + rand() * 0.4);
         const shake = levels.map(() => Array.from({ length: segs }, () => [(rand() - 0.5) * 0.18, (rand() - 0.5) * 0.08]));
         // the top a broken slope, steep one way
-        const ta = rand() * Math.PI * 2, slope = 0.22 + rand() * 0.14;
+        const ta = rand() * Math.PI * 2, slope = 0.06 + rand() * 0.06;
         const at = (k, i) => {
             const [r, y] = levels[k];
             const a = twist + (i / segs) * Math.PI * 2;
@@ -240,9 +240,9 @@ function mesaGeo(seed) {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    const talus = new THREE.Color(0x8f5c3a);
-    const cliffs = [0xa65a36, 0xb06642, 0x99512f].map(c => new THREE.Color(c));
-    const top = new THREE.Color(0x9a6040);
+    const talus = new THREE.Color(0x9a6a44);
+    const cliffs = [0xc07a46, 0xa85e38, 0xd0935c].map(c => new THREE.Color(c)); // sandstone, banded apart from the red rock
+    const top = new THREE.Color(0xc89a64);
     const c = new THREE.Color();
     return paint(g, (x, y, z, ny) => {
         if (ny > 0.8 && y > 0.3) return c.copy(top).multiplyScalar(0.92 + hash3(x, y, z) * 0.14);
@@ -292,7 +292,7 @@ function cactusGeo() {
     const parts = [paint(ribbed(0.1, 0, 1), ribs)];
     const plain = () => green;
     for (const [side, y0, h] of [[1, 0.36, 0.3], [-1, 0.5, 0.24]]) {
-        const out = new THREE.CylinderGeometry(0.06, 0.068, 0.13, 10, 1, true);
+        const out = new THREE.CylinderGeometry(0.062, 0.07, 0.15, 12, 1, true);
         out.rotateZ(side * Math.PI / 2);
         out.translate(side * 0.155, y0, 0);
         parts.push(paint(out, plain));
@@ -406,6 +406,48 @@ function patchGeo(seed, inner, outer, bands = 5, stripe = 0.9) {
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2));
     g.computeVertexNormals();
+    return g;
+}
+
+/**
+ * An ice sheet, radius about 1, flat on the ground: plates of pale ice of a few shades with thin cracks
+ * between them (the ground showing through), its rim ragged. Rings shaded from the middle out read as a
+ * pond's depth.
+ */
+function iceGeo(seed) {
+    const rand = rng(seed);
+    const shades = [0xbcd9ea, 0xa9cde2, 0xc8e0ee, 0x9fc3da].map(c => new THREE.Color(c));
+    const rings = [[0, 0.34, 4], [0.34, 0.68, 8], [0.68, 1, 13]];
+    const gap = 0.022;
+    const pos = [], col = [];
+    // every crack between rings ragged too (round ones read as a dartboard)
+    const edge = (r, a) => (r >= 1 ? 0.9 + hash3(Math.cos(a) * 9, seed, Math.sin(a) * 9) * 0.18 : r * (0.82 + hash3(Math.cos(a) * 5, r * 7, Math.sin(a) * 5) * 0.36));
+    rings.forEach(([r0, r1, n], ri) => {
+        const off = rand() * Math.PI * 2;
+        const cuts = Array.from({ length: n + 1 }, (_, j) => off + ((j + (j % n ? (rand() - 0.5) * 0.5 : 0)) / n) * Math.PI * 2);
+        for (let j = 0; j < n; j++) {
+            const a0 = cuts[j], a1 = cuts[j + 1];
+            // the plate's outline: along its inner arc, then back along its outer one
+            const pts = [];
+            const steps = ri === 2 ? 3 : 2;
+            for (let k = 0; k <= steps; k++) { const a = a0 + (a1 - a0) * k / steps; const r = edge(r0, a); if (r > 0 || k === 0) pts.push([Math.cos(a) * r, Math.sin(a) * r]); }
+            for (let k = steps; k >= 0; k--) { const a = a0 + (a1 - a0) * k / steps; const r = edge(r1, a); pts.push([Math.cos(a) * r, Math.sin(a) * r]); }
+            const cx = pts.reduce((m, p) => m + p[0], 0) / pts.length, cz = pts.reduce((m, p) => m + p[1], 0) / pts.length;
+            // shrink toward its middle by a crack's width
+            const sp = pts.map(([x, z]) => { const d = Math.hypot(x - cx, z - cz) || 1; const k = Math.max(0, 1 - gap / d); return [cx + (x - cx) * k, cz + (z - cz) * k]; });
+            const c = shades[Math.floor(rand() * shades.length)];
+            for (let k = 0; k < sp.length; k++) {
+                const p0 = sp[k], p1 = sp[(k + 1) % sp.length];
+                pos.push(cx, 0, cz, p0[0], 0, p0[1], p1[0], 0, p1[1]); // wound to face up, as patchGeo
+                for (let v = 0; v < 3; v++) col.push(c.r, c.g, c.b);
+            }
+        }
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2));
     return g;
 }
 
@@ -541,12 +583,12 @@ function kinds(biomeId) {
     const grey = { a: new THREE.Color(0x77736b), b: new THREE.Color(0x6a665f) };
     const out = {};
     if (biomeId === 'snow') {
-        const snowRock = { a: new THREE.Color(0x67707c), b: new THREE.Color(0x626a76), cap: SNOW, capNy: 0.62 };
+        const snowRock = { a: new THREE.Color(0x4c535e), b: new THREE.Color(0x454c57), cap: SNOW, capNy: 0.62 };
         out.boulder = { geos: [rockGeo(11, 0.75, snowRock), rockGeo(12, 0.6, snowRock)], mat: rough(), solid: true, place: s => [s.r * 1.08, s.r * 1.0, s.r * 1.08] };
         out.pine = { geos: [pineGeo()], mat: rough(), solid: true, place: s => [s.r * 2.3, s.h, s.r * 2.3] };
         out.mound = { geos: [moundGeo()], mat: plain(), place: d => [28 * d.s, 28 * d.s, 22 * d.s] };
         out.shard = { geos: [shardGeo()], mat: plain({ roughness: 0.3 }), place: d => [18 * d.s, 15 * d.s, 18 * d.s] };
-        out.ice = { geos: [patchGeo(3, new THREE.Color(0xb4d4e6), new THREE.Color(0x8ab8d4), 3, 0.95)], mat: plain({ roughness: 0.8, metalness: 0, flatShading: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), zone: true };
+        out.ice = { geos: [iceGeo(3)], mat: plain({ roughness: 0.8, metalness: 0, flatShading: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), zone: true };
     } else if (biomeId === 'desert') {
         const red = { a: new THREE.Color(0xa0603c), b: new THREE.Color(0x8e5335) };
         out.mesa = { geos: [mesaGeo(21), mesaGeo(22)], mat: rough(), solid: true, place: s => [s.r * 1.25, s.h * 1.45, s.r * 1.25] }; // cliffs at 0.63-0.72 of the radius meet the collision circle
