@@ -95,16 +95,18 @@ function pillarGeo(broken) {
     parts.push(paint(torus, () => stone));
     // a fluted shaft: every other corner set in, so the flutes catch the light in stripes (a smooth one
     // read as a pipe)
-    const shaft = new THREE.CylinderGeometry(0.85, 0.95, 1, segs * 2, 4, !broken);
+    const flutes = 12;
+    const shaft = new THREE.CylinderGeometry(0.85, 0.95, 1, flutes * 2, 4, !broken);
     shaft.translate(0, 0.5, 0);
     const pos = shaft.attributes.position;
-    const jag = Array.from({ length: segs * 2 }, (_, i) => 0.84 + hash3(i, 7, 3) * 0.2);
+    // a snapped top: a slanted break, a little jagged (peaks on every flute read as a cupcake liner)
+    const jag = Array.from({ length: flutes * 2 }, (_, i) => 0.86 + 0.1 * Math.cos((i / (flutes * 2)) * Math.PI * 2 - 1) + (hash3(i, 7, 3) - 0.5) * 0.05);
     for (let i = 0; i < pos.count; i++) {
         const x = pos.getX(i), z = pos.getZ(i), y = pos.getY(i);
         const r = Math.hypot(x, z);
         if (r < 1e-4) { if (broken && y > 0.99) pos.setY(i, 0.9); continue; }
-        const k = ((Math.round((Math.atan2(z, x) / (Math.PI * 2)) * segs * 2) % (segs * 2)) + segs * 2) % (segs * 2);
-        const f = k & 1 ? 0.86 : 1;
+        const k = ((Math.round((Math.atan2(z, x) / (Math.PI * 2)) * flutes * 2) % (flutes * 2)) + flutes * 2) % (flutes * 2);
+        const f = k & 1 ? 0.8 : 1;
         pos.setX(i, x * f);
         pos.setZ(i, z * f);
         // a jagged snapped top, its height by the corner's angle so the side and the top stay joined
@@ -240,9 +242,9 @@ function mesaGeo(seed) {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    const talus = new THREE.Color(0x9a6a44);
-    const cliffs = [0xc07a46, 0xa85e38, 0xd0935c].map(c => new THREE.Color(c)); // sandstone, banded apart from the red rock
-    const top = new THREE.Color(0xc89a64);
+    const talus = new THREE.Color(0x9a5a36);
+    const cliffs = [0xc46e3e, 0xa9532e, 0xd4844e].map(c => new THREE.Color(c)); // orange sandstone in bands, apart from the red rock (tan went olive under the blue sky fill)
+    const top = new THREE.Color(0xc8824e);
     const c = new THREE.Color();
     return paint(g, (x, y, z, ny) => {
         if (ny > 0.8 && y > 0.3) return c.copy(top).multiplyScalar(0.92 + hash3(x, y, z) * 0.14);
@@ -410,15 +412,17 @@ function patchGeo(seed, inner, outer, bands = 5, stripe = 0.9) {
 }
 
 /**
- * An ice sheet, radius about 1, flat on the ground: plates of pale ice of a few shades with thin cracks
- * between them (the ground showing through), its rim ragged. Rings shaded from the middle out read as a
+ * An ice sheet, radius about 1, flat on the ground: plates of pale blue ice of a few shades on a sheet of
+ * dark ice that shows through thin cracks between them and rims the whole, its edge ragged. Rings shaded from the middle out read as a
  * pond's depth.
  */
 function iceGeo(seed) {
     const rand = rng(seed);
-    const shades = [0xbcd9ea, 0xa9cde2, 0xc8e0ee, 0x9fc3da].map(c => new THREE.Color(c));
+    // bluer than the snow ground's pale patches, so the hazard's edge reads apart from them
+    const shades = [0x9fd2ea, 0x8cc6e2, 0xaedaee, 0x80bcda].map(c => new THREE.Color(c));
+    const under = new THREE.Color(0x2c5876); // the dark ice seen through the cracks, one sheet under the plates
     const rings = [[0, 0.34, 4], [0.34, 0.68, 8], [0.68, 1, 13]];
-    const gap = 0.022;
+    const gap = 0.01;
     const pos = [], col = [];
     // every crack between rings ragged too (round ones read as a dartboard)
     const edge = (r, a) => (r >= 1 ? 0.9 + hash3(Math.cos(a) * 9, seed, Math.sin(a) * 9) * 0.18 : r * (0.82 + hash3(Math.cos(a) * 5, r * 7, Math.sin(a) * 5) * 0.36));
@@ -438,11 +442,19 @@ function iceGeo(seed) {
             const c = shades[Math.floor(rand() * shades.length)];
             for (let k = 0; k < sp.length; k++) {
                 const p0 = sp[k], p1 = sp[(k + 1) % sp.length];
-                pos.push(cx, 0, cz, p0[0], 0, p0[1], p1[0], 0, p1[1]); // wound to face up, as patchGeo
+                pos.push(cx, 0.15, cz, p0[0], 0.15, p0[1], p1[0], 0.15, p1[1]); // wound to face up, as patchGeo
                 for (let v = 0; v < 3; v++) col.push(c.r, c.g, c.b);
             }
         }
     });
+    // the sheet under the plates, a touch wider: the cracks show dark ice, and the hazard has one outline
+    const n = 48;
+    for (let i = 0; i < n; i++) {
+        const a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2;
+        const r0 = edge(1, a0) + 0.03, r1 = edge(1, a1) + 0.03;
+        pos.push(0, 0, 0, Math.cos(a0) * r0, 0, Math.sin(a0) * r0, Math.cos(a1) * r1, 0, Math.sin(a1) * r1);
+        for (let v = 0; v < 3; v++) col.push(under.r, under.g, under.b);
+    }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
@@ -460,8 +472,7 @@ function pitGeo(seed) {
     const segs = 64, rings = 18;
     const rand = rng(seed);
     const wob = Array.from({ length: segs }, () => 0.95 + rand() * 0.1);
-    const grain = Array.from({ length: (rings + 1) * segs }, () => 0.94 + rand() * 0.1);
-    const pos = [], nor = [], col = [];
+        const pos = [], nor = [], col = [];
     // wet, dark sand (dry sand the ground's own colour read as a crater dug in the ground, not a hazard)
     const rim = new THREE.Color(0x8a6434), wet = new THREE.Color(0x6a4826), deep = new THREE.Color(0x1c120a);
     const at = (t, i) => {
@@ -477,7 +488,7 @@ function pitGeo(seed) {
         // three spiral arms winding in to the middle, darker, wetter sand; the sand between a touch lighter
         const arm = Math.sin(a * 3 + Math.log(t + 0.04) * 3 + seed);
         const k = THREE.MathUtils.smoothstep(arm, -0.15, 0.35) * Math.min(1, t / 0.12);
-        c.multiplyScalar(THREE.MathUtils.lerp(1.1, 0.4, k) * grain[b * segs + (i % segs)]);
+        c.multiplyScalar(THREE.MathUtils.lerp(1.1, 0.4, k)); // no noise per vertex: it frayed the arms' edges like fur
         return c;
     };
     // normals straight up: a lean toward the middle lit the near side and darkened the far one, read as a dome
