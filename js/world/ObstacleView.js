@@ -147,12 +147,12 @@ function smoothBoulderGeo(seed, look = PLAINS_ROCK) {
         // hollows darker, as dirt and shade gather there; pale lichen specks on the stone
         const r0 = Math.hypot(x, (y - 0.22) / 0.72, z), dent = valueNoise3(x * 3, y * 3, z * 3, seed + 1);
         c.multiplyScalar(0.8 + dent * 0.35 + Math.min(0.1, r0 * 0.05));
-        if (valueNoise3(x * 14, y * 14, z * 14, seed + 7) > 0.78) c.lerp(LICHEN, 0.6);
+        if (look.patchy !== false && valueNoise3(x * 14, y * 14, z * 14, seed + 7) > 0.78) c.lerp(LICHEN, 0.6); // (none in the snow: olive patches read as a bug)
         c.multiplyScalar(THREE.MathUtils.lerp(0.75, 1, THREE.MathUtils.smoothstep(y, -0.05, 0.4)));
         const patch = THREE.MathUtils.smoothstep(valueNoise3(x * 2.5, y * 2.5, z * 2.5, seed + 9), 0.4, 0.7);
         if (look.patchy === false) {
             // one clean cap of snow on top, and snow piled against the foot (a snowy rock is bare only on its sides)
-            c.lerp(look.cap, THREE.MathUtils.smoothstep(ny + (patch - 0.5) * 0.25, 0.74, 0.86)); // the top only (from the sides down read as a snowball)
+            c.lerp(look.cap, THREE.MathUtils.smoothstep(ny + (patch - 0.5) * 0.25, 0.76, 0.8)); // a crisp lower edge (a soft one read as a smear) // the top only (from the sides down read as a snowball)
             c.lerp(look.cap, (1 - THREE.MathUtils.smoothstep(y, 0.02, 0.1)) * 0.8); // only the very foot
         } else c.lerp(look.cap, THREE.MathUtils.smoothstep(ny, 0.35, 0.85) * patch * 0.8);
         col.set([c.r, c.g, c.b], i * 3);
@@ -458,6 +458,10 @@ function bushGeo(seed) {
     return mergeGeometries(parts);
 }
 
+const SNOW_GROUND = new THREE.Color(0xa6b0c4);
+/** Snow heaped on the ground: white on top, the ground's own tone at its rim, so no edge shows. */
+const heaped = (top) => (x, y) => SNOW_GROUND.clone().lerp(SNOW, THREE.MathUtils.smoothstep(y, 0, top));
+
 /* ---- Snow biome props: what pokes through and lies under the snow ---- */
 
 /** Dry grass poking through the snow, about unit radius: thin straw blades, splayed. */
@@ -515,7 +519,7 @@ function snowLogGeo() {
         const drift = new THREE.SphereGeometry(1, 12, 4, 0, Math.PI * 2, 0, Math.PI / 2);
         drift.scale(0.85, 0.13, 0.3);
         drift.translate(side * 0.06, 0, side * 0.2);
-        parts.push(paint(drift, () => SNOW));
+        parts.push(paint(drift, heaped(0.1)));
     }
     return mergeGeometries(parts);
 }
@@ -537,7 +541,7 @@ function snowStumpGeo() {
         root.rotateY(-a);
         parts.push(paint(root, barkAt));
     }
-    const cushion = new THREE.SphereGeometry(0.4, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2);
+    const cushion = new THREE.SphereGeometry(0.33, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2); // (wider overhung, a mushroom cap)
     jitter(cushion, 0.06, 22);
     cushion.scale(1, 0.3, 1);
     cushion.translate(0.04, 0.48, -0.03);
@@ -594,8 +598,9 @@ function fenceGeo(seed) {
     parts.push(paint(fallen, woodAt));
     const drift = new THREE.SphereGeometry(1, 14, 4, 0, Math.PI * 2, 0, Math.PI / 2); // snow banked along the line
     drift.scale(1.15, 0.12, 0.22);
+    drift.scale(1, 0.7, 1);
     drift.translate(0, 0, -0.02);
-    parts.push(paint(drift, () => SNOW));
+    parts.push(paint(drift, heaped(0.08)));
     return mergeGeometries(parts);
 }
 
@@ -719,11 +724,10 @@ function moundGeo(seed, stone = false) {
         const n = valueNoise3(x * 1.8 + seed, 0, z * 1.8, seed);
         const k = 0.8 + n * 0.4;
         const u = Math.max(0, 1 - r * r);
-        p.setXYZ(i, x * k, 0.42 * u * u * (0.8 + n * 0.4) - 0.01, z * k * 0.85);
+        p.setXYZ(i, x * k, 0.28 * u * u * (0.8 + n * 0.4) - 0.01, z * k * 0.85); // (0.42 put its far side in deep shade, a dark bowl)
     }
     g.computeVertexNormals();
-    const ground = new THREE.Color(0x9ea8be); // the snow ground's own tone at its rim, so no edge shows (white to the rim read as a plate)
-    const parts = [paint(g, (x, y) => ground.clone().lerp(SNOW, THREE.MathUtils.smoothstep(y, 0.0, 0.3)))];
+    const parts = [paint(g, heaped(0.22))];
     if (stone) {
         const r = new THREE.DodecahedronGeometry(0.3, 0);
         jitter(r, 0.08, seed);
@@ -737,7 +741,7 @@ function moundGeo(seed, stone = false) {
 
 function shardGeo() {
     const parts = [];
-    const ice = new THREE.Color(0xa9d8f5);
+    const ice = new THREE.Color(0xc4dcea); // (0xa9d8f5 was a cyan that read as glitch debris)
     for (const [x, z, h, tilt] of [[0, 0, 1, 0.1], [0.35, 0.1, 0.65, 0.45], [-0.3, 0.2, 0.55, -0.5]]) {
         const s = new THREE.ConeGeometry(0.18, h, 4);
         s.rotateZ(tilt);
