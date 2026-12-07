@@ -5,6 +5,9 @@ import {
 import { PlayerMeshFactory } from './PlayerMeshFactory.js';
 import { groundH } from '../world/terrain.js';
 
+// the Polar Vortex shards' matrices, written each frame
+const shardMat = new THREE.Matrix4(), shardPos = new THREE.Vector3(), shardRot = new THREE.Quaternion(), shardScale = new THREE.Vector3(), shardUp = new THREE.Vector3(0, 1, 0);
+
 /**
  * Manages all 3D visual components for the Player character,
  * including the stick figure mesh, lights, and special effect visuals.
@@ -492,8 +495,9 @@ export class PlayerVisuals {
       const r = this.player.stasisRadius || POLAR_VORTEX_RADIUS;
       const innerR = r * POLAR_VORTEX_INNER_RADIUS_RATIO;
 
+      const shards = this.stasisParticles.shards;
+      shards.visible = true;
       this.stasisParticles.forEach(p => {
-        p.mesh.visible = true;
         p.angle += p.speed * (dt / 16.0);
         p.radius += (p.radiusDrift || 0) * (dt / 16.0);
 
@@ -506,9 +510,11 @@ export class PlayerVisuals {
         const x = Math.cos(p.angle) * p.radius;
         const z = Math.sin(p.angle) * p.radius;
 
-        p.mesh.position.set(x, relativeY, z);
-        p.mesh.rotation.y = -p.angle;
+        shardPos.set(x, relativeY, z);
+        shardRot.setFromAxisAngle(shardUp, -p.angle);
+        shards.setMatrixAt(p.index, shardMat.compose(shardPos, shardRot, shardScale.set(1, 1, p.lenScale)));
       });
+      shards.instanceMatrix.needsUpdate = true;
     }
 
     // Freeze Visuals
