@@ -58,5 +58,11 @@ export async function openGame(browser, url, screen) {
     if (/swiftshader|llvmpipe|software/i.test(gpu)) {
         throw new Error(`the page draws in software (${gpu}): no real GPU, timings would be worthless`);
     }
-    return { page, context, errors, gpu };
+    // what the game really draws at: the browser may not give the size asked for
+    const drawn = await page.evaluate(() => {
+        const gl = window.__lab.gl();
+        const t = window.game.rendering.composer && window.game.rendering.composer.renderTarget1;
+        return { w: gl.drawingBufferWidth, h: gl.drawingBufferHeight, tw: t ? t.width : 0, th: t ? t.height : 0, css: `${innerWidth}x${innerHeight}@${devicePixelRatio}` };
+    });
+    return { page, context, errors, gpu, drawn };
 }

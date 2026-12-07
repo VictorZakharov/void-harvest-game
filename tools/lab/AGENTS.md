@@ -54,8 +54,9 @@ left out (work the game does every n-th frame lines up with parity), so the halv
 timer measures the GPU's timeline from first command to last, gaps waiting on the CPU included, so a
 CPU-heavy part shows some GPU share too; shares under about 0.1 ms are noise.
 On the 4070 Ti at 1920x1080 the frame isn't GPU-bound (bare read the same as the whole), so GPU shares there
-are the CPU's gaps; run `--screen 3840x2160@2` (16x the pixels) to make the GPU the limit, as a low-end GPU's
-fill is: the plains' stand then read 6 ms with the shares adding up.
+are the CPU's gaps; run `--screen 3840x2160@2` to make the GPU the limit, as a low-end GPU's fill is. The
+game's box stops at 2400x1600 css px and its ratio at 2, so that is 4800x3200 (15.4 Mpx), the most it ever
+draws; every command's boot line says the size drawn, and a size other than the cap allows fails the run.
 
 ## What `look` does
 Pictures into `out/look/` (`<biome>-overview`, `<biome>-<kind>`, `<biome>-shadow-<kind>`) and checks:
