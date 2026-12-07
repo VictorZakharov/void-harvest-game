@@ -524,16 +524,17 @@ export class TextureGenerator {
             for (let y = 0, i = 0; y < size; y++) {
                 if (y % 64 === 0 && y > 0) yield;
                 for (let x = 0; x < size; x++, i++) {
-                    const p = (3 * x - 5 * y) / size + warp[i] * 1.6 + swell[i] * 0.5;
+                    // fine ripples, 9 and 13 across the tile (big ones three across read as trenches)
+                    const p = (9 * x - 13 * y) / size + warp[i] * 2.2 + swell[i] * 1.6 + grain[i] * 0.25; // (even waves read as contour lines)
                     const f = p - Math.floor(p);
-                    const rip = f < 0.66 ? ss(0, 0.66, f) : 1 - ss(0.66, 1, f); // (a drop over a fifth of the wave cut dark grooves)
+                    const rip = f < 0.6 ? ss(0, 0.6, f) : 1 - ss(0.6, 1, f);
                     const where = ss(0.38, 0.72, swell[i] * 0.7 + drift[i] * 0.3); // wind-swept here, smooth there
-                    height[i] = drift[i] * 6 + swell[i] * 1.6 + rip * where * 0.8 + grain[i] * 0.25;
+                    height[i] = drift[i] * 4 + swell[i] * 1.2 + rip * where * 0.22 + grain[i] * 0.2; // (drift 6 sank black hollows)
                     t[i] = drift[i] * 0.55 + swell[i] * 0.2 + rip * where * 0.18 + grain[i] * 0.2 - 0.05;
                 }
             }
             canvas.heightField = height;
-            fillBetween(ctx, size, [122, 126, 156], [172, 176, 204], t); // (darker read as slate beside the boulders' snow)
+            fillBetween(ctx, size, [124, 134, 156], [182, 190, 208], t); // blue-white (122,126,156 read lavender; darker as slate beside the boulders' snow)
             yield;
             const wind = -0.35;
             yield* strokes(ctx, size, 1200, [{ color: 'rgba(190,196,224,0.10)', width: 1.4 }, { color: 'rgba(70,72,100,0.08)', width: 1.4 }], () => {
