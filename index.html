@@ -116,8 +116,16 @@
 
             <!-- Minimap Radar -->
             <div id="minimap-container" class="hidden">
-                <div class="mm-bezel"><span class="mm-north">N</span></div>
-                <canvas id="minimap-canvas"></canvas>
+                <div class="mm-dial">
+                    <div class="mm-bezel">
+                        <span class="mm-card mm-n" style="--a: 0deg"><b>N</b></span>
+                        <span class="mm-card" style="--a: 90deg"><b>E</b></span>
+                        <span class="mm-card" style="--a: 180deg"><b>S</b></span>
+                        <span class="mm-card" style="--a: 270deg"><b>W</b></span>
+                    </div>
+                    <canvas id="minimap-canvas"></canvas>
+                </div>
+                <div class="mm-plate"><span class="mm-place"></span></div>
             </div>
 
             <!-- Frozen State Message -->

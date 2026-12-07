@@ -741,77 +741,111 @@
 // Minimap Radar (top-right)
 // ============================================
 
-// The radar: a round scope in a bezel ticked like a compass, turning with the camera so its N stays on the
-// world's north. Calm: no glow past the theme's soft shadows, nothing animated but the turn (corner
-// brackets round it, the menus' motif, read as a selection box and were the brightest thing in the corner).
-$mm-size: 190px; // the scope inside is the old 176
-$mm-bezel: 7px;
+// The radar: a round scope in a ringed bezel ticked like a compass, turning with the camera so its N stays on the
+// world's north, and a plate hung under it with the place's name, cut like the stats bar. Calm: no glow past the
+// theme's soft shadows, nothing animated but the turn. The bezel's light (its bevels) stays put while the ring
+// turns (a fixed notch for the screen's up read as a second north beside the N). Corner brackets round it, the
+// menus' motif, read as a selection box.
+$mm-size: 196px; // the scope inside is the old 176
+$mm-bezel: 10px; // wide enough for the quarters' letters on a track of their own
+$mm-band: rgb(9, 17, 26);
 
 #minimap-container {
     position: absolute;
-    top: 10px;
-    right: 12px;
+    top: 16px;
+    right: 16px;
     width: $mm-size;
-    height: $mm-size;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
     pointer-events: none;
 
     &.hidden {
         display: none;
     }
 
-    // the bezel: a dark ring, a fine tick every 15 degrees and a longer one every 90, between two hairlines
+    .mm-dial {
+        position: relative;
+        width: $mm-size;
+        height: $mm-size;
+        z-index: 1; // over the plate, which hangs from behind it
+        border-radius: 50%;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+
+        // the bezel's bevels, lit from above: its outer edge catches the light at the top, the step down to the
+        // face is shadowed at the top and catches it at the bottom
+        &::before,
+        &::after {
+            content: '';
+            position: absolute;
+            border-radius: 50%;
+            pointer-events: none;
+        }
+
+        &::before {
+            inset: 0;
+            border: 1px solid;
+            border-color: rgba(150, 235, 245, 0.55) rgba(v.$color-primary, 0.28) rgba(v.$color-primary, 0.14);
+        }
+
+        &::after {
+            inset: $mm-bezel;
+            border: 1px solid;
+            border-color: rgba(0, 0, 0, 0.7) rgba(v.$color-primary, 0.22) rgba(150, 235, 245, 0.4);
+            box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.55);
+            z-index: 1;
+        }
+    }
+
+    // the ring: a fine tick every 10 degrees on its outer half, a full one every 30, a letter at each quarter
     .mm-bezel {
         position: absolute;
         inset: 0;
         border-radius: 50%;
         background:
-            repeating-conic-gradient(from -0.75deg, rgba(v.$color-primary, 0.4) 0 1.5deg, transparent 1.5deg 90deg),
-            repeating-conic-gradient(from -0.5deg, rgba(v.$color-primary, 0.28) 0 1deg, transparent 1deg 30deg),
-            rgb(7, 14, 22);
+            repeating-conic-gradient(from -0.6deg, rgba(v.$color-primary, 0.42) 0 1.2deg, transparent 1.2deg 30deg),
+            radial-gradient(circle closest-side, $mm-band calc(100% - 4.5px), transparent calc(100% - 4px)),
+            repeating-conic-gradient(from -0.4deg, rgba(v.$color-primary, 0.3) 0 0.8deg, transparent 0.8deg 10deg),
+            $mm-band;
         // the band alone (a mask sized to the far corner reached into the face, and the ticks showed through)
         mask: radial-gradient(circle closest-side, transparent calc(100% - #{$mm-bezel}), #000 calc(100% - #{$mm-bezel} + 0.5px));
-        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
     }
 
-    // the rims either side of the bezel (outside the mask, so drawn on the container's own layers)
-    &::before,
-    &::after {
-        content: '';
+    // a quarter's letter: a plate of the band's tone over its tick, set round the ring by --a; the letter itself
+    // turned back upright (against its place and the camera's turn)
+    .mm-card {
         position: absolute;
-        border-radius: 50%;
-        pointer-events: none;
-    }
-
-    &::before {
-        inset: 0;
-        border: 1px solid rgba(v.$color-primary, 0.4);
-    }
-
-    &::after {
-        inset: $mm-bezel;
-        border: 1px solid rgba(v.$color-primary, 0.3);
-        box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.55);
-        z-index: 1;
-    }
-
-    // north: a small plate on the bezel (the plate turns with the bezel, its letter stays upright)
-    .mm-north {
-        position: absolute;
-        top: -1px;
+        top: 0;
         left: 50%;
-        width: 12px;
-        height: 10px;
-        margin-left: -6px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-family: v.$font-ui;
-        font-size: 12px;
-        font-weight: 700;
-        line-height: 1;
-        color: rgba(v.$color-primary, 0.85);
-        background: rgb(7, 14, 22); // the band's own tone, over the tick it stands for (a bordered pill read as a badge)
-        transform: rotate(var(--mm-upright, 0rad));
+        width: 11px;
+        height: $mm-bezel;
+        margin-left: -5.5px;
+        background: $mm-band;
+        transform-origin: 50% #{$mm-size * 0.5};
+        transform: rotate(var(--a));
+
+        b {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            font-family: v.$font-ui;
+            font-size: 11px;
+            font-weight: 700;
+            line-height: 1;
+            color: rgba(205, 225, 238, 0.82);
+            transform: rotate(calc(var(--mm-upright, 0rad) - var(--a)));
+        }
+
+        &.mm-n {
+            width: 13px;
+            margin-left: -6.5px;
+
+            b {
+                font-size: 12px;
+                color: rgba(v.$color-primary, 0.9);
+            }
+        }
     }
 
     canvas {
@@ -821,6 +855,31 @@ $mm-bezel: 7px;
         width: calc(100% - #{2 * $mm-bezel});
         height: calc(100% - #{2 * $mm-bezel});
         border-radius: 50%;
+    }
+
+    // the place's name on a plate hung from behind the bezel: the stats bar's cut and its cyan lower edge
+    .mm-plate {
+        margin-top: -6px;
+        padding: 10px 16px 3px; // clear of the S above it
+        background: linear-gradient(180deg, rgba(6, 12, 20, 0.92), rgba(8, 16, 26, 0.8));
+        clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 9px 100%);
+        border-bottom: 1px solid rgba(v.$color-primary, 0.45);
+
+        &[hidden] {
+            display: none;
+        }
+    }
+
+    .mm-place {
+        display: block;
+        font-family: v.$font-ui;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 3px;
+        line-height: 1.2;
+        margin-right: -3px; // the last letter's spacing, so the name sits centred
+        text-transform: uppercase;
+        color: rgba(v.$color-primary, 0.65);
     }
 }
 
