@@ -32,8 +32,11 @@ export class MinimapSystem {
         this.container = container;
         this.canvas = canvas;
 
-        // Fixed physical size; backing store at 2x for crispness
+        // Fixed physical size (the scope inside the bezel); backing store at 2x for crispness
         this.size = 176;
+        // the bezel's ring and its north, turned with the camera (restyled only when it turns)
+        this.bezel = container.querySelector('.mm-bezel');
+        this.bezelYaw = null;
         this.dpr = Math.min(window.devicePixelRatio || 1, 2);
         this.canvas.width = this.size * this.dpr;
         this.canvas.height = this.size * this.dpr;
@@ -83,6 +86,11 @@ export class MinimapSystem {
 
         // Rotate world so minimap "up" matches screen "up" (inverse of camYaw)
         const yaw = game.rendering.camYaw || 0;
+        if (this.bezel && yaw !== this.bezelYaw) {
+            this.bezelYaw = yaw;
+            this.bezel.style.transform = `rotate(${yaw}rad)`;
+            this.bezel.style.setProperty('--mm-upright', `${-yaw}rad`);
+        }
         const c = Math.cos(yaw);
         const s = Math.sin(yaw);
         const toMap = (wx, wy) => {
@@ -103,50 +111,75 @@ export class MinimapSystem {
         ctx.arc(half, half, half - 1, 0, Math.PI * 2);
         ctx.clip();
 
-        // Background
-        const bg = ctx.createRadialGradient(half, half, 0, half, half, half);
-        bg.addColorStop(0, 'rgba(8, 16, 26, 0.78)');
-        bg.addColorStop(1, 'rgba(4, 8, 14, 0.88)');
-        ctx.fillStyle = bg;
+        // Background: the theme's panel tone, a shade lighter in the middle
+        if (!this.bg) {
+            this.bg = ctx.createRadialGradient(half, half, 0, half, half, half);
+            this.bg.addColorStop(0, 'rgba(10, 20, 31, 0.88)');
+            this.bg.addColorStop(1, 'rgba(5, 10, 17, 0.94)');
+        }
+        ctx.fillStyle = this.bg;
         ctx.fillRect(0, 0, size, size);
 
-        // Range rings + crosshair
-        ctx.strokeStyle = 'rgba(0, 255, 255, 0.10)';
+        // A crosshair broken round the centre where the player is, on the compass's north-south and east-west
+        // (fixed to the screen while the bezel turned, the two read as two sets of directions). No range
+        // rings: beside the light's own circle, a second ring read as the light's.
+        ctx.strokeStyle = 'rgba(0, 255, 255, 0.13)';
         ctx.lineWidth = 1;
-        [0.33, 0.66].forEach(r => {
-            ctx.beginPath();
-            ctx.arc(half, half, half * r, 0, Math.PI * 2);
-            ctx.stroke();
-        });
         ctx.beginPath();
-        ctx.moveTo(half, 0); ctx.lineTo(half, size);
-        ctx.moveTo(0, half); ctx.lineTo(size, half);
+        for (const [ux, uy] of [[s, -c], [-s, c], [c, s], [-c, -s]]) {
+            ctx.moveTo(half + ux * 10, half + uy * 10);
+            ctx.lineTo(half + ux * half, half + uy * half);
+        }
         ctx.stroke();
 
-        // Arena boundary (rotates with camera): the run's natural edge, or the field's square
+        // Arena boundary (rotates with camera): the run's natural edge, or the field's square. Past it (the
+        // lake, the forest, the canyon) is shaded darker, so where play can't go reads at a glance.
         const field = activeField();
-        ctx.strokeStyle = 'rgba(0, 255, 255, 0.35)';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
+        const edge = new Path2D();
         if (field && field.boundary) {
             const bd = field.boundary, n = bd.radii.length;
             for (let i = 0; i <= n; i += 2) {
                 const th = ((i % n) / n) * Math.PI * 2, r = bd.radii[i % n];
                 const pt = toMap(bd.cx + Math.cos(th) * r, bd.cy + Math.sin(th) * r);
-                if (i === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y);
+                if (i === 0) edge.moveTo(pt.x, pt.y); else edge.lineTo(pt.x, pt.y);
             }
         } else {
             const b0 = toMap(0, 0), b1 = toMap(CANVAS_WIDTH, 0), b2 = toMap(CANVAS_WIDTH, CANVAS_HEIGHT), b3 = toMap(0, CANVAS_HEIGHT);
-            ctx.moveTo(b0.x, b0.y); ctx.lineTo(b1.x, b1.y); ctx.lineTo(b2.x, b2.y); ctx.lineTo(b3.x, b3.y);
+            edge.moveTo(b0.x, b0.y); edge.lineTo(b1.x, b1.y); edge.lineTo(b2.x, b2.y); edge.lineTo(b3.x, b3.y);
         }
-        ctx.closePath();
-        ctx.stroke();
+        edge.closePath();
+        const outside = new Path2D();
+        outside.rect(-2, -2, size + 4, size + 4);
+        outside.addPath(edge);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+        ctx.fill(outside, 'evenodd');
+        // and hatched, faintly: out of bounds on any map
+        if (!this.hatch) {
+            const t = document.createElement('canvas');
+            t.width = t.height = 6 * dpr;
+            const tc = t.getContext('2d');
+            tc.strokeStyle = 'rgba(0, 255, 255, 0.12)';
+            tc.lineWidth = dpr;
+            tc.beginPath();
+            tc.moveTo(0, t.height); tc.lineTo(t.width, 0);
+            tc.moveTo(-t.width / 2, t.height / 2); tc.lineTo(t.width / 2, -t.height / 2);
+            tc.moveTo(t.width / 2, t.height * 1.5); tc.lineTo(t.width * 1.5, t.height / 2);
+            tc.stroke();
+            this.hatch = ctx.createPattern(t, 'repeat');
+            this.hatch.setTransform(new DOMMatrix().scale(1 / dpr));
+        }
+        ctx.fillStyle = this.hatch;
+        ctx.fill(outside, 'evenodd');
+        ctx.strokeStyle = 'rgba(0, 255, 255, 0.32)'; // the hatch says out of bounds; the line stays below the player
+        ctx.lineWidth = 1.5;
+        ctx.stroke(edge);
 
         // Terrain: ice and quicksand as faint pools, obstacles as dim stones
         // (one path a kind; only what falls on the map)
         if (field) {
             const reach = worldRadius * 1.5;
-            const shapes = (list, fill) => {
+            // rim: pools get a hairline in their tint, rocks none, so the two read apart
+            const shapes = (list, fill, rim) => {
                 ctx.beginPath();
                 let any = false;
                 for (const o of list) {
@@ -160,22 +193,49 @@ export class MinimapSystem {
                 if (!any) return;
                 ctx.fillStyle = fill;
                 ctx.fill();
+                if (rim) { ctx.strokeStyle = rim; ctx.lineWidth = 1; ctx.stroke(); }
             };
-            shapes(field.ice, 'rgba(150, 210, 255, 0.16)');
-            shapes(field.quicksand, 'rgba(170, 120, 60, 0.22)');
-            shapes(field.solids, 'rgba(160, 170, 180, 0.30)');
+            // faint: the terrain stays behind the foes (at their old strength the discs outweighed them)
+            shapes(field.ice, 'rgba(150, 210, 255, 0.10)', 'rgba(150, 210, 255, 0.35)');
+            shapes(field.quicksand, 'rgba(150, 115, 80, 0.13)', 'rgba(200, 150, 90, 0.4)');
+            shapes(field.solids, 'rgba(160, 170, 180, 0.18)');
         }
 
         // Light circles (the "vision zones" enemies appear inside): the
         // cursor light, and in co-op each teammate's light
         const lights = lightSources(game.players, player, game.lighting.getCursorTarget());
-        ctx.strokeStyle = 'rgba(255, 255, 210, 0.14)';
+        // a faint warm wash, brightest at the light's middle, and its rim
         ctx.lineWidth = 1;
         for (const l of lights) {
-            const lp = toMap(l.x, l.z);
+            const lp = toMap(l.x, l.z), lr = l.r * scale;
+            const wash = ctx.createRadialGradient(lp.x, lp.y, 0, lp.x, lp.y, lr);
+            wash.addColorStop(0, 'rgba(255, 240, 200, 0.06)');
+            wash.addColorStop(1, 'rgba(255, 240, 200, 0.015)');
+            ctx.fillStyle = wash;
             ctx.beginPath();
-            ctx.arc(lp.x, lp.y, l.r * scale, 0, Math.PI * 2);
+            ctx.arc(lp.x, lp.y, lr, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(170, 255, 255, 0.16)'; // the theme's cyan, dim (a grey rim was the one line off it)
             ctx.stroke();
+        }
+
+        // Players' facing cones, growing out of their dot, under the other dots (over them, the foe right in
+        // front was the one dimmed). An arrowhead in their place was tried three ways (a swallow-tailed
+        // chevron, a short triangle, a notched dart) and each read as pointing backwards at some angle.
+        for (const p of game.players) {
+            if (!p || p.health <= 0) continue;
+            const pb = p.getBounds();
+            const pos = toMap(pb.centerX, pb.centerY);
+            const a = p.angle + yaw;
+            const grad = ctx.createRadialGradient(pos.x, pos.y, 2, pos.x, pos.y, 28);
+            grad.addColorStop(0, this.rgba(p.color || '#00ffff', 0.4));
+            grad.addColorStop(1, this.rgba(p.color || '#00ffff', 0));
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.moveTo(pos.x, pos.y);
+            ctx.arc(pos.x, pos.y, 28, a - 0.4, a + 0.4);
+            ctx.closePath();
+            ctx.fill();
         }
 
         // The dots are drawn a path a colour (and a fade step), one fill each: a fill a dot made the minimap
@@ -193,7 +253,8 @@ export class MinimapSystem {
             d.xs[d.n * 3] = x; d.xs[d.n * 3 + 1] = y; d.xs[d.n * 3 + 2] = r;
             d.n++;
         };
-        const flush = () => {
+        // outlined: a dark edge round each dot, so foes read on the light wash and the shaded water alike
+        const flush = (outlined = false) => {
             for (const d of dots.values()) {
                 if (!d.n) continue;
                 ctx.fillStyle = d.color;
@@ -203,6 +264,7 @@ export class MinimapSystem {
                     ctx.moveTo(d.xs[i] + d.xs[i + 2], d.xs[i + 1]);
                     ctx.arc(d.xs[i], d.xs[i + 1], d.xs[i + 2], 0, Math.PI * 2);
                 }
+                if (outlined) { ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)'; ctx.lineWidth = 1; ctx.stroke(); }
                 ctx.fill();
                 d.n = 0;
             }
@@ -232,7 +294,7 @@ export class MinimapSystem {
                 const col = ENEMY_SPRITE_COLORS[enemy.type];
                 dot(col ? col.main : '#ff0000', Math.ceil(alpha * 10) / 10, p.x, p.y, enemy.type === 'tank' ? 3 : 2);
             }
-            flush();
+            flush(true);
         }
 
         // Enemy projectiles (player shots intentionally excluded)
@@ -252,28 +314,18 @@ export class MinimapSystem {
             const pos = toMap(pb.centerX, pb.centerY);
             const color = p.color || '#00ffff';
 
-            // Facing cone (world angle rotated into map space)
-            const mapAngle = p.angle + yaw;
-            const coneLen = 26;
-            const coneHalf = 0.4;
-            const grad = ctx.createRadialGradient(pos.x, pos.y, 2, pos.x, pos.y, coneLen);
-            grad.addColorStop(0, this.rgba(color, 0.45));
-            grad.addColorStop(1, this.rgba(color, 0));
-            ctx.fillStyle = grad;
-            ctx.beginPath();
-            ctx.moveTo(pos.x, pos.y);
-            ctx.arc(pos.x, pos.y, coneLen, mapAngle - coneHalf, mapAngle + coneHalf);
-            ctx.closePath();
-            ctx.fill();
-
-            // Player dot
+            // Player: their dot (its cone drawn above, under the other dots), a dark edge then a white one, so
+            // it stays apart from a foe dot touching it
             ctx.fillStyle = color;
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
-            ctx.lineWidth = 1;
             ctx.beginPath();
-            ctx.arc(pos.x, pos.y, 3, 0, Math.PI * 2);
-            ctx.fill();
+            ctx.arc(pos.x, pos.y, 3.5, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)';
+            ctx.lineWidth = 3;
             ctx.stroke();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+            ctx.fill();
         }
 
         ctx.restore();

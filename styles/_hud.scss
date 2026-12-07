@@ -741,26 +741,86 @@
 // Minimap Radar (top-right)
 // ============================================
 
+// The radar: a round scope in a bezel ticked like a compass, turning with the camera so its N stays on the
+// world's north. Calm: no glow past the theme's soft shadows, nothing animated but the turn (corner
+// brackets round it, the menus' motif, read as a selection box and were the brightest thing in the corner).
+$mm-size: 190px; // the scope inside is the old 176
+$mm-bezel: 7px;
+
 #minimap-container {
     position: absolute;
     top: 10px;
     right: 12px;
-    width: 176px;
-    height: 176px;
-    border-radius: 50%;
-    border: 1px solid rgba(v.$color-primary, 0.3);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5), inset 0 0 20px rgba(0, 0, 0, 0.4);
+    width: $mm-size;
+    height: $mm-size;
     pointer-events: none;
-    overflow: hidden;
 
     &.hidden {
         display: none;
     }
 
+    // the bezel: a dark ring, a fine tick every 15 degrees and a longer one every 90, between two hairlines
+    .mm-bezel {
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        background:
+            repeating-conic-gradient(from -0.75deg, rgba(v.$color-primary, 0.4) 0 1.5deg, transparent 1.5deg 90deg),
+            repeating-conic-gradient(from -0.5deg, rgba(v.$color-primary, 0.28) 0 1deg, transparent 1deg 30deg),
+            rgb(7, 14, 22);
+        // the band alone (a mask sized to the far corner reached into the face, and the ticks showed through)
+        mask: radial-gradient(circle closest-side, transparent calc(100% - #{$mm-bezel}), #000 calc(100% - #{$mm-bezel} + 0.5px));
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+    }
+
+    // the rims either side of the bezel (outside the mask, so drawn on the container's own layers)
+    &::before,
+    &::after {
+        content: '';
+        position: absolute;
+        border-radius: 50%;
+        pointer-events: none;
+    }
+
+    &::before {
+        inset: 0;
+        border: 1px solid rgba(v.$color-primary, 0.4);
+    }
+
+    &::after {
+        inset: $mm-bezel;
+        border: 1px solid rgba(v.$color-primary, 0.3);
+        box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.55);
+        z-index: 1;
+    }
+
+    // north: a small plate on the bezel (the plate turns with the bezel, its letter stays upright)
+    .mm-north {
+        position: absolute;
+        top: -1px;
+        left: 50%;
+        width: 12px;
+        height: 10px;
+        margin-left: -6px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-family: v.$font-ui;
+        font-size: 12px;
+        font-weight: 700;
+        line-height: 1;
+        color: rgba(v.$color-primary, 0.85);
+        background: rgb(7, 14, 22); // the band's own tone, over the tick it stands for (a bordered pill read as a badge)
+        transform: rotate(var(--mm-upright, 0rad));
+    }
+
     canvas {
+        position: absolute;
+        inset: $mm-bezel;
         display: block;
-        width: 100%;
-        height: 100%;
+        width: calc(100% - #{2 * $mm-bezel});
+        height: calc(100% - #{2 * $mm-bezel});
+        border-radius: 50%;
     }
 }
 
