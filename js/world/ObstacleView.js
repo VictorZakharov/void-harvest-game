@@ -97,7 +97,7 @@ function pillarGeo(broken) {
     // moss climbing the foot unevenly (a level band read as a cut)
     parts.push(paint(shaft, (x, y, z) => (y < 0.16 + 0.1 * Math.sin(Math.atan2(z, x) * 3 + 1) ? moss : (Math.floor(y * 6) & 1 ? stone : stone.clone().multiplyScalar(0.92)))));
     if (!broken) {
-        const cap = new THREE.CylinderGeometry(1.05, 0.88, 0.14, 10);
+        const cap = new THREE.CylinderGeometry(0.98, 0.9, 0.1, 10);
         cap.translate(0, 1.07, 0);
         parts.push(paint(cap, () => stone));
     }
@@ -171,7 +171,8 @@ function pineGeo() {
 function mesaGeo(seed) {
     // (radius, height) up the profile: talus, cliff foot, cliff, under the cap, caprock lip, top
     // the talus a steep lumpy apron (a wide even flare read as a hat's brim)
-    const profile = [[0.76, 0], [0.72, 0.06], [0.68, 0.15], [0.65, 0.26], [0.63, 0.55], [0.61, 0.8], [0.65, 0.85], [0.63, 0.96], [0.58, 1.0], [0.3, 1.01], [0, 1.0]];
+    // a sharp caprock ledge (a level step out, straight up, a level top) over sheer cliffs: rounded rings read as cushions
+    const profile = [[0.74, 0], [0.68, 0.1], [0.64, 0.22], [0.62, 0.55], [0.6, 0.82], [0.67, 0.83], [0.67, 0.95], [0.64, 0.97], [0.32, 0.98], [0, 0.98]];
     const segs = 11; // few sides: angular faces, not a turned drum
     const rand = rng(seed);
     const pos = [];
@@ -184,12 +185,16 @@ function mesaGeo(seed) {
         const p2 = rand() * Math.PI * 2, p3 = rand() * Math.PI * 2;
         const lobe = (a) => 1 + 0.17 * Math.sin(2 * a + p2) + 0.09 * Math.sin(3 * a + p3);
         const shake = profile.map(() => Array.from({ length: segs }, () => (rand() - 0.5) * 0.05));
+        // each stack's top tilted a little its own way
+        const tx = (rand() - 0.5) * 0.16, tz = (rand() - 0.5) * 0.16;
         const at = (k, i) => {
             const [r, y] = profile[k];
             const a = (i / segs) * Math.PI * 2;
             // the foot's talus spreads evenly; the gullies cut deeper up the cliff
-            const e = r === 0 ? 1 : (1 + (erode[i % segs] - 1) * Math.min(1, 0.3 + y) + shake[k][i % segs] * (y < 0.27 ? 2.5 : 1)) * lobe(a);
-            return [cx + Math.cos(a) * r * e * size, y * tall, cz + Math.sin(a) * r * e * size];
+            const e = r === 0 ? 1 : (1 + (erode[i % segs] - 1) * Math.min(1, 0.3 + y) + shake[k][i % segs]) * lobe(a);
+            const x = Math.cos(a) * r * e, z = Math.sin(a) * r * e;
+            const lift = y > 0.5 ? (x * tx + z * tz) * (y - 0.5) * 2 : 0;
+            return [cx + x * size, (y + lift) * tall, cz + z * size];
         };
         for (let k = 0; k < profile.length - 1; k++) {
             for (let i = 0; i < segs; i++) {
@@ -215,7 +220,7 @@ function mesaGeo(seed) {
     return paint(g, (x, y, z, ny) => {
         if (ny > 0.8 && y > 0.3) return c.copy(top).multiplyScalar(0.92 + hash3(x, y, z) * 0.14);
         if (y > 0.8) return cap;
-        if (y < 0.27) return c.copy(talus).multiplyScalar(0.9 + hash3(x, y, z) * 0.15);
+        if (y < 0.2) return talus; // one even colour (shading each facet apart read as a pie-crust trim)
         // strata warped round the butte, three soft bands, each face a touch varied
         const a = Math.atan2(z, x);
         const band = Math.floor((y + Math.sin(a * 3 + seed) * 0.05) * 4.2) % 3;
@@ -377,50 +382,71 @@ function patchGeo(seed, inner, outer, bands = 5, stripe = 0.9) {
     return g;
 }
 
-/** Seconds of game time, for the quicksand's slow turn (stops while the game is paused). */
-const sandTime = { value: 0 };
-
 /**
- * Quicksand: fine sand a shade darker and wetter than the dunes, sinking to a dark middle, with a few soft
- * spiral arms turning slowly inward. Smooth (no bands, no facets) and steady: the swirl moves at a walking
- * pace of the eye, never flickers. Flat on the ground; the dark middle and the arms give it its depth.
+ * A quicksand pit, radius about 1, in the low-poly look of the props: faceted rings sloping in to a dark
+ * middle (each facet lit as a funnel's wall would be, though it lies flat on the ground), three crisp spiral
+ * arms of darker facets, and a raised lip of dry sand round it. The arms turn slowly as the pit turns
+ * (ObstacleView.update), a quarter turn a minute.
  */
-function quicksandMaterial() {
-    // Its own smooth surface over the dunes (their ripples stop at its lip: drawn as a darkening of them it
-    // read as a cloud's shadow), the lip fading into the sand so it has no cut-out edge
-    // matte: a shinier surface caught the sky's light and read pale as cream whatever its colour
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    mat.onBeforeCompile = (shader) => {
-        shader.uniforms.uSandTime = sandTime;
-        shader.vertexShader = `varying vec2 vSand;\n${shader.vertexShader}`.replace(
-            '#include <begin_vertex>',
-            '#include <begin_vertex>\n            vSand = position.xz;'
-        );
-        shader.fragmentShader = `varying vec2 vSand;\nuniform float uSandTime;\n${shader.fragmentShader}`.replace(
-            '#include <color_fragment>',
-            `#include <color_fragment>
-            {
-                float r = length(vSand);
-                float a = atan(vSand.y, vSand.x);
-                // darker than the dunes throughout (paler, it read as a mound of cream); linear values, so
-                // they show about twice as light: the lip is a wet umber, the middle near black
-                vec3 lip = vec3(0.17, 0.095, 0.035);
-                vec3 wet = vec3(0.075, 0.04, 0.015);
-                vec3 deep = vec3(0.01, 0.006, 0.003);
-                vec3 c = mix(wet, lip, smoothstep(0.62, 0.86, r));
-                c = mix(deep, c, smoothstep(0.0, 0.5, r));
-                // three spiral arms drawn in toward the middle, a quarter turn a minute
-                float arm = sin(a * 3.0 + log(r + 0.05) * 5.0 + uSandTime * 0.026);
-                float armAmt = smoothstep(-0.2, 0.8, arm) * smoothstep(0.05, 0.25, r) * (1.0 - smoothstep(0.62, 0.8, r));
-                c *= 1.0 - 0.5 * armAmt;
-                diffuseColor.rgb *= c;
-                diffuseColor.a *= 1.0 - smoothstep(0.93, 0.99, r);
-            }`
-        );
+function pitGeo(seed) {
+    const segs = 30, rings = 7;
+    const rand = rng(seed);
+    const wob = Array.from({ length: segs }, () => 0.95 + rand() * 0.1);
+    const pos = [], nor = [], col = [];
+    const dry = new THREE.Color(0x8a6a3c), lip = new THREE.Color(0xa07c46), wet = new THREE.Color(0x4a3218), deep = new THREE.Color(0x120b05);
+    const c = new THREE.Color();
+    const at = (t, i, y) => {
+        const a = (i / segs) * Math.PI * 2;
+        const r = t * wob[i % segs];
+        return [Math.cos(a) * r, y, Math.sin(a) * r];
     };
-    mat.customProgramCacheKey = () => 'vh-quicksand';
-    return mat;
+    const face = (p0, p1, p2, n, color) => {
+        pos.push(...p0, ...p1, ...p2);
+        for (let k = 0; k < 3; k++) { nor.push(...n); col.push(color.r, color.g, color.b); }
+    };
+    const ringT = (b) => Math.pow(b / rings, 0.85) * 0.88;
+    for (let b = 0; b < rings; b++) {
+        const t0 = ringT(b), t1 = ringT(b + 1), tm = (t0 + t1) / 2;
+        for (let i = 0; i < segs; i++) {
+            const am = ((i + 0.5) / segs) * Math.PI * 2;
+            // the wall's slope: steeper toward the middle, its normal leaning in toward the centre
+            const lean = 0.25 + 0.6 * (1 - tm / 0.88);
+            const n = new THREE.Vector3(-Math.cos(am) * lean, 1, -Math.sin(am) * lean).normalize().toArray();
+            // three spiral arms drawn in toward the middle, a band of darker facets each
+            const arm = Math.sin(am * 3 + Math.log(tm + 0.05) * 5);
+            c.copy(deep).lerp(wet, Math.min(1, tm / 0.45)).lerp(dry, Math.max(0, (tm - 0.45) / 0.43) * 0.6);
+            if (arm > 0.3 && tm > 0.08) c.multiplyScalar(0.5);
+            c.multiplyScalar(0.94 + rand() * 0.1);
+            const p00 = at(t0, i, 0), p01 = at(t0, i + 1, 0), p10 = at(t1, i, 0), p11 = at(t1, i + 1, 0);
+            if (b > 0) face(p00, p01, p11, n, c.clone()); // wound to face up, as patchGeo
+            face(p00, p11, p10, n, c.clone());
+        }
+    }
+    // the raised lip: up from the pit's edge, a crest, and down to the ground outside
+    const H = 4, lipRings = [[0.88, 0], [0.95, H], [1.0, H * 0.8], [1.1, 0]];
+    for (let k = 0; k < lipRings.length - 1; k++) {
+        const [t0, y0] = lipRings[k], [t1, y1] = lipRings[k + 1];
+        for (let i = 0; i < segs; i++) {
+            const p00 = at(t0, i, y0), p01 = at(t0, i + 1, y0), p10 = at(t1, i, y1), p11 = at(t1, i + 1, y1);
+            const n = new THREE.Vector3().crossVectors(
+                new THREE.Vector3(...p10).sub(new THREE.Vector3(...p00)),
+                new THREE.Vector3(...p01).sub(new THREE.Vector3(...p00))).normalize();
+            if (n.y < 0) n.negate();
+            c.copy(k === 0 ? dry : lip).multiplyScalar(0.92 + rand() * 0.12);
+            face(p00, p01, p11, n.toArray(), c.clone());
+            face(p00, p11, p10, n.toArray(), c.clone());
+        }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2));
+    return g;
 }
+
+const SPIN_UP = new THREE.Vector3(0, 1, 0);
+const spinQ = new THREE.Quaternion(), spinP = new THREE.Vector3(), spinS = new THREE.Vector3(), spinM = new THREE.Matrix4();
 
 /** A soft round darkening under each solid where it meets the ground (the shadow map alone left feet lit). */
 function contactShadowTexture() {
@@ -509,7 +535,7 @@ function kinds(biomeId) {
         out.pine = { geos: [pineGeo()], mat: rough(), solid: true, place: s => [s.r * 2.3, s.h, s.r * 2.3] };
         out.mound = { geos: [moundGeo()], mat: plain(), place: d => [28 * d.s, 28 * d.s, 22 * d.s] };
         out.shard = { geos: [shardGeo()], mat: plain({ roughness: 0.3 }), place: d => [18 * d.s, 15 * d.s, 18 * d.s] };
-        out.ice = { geos: [patchGeo(3, new THREE.Color(0x3d7aa8), new THREE.Color(0x6ea6cc), 4, 0.95)], mat: plain({ roughness: 0.38, metalness: 0, flatShading: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), zone: true };
+        out.ice = { geos: [patchGeo(3, new THREE.Color(0x4f86ad), new THREE.Color(0x7aaecd), 3, 0.97)], mat: plain({ roughness: 0.8, metalness: 0, flatShading: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), zone: true };
     } else if (biomeId === 'desert') {
         const red = { a: new THREE.Color(0xa0603c), b: new THREE.Color(0x8e5335) };
         out.mesa = { geos: [mesaGeo(21), mesaGeo(22)], mat: rough(), solid: true, place: s => [s.r * 1.25, s.h * 1.45, s.r * 1.25] }; // cliffs at 0.63-0.72 of the radius meet the collision circle
@@ -517,9 +543,9 @@ function kinds(biomeId) {
         out.cactus = { geos: [cactusGeo()], mat: rough(), solid: true, place: s => [s.h, s.h, s.h] }; // trunk radius 0.1 of its height: 7-12 inside the 16 it blocks
         out.bones = { geos: [bonesGeo()], mat: plain(), place: d => [22 * d.s, 22 * d.s, 22 * d.s] };
         out.pebble = { geos: [pebbleGeo(0x9b7a55)], mat: plain(), place: d => [7 * d.s, 7 * d.s, 7 * d.s] };
-        out.quicksand = { geos: [patchGeo(5, new THREE.Color(1, 1, 1), new THREE.Color(1, 1, 1), 1, 1)], mat: quicksandMaterial(), zone: true };
+        out.quicksand = { geos: [pitGeo(5)], mat: plain({ flatShading: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), zone: true, spin: 1.5 / 60 }; // a quarter turn a minute
     } else {
-        const mossy = { a: grey.a, b: grey.b, cap: new THREE.Color(0x45582f), capShare: 0.45 };
+        const mossy = { a: grey.a, b: grey.b, cap: new THREE.Color(0x45582f), capShare: 0.45, capNy: 0.7 };
         out.boulder = { geos: [rockGeo(31, 0.72, mossy), rockGeo(32, 0.58, mossy)], mat: rough(), solid: true, place: s => [s.r * 1.08, s.r, s.r * 1.08] };
         out.pillar = { geos: [pillarGeo(false), pillarGeo(true)], mat: rough(), solid: true, pick: s => (s.h < 70 ? 1 : 0), place: s => [s.r, s.h, s.r] };
         out.tuft = { geos: [tuftGeo()], mat: plain(), place: d => [16 * d.s, 18 * d.s, 16 * d.s] };
@@ -540,6 +566,7 @@ export class ObstacleView {
     /** Builds the meshes for a layout (replacing any earlier ones). */
     build(biomeId, layout) {
         this.clear();
+        this.spinning = [];
         const defs = kinds(biomeId);
         const m = new THREE.Matrix4();
         const q = new THREE.Quaternion();
@@ -570,6 +597,7 @@ export class ObstacleView {
                 mesh.receiveShadow = true;
                 mesh.frustumCulled = false; // spans the field; per-instance culling isn't worth it at these counts
                 mesh.userData = { kind: def.kind, items: mine }; // the lab's look checks find a prop's instance here
+                if (def.spin) this.spinning.push({ mesh, items: mine, rate: def.spin });
                 this.group.add(mesh);
             });
         };
@@ -604,7 +632,16 @@ export class ObstacleView {
 
     /** Keeps the cut-away circle on the local players (call per drawn frame). */
     update(players, seconds = 0) {
-        sandTime.value = seconds;
+        for (const sp of this.spinning || []) {
+            sp.items.forEach((it, i) => {
+                spinQ.setFromAxisAngle(SPIN_UP, (it.rot || 0) + seconds * sp.rate);
+                spinP.set(it.x, 0.6, it.y);
+                spinS.set(it.r, 1, it.r);
+                spinM.compose(spinP, spinQ, spinS);
+                sp.mesh.setMatrixAt(i, spinM);
+            });
+            sp.mesh.instanceMatrix.needsUpdate = true;
+        }
         let n = 0;
         for (const pl of players || []) {
             if (n >= 2) break;
