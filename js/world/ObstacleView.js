@@ -61,7 +61,7 @@ function jitter(geo, amount, seed, keepBottom = true) {
 
 /** A boulder's colours: its stone (light and dark ends of the mottle) and what gathers on its upward faces. */
 const PLAINS_ROCK = { stone: new THREE.Color(0x6c7064), dark: new THREE.Color(0x4f524a), cap: new THREE.Color(0x4c5e35), capFrom: 0.45, capShare: 0.85, patchy: true };
-const SNOW_ROCK = { stone: new THREE.Color(0x4c515a), dark: new THREE.Color(0x33373e), cap: SNOW, capFrom: 0.62, capShare: 0.95, patchy: true }; // dark granite, snow only on the top (a cap from halfway down read as a snowball)
+const SNOW_ROCK = { stone: new THREE.Color(0x4c515a), dark: new THREE.Color(0x33373e), cap: SNOW, capFrom: 0.5, capShare: 0.95, patchy: true, patchScale: 1.1 }; // dark granite under one broad cap of snow, broken in a few big patches (facet-sized patches read as a checkerboard; a whole cap from halfway down as a snowball)
 const RED_ROCK = { stone: new THREE.Color(0xa86a44), dark: new THREE.Color(0x7c4630), cap: null };
 
 /** Smooth value noise in 3D, 0..1, on a unit lattice (as Last Stand's patterns.valueNoise3). */
@@ -103,7 +103,7 @@ function boulderGeo(seed, look = PLAINS_ROCK) {
         const m = valueNoise3(x * 2.2, y * 2.2, z * 2.2, seed + 5);
         c.copy(look.dark).lerp(look.stone, 0.35 + m * 0.65).multiplyScalar(y < 0.15 ? 0.85 : 1);
         // a cover (moss, snow) where the faces look up, in soft patches unless it covers them all
-        const patch = look.patchy ? THREE.MathUtils.smoothstep(valueNoise3(x * 3, y * 3, z * 3, seed + 9), 0.35, 0.65) : 1;
+        const patch = look.patchy ? THREE.MathUtils.smoothstep(valueNoise3(x * (look.patchScale || 3), y * (look.patchScale || 3), z * (look.patchScale || 3), seed + 9), 0.35, 0.65) : 1;
         const k = THREE.MathUtils.smoothstep(ny, look.capFrom, look.capFrom + 0.3) * patch;
         return look.cap ? c.lerp(look.cap, k * look.capShare) : c;
     });
@@ -506,7 +506,7 @@ function pitGeo(seed) {
  */
 function quicksandMaterial(maps) {
     const mat = new THREE.MeshStandardMaterial({
-        vertexColors: true, roughness: 0.32, metalness: 0, // a wet sheen catches the light, which a shadow never does
+        vertexColors: true, roughness: 0.55, metalness: 0, // a soft wet sheen catches the light, which a shadow never does (0.32 read as a glossy puddle)
         map: maps.map, normalMap: maps.normalMap, normalScale: new THREE.Vector2(0.8, 0.8),
         polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
     });
