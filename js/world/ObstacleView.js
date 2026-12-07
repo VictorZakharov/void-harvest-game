@@ -1251,7 +1251,7 @@ ${shader.fragmentShader}`.replace(
                     float fade = 1.0 - smoothstep(2.0, 34.0, d);
                     float broken = smoothstep(0.2, 0.8, 0.5 + 0.5 * sin(vLapXZ.x * 0.23 - vLapXZ.y * 0.19 + uLapTime * 0.4) * sin(vLapXZ.x * 0.071 + vLapXZ.y * 0.083)); // short pieces, not rings
                     float lip = 1.0 - smoothstep(0.0, 5.0, d);
-                    diffuseColor.rgb += vec3(0.04, 0.05, 0.055) * line * fade * broken + vec3(0.035, 0.035, 0.03) * lip;
+                    diffuseColor.rgb += vec3(0.026, 0.032, 0.036) * line * fade * broken + vec3(0.035, 0.035, 0.03) * lip;
                 }`);
         };
         wmat.customProgramCacheKey = () => 'vh-lake-lap';
@@ -1273,8 +1273,9 @@ ${shader.fragmentShader}`.replace(
         const reedMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
         const reedPlace = () => {
             // in the water only (it starts 16 in from the edge), feet under its surface; tallest mid-stand
-            const h = (48 + rand() * 22) * stand, w = 30 + rand() * 16; /* mature cattails 1.5-2x a player (about 54) */
-            return [-4 + rand() * rand() * 40, -3, w, h, w]; /* sunk a little through the surface */
+            const h = (40 + rand() * 14) * stand, w = 24 + rand() * 12; /* the user: "Shrink them": above the water, heads at about 3/4 of a player (54) */
+            const off = -4 + rand() * rand() * 40;
+            return [off, -4 - Math.max(0, off) * 0.2 - rand() * 3, w, h, w]; /* stood on the lake bed: deeper further out (the user: "lake has depth too") */
         };
         const reedPick = () => {
             if (inClump-- <= 0) { clump = rand() * Math.PI * 2; inClump = 1 + Math.floor(rand() * rand() * 12); /* one big stand, some medium, single sprigs */ stand = 0.85 + rand() * 0.3; }
