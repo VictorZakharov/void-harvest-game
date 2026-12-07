@@ -6,10 +6,11 @@ import { join } from 'node:path';
 import { launch, openGame, parseScreen, lowerPriority } from './node/browser.mjs';
 import { buildTree, buildMain, serve, OUT } from './node/sides.mjs';
 import * as perf from './node/commands/perf.mjs';
+import * as parts from './node/commands/parts.mjs';
 import * as look from './node/commands/look.mjs';
 import * as ground from './node/commands/ground.mjs';
 
-const COMMANDS = { perf, look, ground };
+const COMMANDS = { perf, look, ground, parts };
 const log = (s) => console.log(s);
 
 const { values, positionals } = parseArgs({
@@ -18,10 +19,14 @@ const { values, positionals } = parseArgs({
         biome: { type: 'string', default: 'neutral,snow,desert' },
         enemies: { type: 'string', default: '150,300,600' },
         wave: { type: 'string', default: '35' },
-        frames: { type: 'string', default: '600' },
+        frames: { type: 'string' },
         rounds: { type: 'string' },
         seed: { type: 'string', default: '4242' },
         only: { type: 'string', default: 'overview,props,edge,cut,shadow,slopes' },
+        scene: { type: 'string', default: 'stand,walk,horde600' },
+        list: { type: 'boolean', default: false },
+        parts: { type: 'string' },
+        debug: { type: 'boolean', default: false },
         screen: { type: 'string' },
         canary: { type: 'boolean', default: false },
         ab: { type: 'boolean', default: false },
@@ -44,8 +49,12 @@ const opts = {
     biomes: values.biome.split(',').map(s => s.trim()).filter(Boolean),
     hordes: values.enemies.split(',').map(Number).filter(n => n > 0),
     wave: +values.wave,
-    frames: +values.frames,
-    rounds: +(values.rounds || (name === 'perf' ? 2 : 1)),
+    frames: +(values.frames || (name === 'parts' ? 240 : 600)),
+    rounds: +(values.rounds || (name === 'perf' ? 2 : name === 'parts' ? 3 : 1)),
+    scenes: values.scene.split(',').map(s => s.trim()).filter(Boolean),
+    list: values.list,
+    parts: values.parts ? values.parts.split(',') : null,
+    debug: values.debug,
     seed: +values.seed,
     only: values.only.split(','),
     canary: values.canary,
@@ -94,6 +103,9 @@ try {
             rounds.push(round);
         }
         problems = perf.report(sides, perf.mergeAll(rounds, sides.length, opts), opts, log);
+    } else if (name === 'parts') {
+        if (sides.length > 1) log('parts: this tree only (--ab is for perf)');
+        problems = await parts.run(pages[0].page, opts, log);
     } else if (name === 'look') {
         if (sides.length > 1) log('look: pictures of this tree only (--ab is for perf)');
         problems = await look.run(pages[0].page, opts, log);

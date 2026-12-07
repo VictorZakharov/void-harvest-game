@@ -102,6 +102,11 @@
             p.xpToLevel = 1e12; // a level-up round would pause the run mid-measure
         },
 
+        /** Restarts Math.random's sequence: timings that must see the same spawns and paths start alike. */
+        reseed(to = 0x5EED) {
+            seed = to >>> 0;
+        },
+
         clearEnemies() {
             const g = window.game;
             for (const e of g.enemies) if (e.mesh) g.scene.remove(e.mesh);
