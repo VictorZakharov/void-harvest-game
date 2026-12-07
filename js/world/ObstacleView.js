@@ -1310,6 +1310,40 @@ function groundSkin(biomeId, extra = {}) {
  */
 const lapTime = { value: 0 };
 
+/**
+ * An edge mesh's arcs, culled by the camera's view: the instances of the arcs in view packed to the front and
+ * drawn as one (`count`), written again only when the set in view changes. The shadow passes draw the same.
+ */
+class EdgeArcs {
+    constructor(inst, arcs) {
+        this.inst = inst;
+        this.arcs = arcs;
+        this.matrices = inst.instanceMatrix.array.slice();
+        this.colors = inst.instanceColor ? inst.instanceColor.array.slice() : null;
+        this.shown = '';
+    }
+
+    cull(frustum) {
+        let key = '';
+        for (const a of this.arcs) key += frustum.intersectsSphere(a.sphere) ? '1' : '0';
+        if (key === this.shown) return;
+        this.shown = key;
+        const im = this.inst.instanceMatrix, ic = this.inst.instanceColor;
+        let n = 0;
+        this.arcs.forEach((a, i) => {
+            if (key[i] !== '1') return;
+            im.array.set(this.matrices.subarray(a.start * 16, (a.start + a.count) * 16), n * 16);
+            if (ic) ic.array.set(this.colors.subarray(a.start * 3, (a.start + a.count) * 3), n * 3);
+            n += a.count;
+        });
+        this.inst.count = n;
+        this.inst.visible = n > 0; // an empty instanced mesh still costs a draw
+        im.needsUpdate = true;
+        if (ic) ic.needsUpdate = true;
+    }
+}
+const edgeFrustum = new THREE.Frustum(), edgeViewProj = new THREE.Matrix4();
+
 function edgeMeshes(biomeId, b) {
     const rough = () => cutAway(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, flatShading: true }));
     const out = [];
@@ -1326,9 +1360,10 @@ function edgeMeshes(biomeId, b) {
         out.push(me);
         return me;
     };
-    // Instances scattered along the edge: `place(th)` -> [radialOffset, y, sx, sy, sz]. Kept in 16 arcs, a
-    // mesh each that three culls by its bounds (one mesh round the whole edge drew every tree every frame,
-    // and again into the shadow map).
+    // Instances scattered along the edge: `place(th)` -> [radialOffset, y, sx, sy, sz]. Kept in 16 arcs, all
+    // in one mesh a kind: each drawn frame the arcs in view are packed to the front of its instances (EdgeArcs)
+    // and the rest aren't drawn (one mesh round the whole edge drew every tree every frame, and again into the
+    // shadow map; a mesh an arc cost a draw an arc, 26 draws for the lake's edge in view).
     const SECTORS = 16;
     // 1 on the camera's side of the field (south, toward the bottom of the screen), 0 elsewhere: there the
     // edge stands between the camera and a player near it, so it stays low (full-height cliffs and pines
@@ -1343,28 +1378,36 @@ function edgeMeshes(biomeId, b) {
             items.push({ th, off, y, sx, sy, sz, rot: rand() * Math.PI * 2, v: 0.85 + rand() * 0.25 });
         }
         const col = new THREE.Color();
-        let first = true;
-        for (let sct = 0; sct < SECTORS; sct++) {
-            const mine = items.filter(it => Math.floor((it.th / (Math.PI * 2)) * SECTORS) % SECTORS === sct);
-            if (!mine.length) continue;
-            const inst = new THREE.InstancedMesh(geo, mat, mine.length);
-            mine.forEach((it, k) => {
-                const r = boundaryRadius(b, it.th) + it.off;
-                { const ex = b.cx + Math.cos(it.th) * r, ez = b.cy + Math.sin(it.th) * r; p.set(ex, it.y + groundH(ex, ez), ez); }
-                q.setFromAxisAngle(up, it.rot);
-                m.compose(p, q, sc.set(it.sx, it.sy, it.sz));
-                inst.setMatrixAt(k, m);
-                inst.setColorAt(k, col.setRGB(it.v, it.v, it.v));
-            });
-            inst.instanceMatrix.needsUpdate = true;
-            inst.instanceColor.needsUpdate = true;
-            inst.computeBoundingSphere();
-            inst.castShadow = shadow;
-            inst.receiveShadow = true;
-            inst.userData = { kind: 'edge', shared: !first }; // one geometry and material for all the arcs
-            first = false;
-            out.push(inst);
+        const arcOf = (it) => Math.floor((it.th / (Math.PI * 2)) * SECTORS) % SECTORS;
+        items.sort((x, y) => arcOf(x) - arcOf(y)); // each arc's instances together
+        const inst = new THREE.InstancedMesh(geo, mat, items.length);
+        if (!geo.boundingSphere) geo.computeBoundingSphere();
+        const arcs = [];
+        items.forEach((it, k) => {
+            const r = boundaryRadius(b, it.th) + it.off;
+            { const ex = b.cx + Math.cos(it.th) * r, ez = b.cy + Math.sin(it.th) * r; p.set(ex, it.y + groundH(ex, ez), ez); }
+            q.setFromAxisAngle(up, it.rot);
+            m.compose(p, q, sc.set(it.sx, it.sy, it.sz));
+            inst.setMatrixAt(k, m);
+            inst.setColorAt(k, col.setRGB(it.v, it.v, it.v));
+            const a = arcOf(it);
+            let arc = arcs[arcs.length - 1];
+            if (!arc || arc.arc !== a) arcs.push(arc = { arc: a, start: k, count: 0, box: new THREE.Box3(), reach: 0 });
+            arc.count++;
+            arc.box.expandByPoint(p);
+            arc.reach = Math.max(arc.reach, geo.boundingSphere.radius * Math.max(it.sx, it.sy, it.sz));
+        });
+        // an arc's bounds: its instances' feet, then their own size, and for casters the reach of their shadows
+        // into view (a pine off screen still throws its shadow on screen)
+        for (const arc of arcs) {
+            arc.sphere = arc.box.getBoundingSphere(new THREE.Sphere());
+            arc.sphere.radius += arc.reach + (shadow ? 300 : 0);
         }
+        inst.castShadow = shadow;
+        inst.receiveShadow = true;
+        inst.frustumCulled = false; // EdgeArcs culls it by arc
+        inst.userData = { kind: 'edge', arcs: new EdgeArcs(inst, arcs) };
+        out.push(inst);
     };
 
     if (biomeId === 'snow') {
@@ -1517,10 +1560,12 @@ ${shader.fragmentShader}`.replace(
             const refl = new THREE.InstancedMesh(reeds.geometry, reflMat, reeds.count);
             refl.instanceMatrix.array.set(reeds.instanceMatrix.array);
             refl.instanceColor = reeds.instanceColor.clone();
-            refl.boundingSphere = reeds.boundingSphere.clone();
-            refl.boundingSphere.radius += 120; // the reflection lies out past the reeds towards the camera
+            refl.frustumCulled = false;
             refl.renderOrder = 1;
-            refl.userData = { kind: 'edge', shared: true, reflection: true };
+            // the reflection lies out past the reeds towards the camera
+            const arcs = reeds.userData.arcs.arcs.map(a => ({ ...a, sphere: a.sphere.clone() }));
+            for (const a of arcs) a.sphere.radius += 120;
+            refl.userData = { kind: 'edge', shared: true, reflection: true, arcs: new EdgeArcs(refl, arcs) };
             out.push(refl);
         }
         out[out.length - 1].userData.ownsReflection = true; // frees the shared material and its edge texture
@@ -1691,12 +1736,17 @@ export class ObstacleView {
     }
 
     /** Keeps the cut-away circle on the local players (call per drawn frame). */
-    update(players) {
+    update(players, camera) {
         // the lake's ripples drift (a slow offset, the same every frame rate)
         const now = performance.now() / 1000;
+        if (camera) {
+            camera.updateMatrixWorld();
+            edgeFrustum.setFromProjectionMatrix(edgeViewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+        }
         for (const child of this.group.children) {
             const mt = child.material;
             if (mt && mt.userData && mt.userData.ripple) mt.normalMap.offset.set(now * 0.02, now * 0.013);
+            if (camera && child.userData.arcs) child.userData.arcs.cull(edgeFrustum);
         }
         lapTime.value = now % 380; // a whole number of lapping cycles (19 / 5 s), so the wrap doesn't jump
         let n = 0;

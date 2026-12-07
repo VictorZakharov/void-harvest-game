@@ -130,7 +130,9 @@ export class LightingManager {
         // Directional Light
         this.dirLight = new THREE.DirectionalLight(0xaaccff, 0.05);
         this.dirLight.position.set(500, 1000, 500);
-        this.dirLight.castShadow = true;
+        // no shadow map: at 0.05 its shadow didn't show, and its box (2000 wide round the world's origin) lay
+        // off the field's middle where play starts; it cost 5-9 draws a frame
+        this.dirLight.castShadow = false;
         this.dirLight.shadow.bias = -0.0005;
         this.dirLight.shadow.mapSize.width = 2048;
         this.dirLight.shadow.mapSize.height = 2048;

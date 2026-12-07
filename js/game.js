@@ -755,7 +755,7 @@ export class Game {
     const target = this.lighting.getCursorTarget();
 
     // Cut props away between the camera and the players this screen steers
-    if (this.obstacleView) this.obstacleView.update(this.net ? [this.player] : this.players);
+    if (this.obstacleView) this.obstacleView.update(this.net ? [this.player] : this.players, this.rendering.camera3D);
     // Real grass round the players, as far as their light reaches (the plains)
     if (this.grassField) this.grassField.update(this.net ? [this.player] : this.players);
 
