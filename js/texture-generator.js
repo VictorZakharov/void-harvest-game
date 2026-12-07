@@ -523,18 +523,40 @@ export class TextureGenerator {
             });
 
         } else {
-            // Grass (Neutral): soft patches of lighter and darker turf, then short blades at every angle
-            // (stamped rectangles read as blocky squares). Both wrap at the tile's edges, so it repeats
-            // without a seam.
-            const broad = tileField(size, 6);
+            // Grass (Neutral): a meadow over gentle rolling hills. The hills are a height field (the normal map
+            // lights their slopes, as the dunes'), the tops drier and paler, the hollows lusher and darker; then
+            // soft patches of dry straw and bare earth (hard-edged ones read as spilt paint), then short blades at every angle. All wraps at the tile's
+            // edges. (Flat dark turf soaked up the light: the lit circle was dim and nothing had any form.)
+            const hillA = tileField(size, 3);
+            yield;
+            const hillB = tileField(size, 5);
             yield;
             const fine = tileField(size, 24);
             yield;
-            const t = new Float32Array(broad.length);
-            for (let i = 0; i < t.length; i++) t[i] = broad[i] * 0.75 + fine[i] * 0.45 - 0.2;
-            fillBetween(ctx, size, [22, 44, 22], [40, 74, 34], t);
+            const dry = tileField(size, 9);
             yield;
-            const blades = ['rgba(52,92,40,0.55)', 'rgba(30,58,26,0.6)', 'rgba(66,104,46,0.45)', 'rgba(18,36,18,0.5)'];
+            const earth = tileField(size, 13);
+            yield;
+            const hill = new Float32Array(size * size);
+            for (let i = 0; i < hill.length; i++) hill[i] = hillA[i] * 0.7 + hillB[i] * 0.3;
+            const ss = (e0, e1, v) => { const t = Math.min(1, Math.max(0, (v - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+            const img = ctx.getImageData(0, 0, size, size), d = img.data;
+            const quarter = hill.length / 4; // a quarter of the rows a step (all at once held the page ~7 ms)
+            for (let i = 0, k = 0; i < hill.length; i++, k += 4) {
+                if (i % quarter === 0 && i > 0) yield;
+                const t = Math.min(1, Math.max(0, (hill[i] - 0.25) * 1.4 + fine[i] * 0.35 - 0.15));
+                // lush [40,70,30] in the hollows to sunlit [104,128,54] on the tops
+                let r = 40 + 64 * t, g = 70 + 58 * t, bl = 30 + 24 * t;
+                const st = ss(0.5, 0.85, dry[i] * 0.8 + hill[i] * 0.3) * 0.45; // dry straw, on the tops more
+                r += (132 - r) * st; g += (132 - g) * st; bl += (74 - bl) * st;
+                const et = ss(0.74, 0.92, earth[i]) * 0.55; // bare earth
+                r += (98 - r) * et; g += (80 - g) * et; bl += (54 - bl) * et;
+                d[k] = r; d[k + 1] = g; d[k + 2] = bl; d[k + 3] = 255;
+            }
+            ctx.putImageData(img, 0, 0);
+            canvas.heightField = hill.map(h => h * 4.5); // (1.8 lit no slope you could see)
+            yield;
+            const blades = ['rgba(108,140,58,0.5)', 'rgba(42,72,30,0.55)', 'rgba(150,156,80,0.35)', 'rgba(30,54,24,0.5)'];
             yield* strokes(ctx, size, 9000, blades.flatMap(color => [{ color, width: 0.9 }, { color, width: 1.4 }]), () => {
                 const a = Math.random() * Math.PI * 2, len = 3 + Math.random() * 6;
                 return [Math.random() * size, Math.random() * size, Math.cos(a) * len, Math.sin(a) * len];

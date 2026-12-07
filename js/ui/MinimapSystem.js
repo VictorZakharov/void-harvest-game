@@ -123,24 +123,27 @@ export class MinimapSystem {
         ctx.moveTo(0, half); ctx.lineTo(size, half);
         ctx.stroke();
 
-        // Arena boundary (rotates with camera)
-        const b0 = toMap(0, 0);
-        const b1 = toMap(CANVAS_WIDTH, 0);
-        const b2 = toMap(CANVAS_WIDTH, CANVAS_HEIGHT);
-        const b3 = toMap(0, CANVAS_HEIGHT);
+        // Arena boundary (rotates with camera): the run's natural edge, or the field's square
+        const field = activeField();
         ctx.strokeStyle = 'rgba(0, 255, 255, 0.35)';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.moveTo(b0.x, b0.y);
-        ctx.lineTo(b1.x, b1.y);
-        ctx.lineTo(b2.x, b2.y);
-        ctx.lineTo(b3.x, b3.y);
+        if (field && field.boundary) {
+            const bd = field.boundary, n = bd.radii.length;
+            for (let i = 0; i <= n; i += 2) {
+                const th = ((i % n) / n) * Math.PI * 2, r = bd.radii[i % n];
+                const pt = toMap(bd.cx + Math.cos(th) * r, bd.cy + Math.sin(th) * r);
+                if (i === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y);
+            }
+        } else {
+            const b0 = toMap(0, 0), b1 = toMap(CANVAS_WIDTH, 0), b2 = toMap(CANVAS_WIDTH, CANVAS_HEIGHT), b3 = toMap(0, CANVAS_HEIGHT);
+            ctx.moveTo(b0.x, b0.y); ctx.lineTo(b1.x, b1.y); ctx.lineTo(b2.x, b2.y); ctx.lineTo(b3.x, b3.y);
+        }
         ctx.closePath();
         ctx.stroke();
 
         // Terrain: ice and quicksand as faint pools, obstacles as dim stones
         // (one path a kind; only what falls on the map)
-        const field = activeField();
         if (field) {
             const reach = worldRadius * 1.5;
             const shapes = (list, fill) => {

@@ -11,8 +11,8 @@
  */
 
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { rng } from './obstacles.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { rng, boundaryRadius } from './obstacles.js';
 import { TextureGenerator } from '../texture-generator.js';
 
 // under the bloom threshold where the cursor light is brightest (pure white snow lit up glowed)
@@ -60,6 +60,7 @@ function jitter(geo, amount, seed, keepBottom = true) {
 }
 
 /** A boulder's colours: its stone (light and dark ends of the mottle) and what gathers on its upward faces. */
+const LICHEN = new THREE.Color(0xa8a68a);
 const PLAINS_ROCK = { stone: new THREE.Color(0x6c7064), dark: new THREE.Color(0x4f524a), cap: new THREE.Color(0x4c5e35), capFrom: 0.45, capShare: 0.85, patchy: true };
 const SNOW_ROCK = { stone: new THREE.Color(0x4c515a), dark: new THREE.Color(0x33373e), cap: SNOW, capFrom: 0.55, capShare: 1, patchy: false }; // dark granite under one clean cap of snow on its top (patches read as lit facets; a cap from halfway down as a snowball)
 const RED_ROCK = { stone: new THREE.Color(0xa86a44), dark: new THREE.Color(0x7c4630), cap: null };
@@ -107,6 +108,54 @@ function boulderGeo(seed, look = PLAINS_ROCK) {
         const k = THREE.MathUtils.smoothstep(ny, look.capFrom, look.capFrom + 0.3) * patch;
         return look.cap ? c.lerp(look.cap, k * look.capShare) : c;
     });
+}
+
+/**
+ * A plains boulder with no facets (split-stone faces read as a triangulated mesh on the grass): a finer
+ * icosphere pushed out by three sizes of smooth noise, its vertices joined so the normals are smooth, coloured
+ * per vertex (grey stone, darker low down, moss on the tops in soft patches). Weathered field stone, rounded.
+ */
+function smoothBoulderGeo(seed, look = PLAINS_ROCK) {
+    let g = new THREE.IcosahedronGeometry(1, 3);
+    g.deleteAttribute('normal');
+    g.deleteAttribute('uv');
+    g = mergeVertices(g);
+    const pos = g.attributes.position, v = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i);
+        const lump = valueNoise3(v.x * 1.3, v.y * 1.3, v.z * 1.3, seed) - 0.5;
+        const mid = valueNoise3(v.x * 3, v.y * 3, v.z * 3, seed + 1) - 0.5;
+        const fine = valueNoise3(v.x * 7, v.y * 7, v.z * 7, seed + 2) - 0.5;
+        v.multiplyScalar(1 + 0.45 * lump + 0.16 * mid + 0.05 * fine); // (gentler read as soap)
+        if (v.y < -0.3) v.y = -0.3 + (v.y + 0.3) * 0.25;
+        pos.setXYZ(i, v.x, v.y, v.z);
+    }
+    const rand = rng(seed);
+    g.rotateX((rand() - 0.5) * 0.5);
+    g.rotateZ((rand() - 0.5) * 0.5);
+    g.scale(1, 0.72, 1);
+    g.translate(0, 0.22, 0);
+    g.computeVertexNormals();
+    const nor = g.attributes.normal;
+    const col = new Float32Array(pos.count * 3);
+    const c = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), ny = nor.getY(i);
+        const m = valueNoise3(x * 2.2, y * 2.2, z * 2.2, seed + 5);
+        const speck = valueNoise3(x * 9, y * 9, z * 9, seed + 6);
+        c.copy(look.dark).lerp(look.stone, 0.3 + m * 0.6 + speck * 0.15);
+        // hollows darker, as dirt and shade gather there; pale lichen specks on the stone
+        const r0 = Math.hypot(x, (y - 0.22) / 0.72, z), dent = valueNoise3(x * 3, y * 3, z * 3, seed + 1);
+        c.multiplyScalar(0.8 + dent * 0.35 + Math.min(0.1, r0 * 0.05));
+        if (valueNoise3(x * 14, y * 14, z * 14, seed + 7) > 0.78) c.lerp(LICHEN, 0.6);
+        c.multiplyScalar(THREE.MathUtils.lerp(0.75, 1, THREE.MathUtils.smoothstep(y, -0.05, 0.4)));
+        const patch = THREE.MathUtils.smoothstep(valueNoise3(x * 2.5, y * 2.5, z * 2.5, seed + 9), 0.4, 0.7);
+        c.lerp(look.cap, THREE.MathUtils.smoothstep(ny, 0.35, 0.85) * patch * 0.8);
+        col.set([c.r, c.g, c.b], i * 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(pos.count * 2), 2));
+    return g;
 }
 
 /**
@@ -355,7 +404,7 @@ function cactusGeo() {
 
 function tuftGeo() {
     const parts = [];
-    const greens = [0x3d6b2f, 0x4f7f37, 0x35592a].map(c => new THREE.Color(c));
+    const greens = [0x5a8a3a, 0x6e9a44, 0x4f7d34].map(c => new THREE.Color(c)); // (darker read as black splats at night)
     for (let i = 0; i < 5; i++) {
         const blade = new THREE.ConeGeometry(0.12, 1, 3);
         const a = (i / 5) * Math.PI * 2;
@@ -364,6 +413,60 @@ function tuftGeo() {
         blade.translate(Math.cos(a) * 0.25, 0.45, Math.sin(a) * 0.25);
         parts.push(paint(blade, () => greens[i % 3]));
     }
+    return mergeGeometries(parts);
+}
+
+/** A patch of wild flowers, about unit radius: thin stems, each under a small bright bloom of one colour. */
+function flowersGeo(color, seed) {
+    const rand = rng(seed);
+    const stem = new THREE.Color(0x3f6b2c), bloom = new THREE.Color(color), heart = new THREE.Color(0xe8c040);
+    const parts = [];
+    for (let i = 0; i < 9; i++) {
+        const a = rand() * Math.PI * 2, d = Math.sqrt(rand()) * 0.9, h = 0.5 + rand() * 0.5;
+        const x = Math.cos(a) * d, z = Math.sin(a) * d;
+        const st = new THREE.CylinderGeometry(0.025, 0.035, h, 3);
+        st.translate(x, h / 2, z);
+        parts.push(paint(st, () => stem));
+        const head = new THREE.IcosahedronGeometry(0.13, 0);
+        head.scale(1, 0.55, 1);
+        head.translate(x, h, z);
+        parts.push(paint(head, (px, py, pz, ny) => (ny > 0.8 ? heart : bloom)));
+    }
+    return mergeGeometries(parts);
+}
+
+/** A low leafy bush, about unit radius and 0.7 tall: a few lumpy clusters, lighter on top and dark beneath. */
+function bushGeo(seed) {
+    const rand = rng(seed);
+    const leaf = [0x4e7f34, 0x5a8c3a, 0x44702e].map(c => new THREE.Color(c));
+    const shade = new THREE.Color(0x24401c);
+    const parts = [];
+    for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2 + rand(), d = i === 0 ? 0 : 0.45 + rand() * 0.2;
+        const r = i === 0 ? 0.55 : 0.35 + rand() * 0.12;
+        const g = new THREE.IcosahedronGeometry(1, 1);
+        jitter(g, 0.22, seed * 7 + i, false);
+        g.scale(r, r * 0.8, r);
+        g.translate(Math.cos(a) * d, r * 0.65, Math.sin(a) * d);
+        const c = leaf[i % leaf.length];
+        parts.push(paint(g, (px, py, pz, ny) => (ny < -0.2 ? shade : c.clone().multiplyScalar(0.9 + hash3(px, py, pz) * 0.2))));
+    }
+    return mergeGeometries(parts);
+}
+
+/** A fallen log, 2 long: bark round it, pale rings on its sawn ends, a broken-off branch stub. */
+function logGeo() {
+    const bark = new THREE.Color(0x5a4030), barkDark = new THREE.Color(0x3e2c20), ring = new THREE.Color(0xc9a77a);
+    const parts = [];
+    const body = new THREE.CylinderGeometry(0.22, 0.25, 2, 8);
+    body.rotateZ(Math.PI / 2);
+    body.translate(0, 0.2, 0);
+    parts.push(paint(body, (x, y, z, ny) => (Math.abs(x) > 0.99 ? ring : (hash3(x * 3, y, z) < 0.4 ? barkDark : bark))));
+    const stub = new THREE.CylinderGeometry(0.05, 0.08, 0.4, 5);
+    stub.translate(0, 0.2, 0);
+    stub.rotateX(-0.9);
+    stub.translate(0.3, 0.3, 0.15);
+    parts.push(paint(stub, () => bark));
     return mergeGeometries(parts);
 }
 
@@ -405,9 +508,9 @@ function bonesGeo(variant) {
     const hole = new THREE.Color(0x3a2e24);
     const parts = [];
     const tint = (g, c = bone) => paint(g, (x, y, z, ny) => (ny < -0.5 ? shade : c));
-    const tube = (pts, r, segs = 5) => tint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), segs, r, 5, false));
+    const tube = (pts, r, segs = 5) => tint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), segs, r, 4, false)); // four sides: it is a few pixels across
     const ball = (x, y, z, r, c = bone) => {
-        const b = new THREE.SphereGeometry(r, 6, 4);
+        const b = new THREE.SphereGeometry(r, 5, 3);
         b.translate(x, y, z);
         return tint(b, c);
     };
@@ -416,7 +519,7 @@ function bonesGeo(variant) {
     // sideways from the brow and turning up at the tips (forward horns read as a crab's pincers).
     const skull = (x, z, turn, k = 1) => {
         const g = [];
-        const brow = new THREE.SphereGeometry(0.2, 7, 5);
+        const brow = new THREE.SphereGeometry(0.2, 6, 4);
         brow.scale(0.9, 0.6, 1.1);
         g.push(tint(brow));
         const snout = new THREE.CylinderGeometry(0.11, 0.17, 0.46, 6);
@@ -425,7 +528,7 @@ function bonesGeo(variant) {
         snout.translate(0.3, -0.02, 0);
         g.push(tint(snout));
         for (const side of [-1, 1]) {
-            g.push(tube([[-0.06, 0.05, side * 0.16], [-0.1, 0.1, side * 0.45], [-0.04, 0.22, side * 0.7], [0.08, 0.42, side * 0.78]], 0.065, 8));
+            g.push(tube([[-0.06, 0.05, side * 0.16], [-0.1, 0.1, side * 0.45], [-0.04, 0.22, side * 0.7], [0.08, 0.42, side * 0.78]], 0.065, 5));
             g.push(ball(0.1, 0.07, side * 0.12, 0.06, hole)); // eye socket
         }
         g.push(ball(0.53, 0.0, 0, 0.05, hole)); // nose
@@ -448,7 +551,7 @@ function bonesGeo(variant) {
     const spineOf = (n, x0, step, h, into) => {
         const sp = [];
         for (let i = 0; i < n; i++) sp.push([x0 - i * step, h + Math.sin(i / Math.max(1, n - 1) * Math.PI) * 0.06, Math.sin(i * 0.6) * 0.03]);
-        into.push(tube(sp, 0.045, n * 2));
+        into.push(tube(sp, 0.045, n));
         for (const [x, y, z] of sp) {
             const v = new THREE.BoxGeometry(0.1, 0.1, 0.1);
             v.translate(x, y + 0.02, z);
@@ -466,7 +569,7 @@ function bonesGeo(variant) {
         for (let i = 1; i < 7; i++) {
             const [x, y] = sp[i], k = 1.05 - (i - 1) * 0.1;
             for (const side of [-1, 1]) {
-                parts.push(tube([[x, y, 0], [x - 0.02, y + 0.24 * k, side * 0.2 * k], [x - 0.1, y + 0.32 * k, side * 0.46 * k], [x - 0.22, 0.12 * k, side * 0.66 * k], [x - 0.3, -0.06, side * 0.72 * k]], 0.055, 8));
+                parts.push(tube([[x, y, 0], [x - 0.02, y + 0.24 * k, side * 0.2 * k], [x - 0.1, y + 0.32 * k, side * 0.46 * k], [x - 0.22, 0.12 * k, side * 0.66 * k], [x - 0.3, -0.06, side * 0.72 * k]], 0.055, 5));
             }
         }
         // the pelvis: two broad wings across the spine near the tail
@@ -772,6 +875,216 @@ function cutAway(mat) {
     return mat;
 }
 
+/** Ripples for the lake: a tiling normal map from a few crossing waves (whole cycles a tile, so no seam). */
+function rippleTexture() {
+    const size = 128;
+    const waves = [[3, 1, 1.0, 0.3], [1, 4, 0.8, 2.1], [5, -2, 0.5, 4.0], [-2, 5, 0.6, 1.2], [7, 3, 0.3, 5.5]];
+    const data = new Uint8Array(size * size * 4);
+    for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+            let dx = 0, dy = 0;
+            for (const [fx, fy, a, ph] of waves) {
+                const k = Math.cos(((fx * x + fy * y) / size) * Math.PI * 2 + ph) * a * 0.12;
+                dx += k * fx; dy += k * fy;
+            }
+            const len = Math.sqrt(dx * dx + dy * dy + 1), i = (y * size + x) * 4;
+            data[i] = (-dx / len * 0.5 + 0.5) * 255;
+            data[i + 1] = (-dy / len * 0.5 + 0.5) * 255;
+            data[i + 2] = (1 / len * 0.5 + 0.5) * 255;
+            data[i + 3] = 255;
+        }
+    }
+    const t = new THREE.DataTexture(data, size, size);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.magFilter = THREE.LinearFilter; // a DataTexture's default is nearest: the sheen came out in blocks
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.generateMipmaps = true;
+    t.needsUpdate = true;
+    return t;
+}
+
+/**
+ * A band round the arena's edge: a row of vertices per radial offset in `offs` (from the edge, + outward),
+ * each row at every edge sample. `at(i, j, x, z)` gives a vertex's [height, colour, alpha] and may shift it
+ * out with a fourth value. Faces look up (and, raised in steps, in toward the field). UVs are the ground
+ * plane's (a 10000-unit plane centred on 0), so the ground's own maps can skin it seamlessly.
+ */
+function edgeBand(b, offs, at) {
+    const n = b.radii.length, rows = offs.length;
+    const pos = new Float32Array(n * rows * 3), col = new Float32Array(n * rows * 4), uv = new Float32Array(n * rows * 2);
+    const c = new THREE.Color();
+    for (let j = 0; j < rows; j++) {
+        for (let i = 0; i < n; i++) {
+            const th = (i / n) * Math.PI * 2, ct = Math.cos(th), st = Math.sin(th);
+            let x = b.cx + ct * (b.radii[i] + offs[j]), z = b.cy + st * (b.radii[i] + offs[j]);
+            const [y, color, alpha = 1, out = 0] = at(i, j, x, z);
+            x += ct * out; z += st * out;
+            const k = j * n + i;
+            pos.set([x, y, z], k * 3);
+            c.set(color);
+            col.set([c.r, c.g, c.b, alpha], k * 4);
+            uv.set([(x + 5000) / 10000, (5000 - z) / 10000], k * 2);
+        }
+    }
+    const idx = [];
+    for (let j = 0; j < rows - 1; j++) {
+        for (let i = 0; i < n; i++) {
+            const a = j * n + i, bb = j * n + (i + 1) % n, cc = a + n, d = bb + n;
+            idx.push(a, bb, cc, bb, d, cc);
+        }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 4));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return g;
+}
+
+/** A material skinned with a biome's ground maps (the ground's own, not disposed with it). */
+function groundSkin(biomeId, extra = {}) {
+    const maps = TextureGenerator.generateGroundMaps(biomeId);
+    // as the ground's own material (GameSessionManager): another normal scale lit a seam where the two meet
+    const m = new THREE.MeshStandardMaterial({ map: maps.map, normalMap: maps.normalMap, normalScale: new THREE.Vector2(0.8, 0.8), roughnessMap: maps.roughnessMap, roughness: 1, metalness: 0, ...extra });
+    m.userData.sharedMaps = true;
+    return m;
+}
+
+/**
+ * The arena's natural edge (layout.boundary), in place of a drawn line: in the plains the shore of a dark
+ * lake with reeds, in the snow a drifted bank under a forest's wall of pines (ice would be walkable in
+ * winter), in the desert a canyon's cliffs up to the plateau, rubble at their foot. Movers stop at the edge
+ * itself (ObstacleField.resolveCircle).
+ * @returns {THREE.Object3D[]}
+ */
+function edgeMeshes(biomeId, b) {
+    const rough = () => cutAway(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, flatShading: true }));
+    const out = [];
+    const rand = rng(Math.round(b.radii[0] * 1000) ^ Math.round(b.radii[64] * 1000));
+    const n = b.radii.length;
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    const mesh = (geo, mat, { shadow = false, order = 0 } = {}) => {
+        const me = new THREE.Mesh(geo, mat);
+        me.castShadow = shadow;
+        me.receiveShadow = true;
+        me.frustumCulled = false;
+        me.renderOrder = order;
+        me.userData = { kind: 'edge' };
+        out.push(me);
+        return me;
+    };
+    // Instances scattered along the edge: `place(th)` -> [radialOffset, y, sx, sy, sz]. Kept in 16 arcs, a
+    // mesh each that three culls by its bounds (one mesh round the whole edge drew every tree every frame,
+    // and again into the shadow map).
+    const SECTORS = 16;
+    // 1 on the camera's side of the field (south, toward the bottom of the screen), 0 elsewhere: there the
+    // edge stands between the camera and a player near it, so it stays low (full-height cliffs and pines
+    // there covered the bottom half of the screen)
+    const nearCam = (th) => THREE.MathUtils.smoothstep(Math.sin(th), 0.15, 0.85);
+    const thAt = (i) => (i / n) * Math.PI * 2;
+    const along = (geo, mat, count, place, shadow, pickTh = () => rand() * Math.PI * 2) => {
+        const items = [];
+        for (let k = 0; k < count; k++) {
+            const th = ((pickTh() % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+            const [off, y, sx, sy, sz] = place(th);
+            items.push({ th, off, y, sx, sy, sz, rot: rand() * Math.PI * 2, v: 0.85 + rand() * 0.25 });
+        }
+        const col = new THREE.Color();
+        let first = true;
+        for (let sct = 0; sct < SECTORS; sct++) {
+            const mine = items.filter(it => Math.floor((it.th / (Math.PI * 2)) * SECTORS) % SECTORS === sct);
+            if (!mine.length) continue;
+            const inst = new THREE.InstancedMesh(geo, mat, mine.length);
+            mine.forEach((it, k) => {
+                const r = boundaryRadius(b, it.th) + it.off;
+                p.set(b.cx + Math.cos(it.th) * r, it.y, b.cy + Math.sin(it.th) * r);
+                q.setFromAxisAngle(up, it.rot);
+                m.compose(p, q, sc.set(it.sx, it.sy, it.sz));
+                inst.setMatrixAt(k, m);
+                inst.setColorAt(k, col.setRGB(it.v, it.v, it.v));
+            });
+            inst.instanceMatrix.needsUpdate = true;
+            inst.instanceColor.needsUpdate = true;
+            inst.computeBoundingSphere();
+            inst.castShadow = shadow;
+            inst.receiveShadow = true;
+            inst.userData = { kind: 'edge', shared: !first }; // one geometry and material for all the arcs
+            first = false;
+            out.push(inst);
+        }
+    };
+
+    if (biomeId === 'snow') {
+        // a drift banked up against the forest's edge, then the forest, rows deep, taller further in
+        // (a bank 24 high under 150-high pines didn't show)
+        const offs = [-110, -60, -10, 45, 110, 200, 6000], hs = [0, 9, 30, 48, 46, 40, 40];
+        mesh(edgeBand(b, offs, (i, j) => [hs[j] * (1 - 0.4 * nearCam(thAt(i))) + (j > 1 && j < 6 ? (hash3(i * 0.3, j, 2.2) - 0.5) * 10 : 0), 0xffffff, 1, j > 0 && j < 5 ? (hash3(i * 0.17, j, 4.4) - 0.5) * 50 : 0]), groundSkin('snow'), { shadow: true });
+        // five rows deep, all in one set of arcs (a set a row drew five times the meshes)
+        const rows = [55, 125, 195, 265, 335];
+        const per = rows.map((off, ri) => Math.round((2 * Math.PI * 2150) / (68 + ri * 6)));
+        const total = per.reduce((x, y) => x + y, 0);
+        along(pineGeo(), rough(), total, (th) => {
+            let k = rand() * total, ri = 0;
+            while (k > per[ri]) { k -= per[ri]; ri++; }
+            const low = 1 - 0.55 * nearCam(th); // short young pines on the camera's side
+            const h = (105 + ri * 12 + rand() * 45) * low, w = 20 * 2.3 * (0.85 + rand() * 0.35) * (0.6 + 0.4 * low);
+            return [rows[ri] + (rand() - 0.5) * 50, 38 * (1 - 0.4 * nearCam(th)), w, h, w];
+        }, true);
+    } else if (biomeId === 'desert') {
+        // The canyon's wall: sandstone in level strata, each a ledge that juts or recedes slowly along the wall
+        // (rows shaken per vertex and flat-shaded read as crumpled cardboard), smooth-shaded, up to the
+        // plateau's rim; low on the camera's side.
+        const H = (i) => 150 * (1 - 0.72 * nearCam(thAt(i)));
+        const ROWS = 11;
+        const base = [], strata = [];
+        const tones = [0xb0663a, 0xc77a42, 0xb86e3e, 0xd48c4c, 0xc27644, 0xdc9a58, 0xca8248, 0xd89652, 0xc88a50, 0xdaa060, 0xc89a62];
+        for (let j = 0; j < ROWS; j++) { base.push(j * 4.5); strata.push(tones[j]); }
+        const ledge = (i, j) => (j === 0 ? 0 : (hash3(i * 0.06, j * 0.9, 3.1) - 0.5) * 34 + (hash3(i * 0.25, j * 1.3, 7.7) - 0.5) * 10);
+        const wall = edgeBand(b, base, (i, j) => {
+            const c = new THREE.Color(strata[j]).multiplyScalar(0.92 + hash3(i * 0.2, j, 1.1) * 0.16);
+            return [H(i) * (j / (ROWS - 1)), c.getHex(), 1, ledge(i, j)];
+        });
+        mesh(wall, rough(), { shadow: true }).material.flatShading = false;
+        mesh(edgeBand(b, [base[ROWS - 1], base[ROWS - 1] + 60, 6000], (i, j) => [H(i), 0xffffff, 1, j === 0 ? ledge(i, ROWS - 1) : 0]), cutAway(groundSkin('desert')), { shadow: true });
+        // fallen rubble at the foot
+        // in heaps where the wall has shed it, of mixed sizes (one even row read as a string of beads)
+        let heap = 0, left = 0;
+        along(boulderGeo(26, RED_ROCK), rough(), 220, () => {
+            const s = rand() < 0.2 ? 18 + rand() * 18 : 5 + rand() * 12;
+            return [rand() * 50 - 10, 0, s * (1 + rand() * 0.5), s * (0.6 + rand() * 0.5), s];
+        }, true, () => {
+            if (left-- <= 0) { heap = rand() * Math.PI * 2; left = 3 + Math.floor(rand() * 9); }
+            return heap + (rand() - 0.5) * 0.05;
+        });
+    } else {
+        // a lake: wet mud fading in from the grass, then shallows darkening to deep water, reeds along the shore
+        // (a band of even width read as a kerb: its inner edge wanders, the mud darkening and wetter toward the water)
+        mesh(edgeBand(b, [-130, -80, -40, -4], (i, j) => [0.9, [0x4a4030, 0x3a3224, 0x241f17, 0x1c1812][j], [0, 0.5, 0.92, 1][j],
+            j < 3 ? (hash3(i * 0.11, j * 0.7, 5.5) - 0.5) * 90 + (hash3(i * 0.4, j, 6.6) - 0.5) * 20 : 0]),
+            new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 0.6, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { order: 1 });
+        const ripple = rippleTexture();
+        // dark night water (lighter teal glowed brighter than the lit grass)
+        const water = edgeBand(b, [-16, 30, 110, 320, 900, 6000], (i, j) => [1.4, [0x1d3534, 0x152c32, 0x0f2330, 0x0b1b28, 0x081520, 0x06101a][j]]);
+        const wuv = water.attributes.uv; // ripples every 400 units
+        for (let k = 0; k < wuv.count; k++) wuv.setXY(k, wuv.getX(k) * 10000 / 400, wuv.getY(k) * 10000 / 400);
+        // a soft sheen, not sparks: sharp ripples under a glossy surface glittered white over the bloom
+        const wmat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0, normalMap: ripple, normalScale: new THREE.Vector2(0.12, 0.12) }); // (0.42 still threw white cloud-like blotches)
+        wmat.userData.ripple = true;
+        mesh(water, wmat);
+        // reeds in clumps (one stalk at a time along the bank read as a picket line)
+        let clump = 0, inClump = 0;
+        along(tuftGeo(), cutAway(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, flatShading: true, color: new THREE.Color(1.4, 1.35, 1.05) })), 520, /* the props' dim fill: unlit sides read as black spikes */ () => {
+            const h = 24 + rand() * 22;
+            return [-34 + rand() * 40, 0, 10 + rand() * 6, h, 10 + rand() * 6];
+        }, false, () => {
+            if (inClump-- <= 0) { clump = rand() * Math.PI * 2; inClump = 5 + Math.floor(rand() * 8); }
+            return clump + (rand() - 0.5) * 0.03;
+        });
+    }
+    return out;
+}
+
 /** Prop kinds: geometry, material and how one instance is placed. */
 function kinds(biomeId) {
     const rough = (extra = {}) => cutAway(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, flatShading: true, ...extra }));
@@ -792,10 +1105,14 @@ function kinds(biomeId) {
         out.pebble = { geos: [pebbleGeo(0x9b7a55)], mat: plain(), place: d => [7 * d.s, 7 * d.s, 7 * d.s] };
         out.quicksand = { geos: [pitGeo(5)], mat: quicksandMaterial(TextureGenerator.generateGroundMaps('desert')), zone: true };
     } else {
-        out.boulder = { geos: [boulderGeo(37), boulderGeo(31), boulderGeo(43)], mat: rough(), solid: true, place: s => [s.r * 1.0, s.r, s.r * 1.0] };
+        out.boulder = { geos: [smoothBoulderGeo(37), smoothBoulderGeo(31), smoothBoulderGeo(43)], mat: rough({ flatShading: false, roughness: 0.85 }), solid: true, place: s => [s.r * 1.0, s.r, s.r * 1.0] };
         out.tree = { geos: [treeGeo(41), stumpGeo()], mat: rough(), solid: true, pick: s => (s.h < 60 ? 1 : 0), place: s => (s.h < 60 ? [s.r, s.h, s.r] : [s.h, s.h, s.h]) }; // trunk radius 0.13 of its height: 12-18 inside the 20-26 it blocks
         out.tuft = { geos: [tuftGeo()], mat: plain(), place: d => [16 * d.s, 18 * d.s, 16 * d.s] };
         out.pebble = { geos: [pebbleGeo(0x7d786f)], mat: plain(), place: d => [7 * d.s, 7 * d.s, 7 * d.s] };
+        // colour against the green: yellow, white and violet flowers; bushes; fallen logs
+        out.flowers = { geos: [flowersGeo(0xf0d040, 1), flowersGeo(0xf2f0ea, 2), flowersGeo(0xa070d8, 3)], mat: plain(), place: d => [38 * d.s, 22 * d.s, 38 * d.s] };
+        out.bush = { geos: [bushGeo(5), bushGeo(6)], mat: plain(), place: d => [26 * d.s, 26 * d.s, 26 * d.s] };
+        out.log = { geos: [logGeo()], mat: plain(), place: d => [34 * d.s, 34 * d.s, 34 * d.s] };
     }
     return out;
 }
@@ -865,6 +1182,8 @@ export class ObstacleView {
             this.group.add(mesh);
         }
 
+        if (layout.boundary) for (const e of edgeMeshes(biomeId, layout.boundary)) this.group.add(e);
+
         const by = (list, kind) => list.filter(o => o.kind === kind);
         for (const [kind, def] of Object.entries(defs)) {
             def.kind = kind;
@@ -876,6 +1195,12 @@ export class ObstacleView {
 
     /** Keeps the cut-away circle on the local players (call per drawn frame). */
     update(players) {
+        // the lake's ripples drift (a slow offset, the same every frame rate)
+        const now = performance.now() / 1000;
+        for (const child of this.group.children) {
+            const mt = child.material;
+            if (mt && mt.userData && mt.userData.ripple) mt.normalMap.offset.set(now * 0.02, now * 0.013);
+        }
         let n = 0;
         for (const pl of players || []) {
             if (n >= 2) break;
@@ -888,10 +1213,13 @@ export class ObstacleView {
     clear() {
         for (const child of [...this.group.children]) {
             this.group.remove(child);
-            child.geometry.dispose();
-            if (child.material) {
-                if (child.material.map && !child.material.userData.sharedMaps) child.material.map.dispose(); // the quicksand's are the ground's
-                child.material.dispose();
+            if (!child.userData.shared) { // an edge arc's are the first arc's, freed with it
+                child.geometry.dispose();
+                if (child.material) {
+                    if (child.material.map && !child.material.userData.sharedMaps) child.material.map.dispose(); // the quicksand's are the ground's
+                    if (child.material.userData.ripple) child.material.normalMap.dispose();
+                    child.material.dispose();
+                }
             }
             if (child.dispose) child.dispose();
         }

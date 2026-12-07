@@ -5,7 +5,7 @@ import { OUT } from '../sides.mjs';
 
 export const summary = 'pictures of each biome and each prop (fixed seed, camera and light) and pixel checks: the cut-away cuts only between camera and player, shadows reach the base';
 
-export const help = `lab look [--biome neutral,snow,desert] [--seed 4242] [--only overview,props,cut,shadow] [--canary] [--screen 1280x720@1]
+export const help = `lab look [--biome neutral,snow,desert] [--seed 4242] [--only overview,props,edge,cut,shadow] [--canary] [--screen 1280x720@1]
 
 Pictures go in tools/lab/out/look/ (<biome>-overview.png, <biome>-<kind>.png): judge them there, and hand
 them to a reviewer who hasn't seen the code before calling a look done.
@@ -207,6 +207,24 @@ async function props(page, biome, dir, shots) {
     }
 }
 
+/** The arena's natural edge (lake, forest, cliffs) seen from inside it: ahead (top of screen), to the right, behind. */
+async function edges(page, biome, dir, shots) {
+    for (const [name, th] of [['ahead', -Math.PI / 2], ['right', 0.15], ['behind', Math.PI / 2 - 0.3]]) {
+        const spot = await page.evaluate((th) => {
+            const b = window.game.obstacleField.boundary, n = b.radii.length;
+            let f = (th / (Math.PI * 2)) * n; f = ((f % n) + n) % n;
+            const R = b.radii[Math.floor(f)];
+            const at = (r) => ({ x: b.cx + Math.cos(th) * r, y: b.cy + Math.sin(th) * r });
+            return { me: at(R - 150), light: at(R + 20) };
+        }, th);
+        await page.evaluate(({ x, y }) => window.__lab.look.settle(x, y, 420), spot.me);
+        await lightAt(page, spot.light.x, spot.light.y);
+        const file = join(dir, `${biome}-edge-${name}.png`);
+        await page.screenshot({ path: file });
+        shots.push(file);
+    }
+}
+
 async function cutCheck(page, biome, canary, problems, log) {
     // 1. nothing between camera and player: the cut-away must take no pixel
     const clear = await page.evaluate(async () => {
@@ -284,6 +302,7 @@ export async function run(page, opts, log) {
         if (!r.solids) { problems.push(`${biome}: no obstacles in this build`); continue; }
         if (opts.only.includes('overview')) await overview(page, biome, dir, shots);
         if (opts.only.includes('props')) await props(page, biome, dir, shots);
+        if (opts.only.includes('edge')) await edges(page, biome, dir, shots);
         if (opts.only.includes('cut')) await cutCheck(page, biome, opts.canary, problems, log);
         if (opts.only.includes('shadow')) await shadows(page, biome, opts.canary, problems, log, shots);
     }

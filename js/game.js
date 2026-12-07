@@ -144,17 +144,7 @@ export class Game {
     // Cassette's boards, trophies, events, sections and bug-report state (none outside Cassette)
     this.cassette = new CassetteProgress(this);
 
-    // Field Boundaries
-    const boundaryGeo = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(0, 2, 0),
-      new THREE.Vector3(CANVAS_WIDTH, 2, 0),
-      new THREE.Vector3(CANVAS_WIDTH, 2, CANVAS_HEIGHT),
-      new THREE.Vector3(0, 2, CANVAS_HEIGHT),
-      new THREE.Vector3(0, 2, 0)
-    ]);
-    const boundaryMat = new THREE.LineBasicMaterial({ color: 0x00ffff, linewidth: 2, toneMapped: false });
-    const boundaryLine = new THREE.Line(boundaryGeo, boundaryMat);
-    this.scene.add(boundaryLine);
+    // (The field's edge is a natural one per run: a lake, a forest, a canyon's cliffs: ObstacleView)
 
     // Initialize lists
     this.enemies = [];

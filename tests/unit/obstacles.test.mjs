@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generateLayout, ObstacleField, CENTER_CLEAR, EDGE_CLEAR } from '../../js/world/obstacles.js';
+import { generateLayout, ObstacleField, CENTER_CLEAR, EDGE_CLEAR, boundaryOf, boundaryRadius, insideBoundary } from '../../js/world/obstacles.js';
 import { CANVAS_WIDTH as W, CANVAS_HEIGHT as H } from '../../js/constants.js';
 
 const BIOMES = ['neutral', 'snow', 'desert'];
@@ -53,7 +53,7 @@ test('no walkable pocket is sealed off (flood fill for a 40 px enemy)', () => {
         const free = new Uint8Array(cols * rows);
         for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
             const x = c * step + step / 2, y = r * step + step / 2;
-            free[r * cols + c] = field.solidAt(x, y, rad) ? 0 : 1;
+            free[r * cols + c] = field.solidAt(x, y, rad) || !insideBoundary(field.boundary, x, y, rad) ? 0 : 1;
         }
         const start = Math.floor(rows / 2) * cols + Math.floor(cols / 2);
         assert.equal(free[start], 1);
@@ -73,6 +73,43 @@ test('no walkable pocket is sealed off (flood fill for a 40 px enemy)', () => {
         let sealed = 0;
         for (let i = 0; i < free.length; i++) if (free[i] && !seen[i]) sealed++;
         assert.equal(sealed, 0, `${b}/${seed}: ${sealed} cells unreachable`);
+    }
+});
+
+test('the natural edge: the same per seed, inside the field, most of it, and everything inside it', () => {
+    for (const seed of SEEDS) {
+        const b = boundaryOf(seed);
+        assert.deepEqual(boundaryOf(seed), b);
+        let area = 0;
+        for (let i = 0; i < b.radii.length; i++) {
+            const th = (i / b.radii.length) * Math.PI * 2, r = b.radii[i];
+            const x = b.cx + Math.cos(th) * r, y = b.cy + Math.sin(th) * r;
+            assert.ok(x >= 0 && x <= W && y >= 0 && y <= H, `${seed}: edge past the field at ${i}`);
+            assert.ok(r > CENTER_CLEAR + 900, `${seed}: edge too near the centre`);
+            area += (r * r * Math.PI) / b.radii.length;
+        }
+        const share = area / (W * H);
+        assert.ok(share > 0.7 && share < 0.95, `${seed}: ${share.toFixed(2)} of the field`);
+        for (const biome of BIOMES) {
+            const l = generateLayout(biome, seed);
+            assert.deepEqual(l.boundary, b);
+            for (const s of l.solids) assert.ok(insideBoundary(b, s.x, s.y, s.r, EDGE_CLEAR - 1), `${biome}/${seed} solid past the edge`);
+            for (const d of l.decor) assert.ok(insideBoundary(b, d.x, d.y, 0), `${biome}/${seed} decor past the edge`);
+        }
+    }
+    assert.notDeepEqual(boundaryOf(1).radii, boundaryOf(2).radii);
+});
+
+test('resolveCircle keeps a mover inside the edge', () => {
+    const b = boundaryOf(42);
+    const field = new ObstacleField({ solids: [], zones: [], decor: [], boundary: b });
+    for (const th of [0, 1, 2.5, 4, 5.5]) {
+        const R = boundaryRadius(b, th);
+        const r = field.resolveCircle(b.cx + Math.cos(th) * (R + 300), b.cy + Math.sin(th) * (R + 300), 20);
+        assert.ok(r.hit);
+        assert.ok(Math.abs(Math.hypot(r.x - b.cx, r.y - b.cy) - (R - 20)) < 1, `at ${th}`);
+        const inside = field.resolveCircle(b.cx + Math.cos(th) * (R - 100), b.cy + Math.sin(th) * (R - 100), 20);
+        assert.ok(!inside.hit);
     }
 });
 

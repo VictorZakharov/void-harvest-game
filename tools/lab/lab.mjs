@@ -21,7 +21,7 @@ const { values, positionals } = parseArgs({
         frames: { type: 'string', default: '600' },
         rounds: { type: 'string' },
         seed: { type: 'string', default: '4242' },
-        only: { type: 'string', default: 'overview,props,cut,shadow' },
+        only: { type: 'string', default: 'overview,props,edge,cut,shadow' },
         screen: { type: 'string' },
         canary: { type: 'boolean', default: false },
         ab: { type: 'boolean', default: false },

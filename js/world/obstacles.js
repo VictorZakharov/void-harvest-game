@@ -49,8 +49,43 @@ function farFromCenter(x, y, r, clear = CENTER_CLEAR) {
     return Math.sqrt(dx * dx + dy * dy) > clear + r;
 }
 
-function insideEdges(x, y, r) {
-    return x - r > EDGE_CLEAR && x + r < W - EDGE_CLEAR && y - r > EDGE_CLEAR && y + r < H - EDGE_CLEAR;
+/** Samples round the arena's edge (boundaryOf). */
+export const BOUNDARY_SAMPLES = 256;
+
+/**
+ * The arena's edge for a run: a wobbly rounded square round the field's centre, its radius sampled at
+ * BOUNDARY_SAMPLES even angles, never past the field's square (a lake shore, a forest's edge or a canyon's
+ * cliffs in place of a drawn line). The same seed gives the same edge on every peer.
+ * @returns {{cx: number, cy: number, radii: Float32Array}}
+ */
+export function boundaryOf(seed) {
+    const rand = rng((seed ^ 0x51ED270B) >>> 0);
+    const waves = [[2, 70], [3, 120], [4, 90], [5, 70], [7, 45], [11, 25]].map(([k, amp]) => ({ k, a: amp * (0.5 + rand() * 0.5), p: rand() * 6.283 }));
+    const radii = new Float32Array(BOUNDARY_SAMPLES);
+    for (let i = 0; i < BOUNDARY_SAMPLES; i++) {
+        const th = (i / BOUNDARY_SAMPLES) * Math.PI * 2;
+        const c = Math.abs(Math.cos(th)), sn = Math.abs(Math.sin(th));
+        const square = 2000 / Math.pow(c ** 4 + sn ** 4, 0.25); // a rounded square, most of the field
+        let r = square;
+        for (const w of waves) r += w.a * Math.sin(w.k * th + w.p);
+        radii[i] = Math.min(r, (W / 2 - 40) / Math.max(c, sn));
+    }
+    return { cx: CX, cy: CY, radii };
+}
+
+/** The edge's radius at angle `th` (radians), between samples. */
+export function boundaryRadius(b, th) {
+    const n = b.radii.length;
+    let f = (th / (Math.PI * 2)) * n;
+    f = ((f % n) + n) % n;
+    const i = Math.floor(f), t = f - i;
+    return b.radii[i] + (b.radii[(i + 1) % n] - b.radii[i]) * t;
+}
+
+/** Whether a circle at (x, y) of radius r lies inside the edge, `pad` in from it. */
+export function insideBoundary(b, x, y, r, pad = 0) {
+    const dx = x - b.cx, dy = y - b.cy;
+    return Math.sqrt(dx * dx + dy * dy) + r + pad < boundaryRadius(b, Math.atan2(dy, dx));
 }
 
 /**
@@ -61,6 +96,8 @@ function insideEdges(x, y, r) {
  */
 export function generateLayout(biomeId, seed) {
     const rand = rng(seed ^ 0x9E3779B9);
+    const boundary = boundaryOf(seed);
+    const insideEdges = (x, y, r) => insideBoundary(boundary, x, y, r, EDGE_CLEAR);
     const solids = [];
     const zones = [];
     const decor = [];
@@ -111,6 +148,7 @@ export function generateLayout(biomeId, seed) {
     const sprinkle = (count, kinds) => {
         for (let i = 0; i < count; i++) {
             const p = point();
+            if (!insideBoundary(boundary, p.x, p.y, 0, 30)) continue; // none in the lake or under the cliffs
             if (zones.some(z => Math.hypot(z.x - p.x, z.y - p.y) < z.r)) continue; // none on a pit or on ice
             // nor under a solid (a mound inside a pine showed when the pine was cut away)
             if (solids.some(o => Math.hypot(o.x - p.x, o.y - p.y) < o.r + 12)) continue;
@@ -156,10 +194,10 @@ export function generateLayout(biomeId, seed) {
                 tryPlace({ x: c.x + Math.cos(a) * d, y: c.y + Math.sin(a) * d, r: between(20, 26), kind: 'tree', h: stump ? between(18, 30) : between(95, 135), rot: rand() * 6.283, group }, MIN_GAP);
             }
         }
-        sprinkle(260, ['tuft', 'pebble']);
+        sprinkle(380, ['tuft', 'tuft', 'pebble', 'flowers', 'flowers', 'bush', 'log']);
     }
 
-    return { solids, zones, decor };
+    return { solids, zones, decor, boundary };
 }
 
 const CELL = 256;
@@ -173,6 +211,7 @@ export class ObstacleField {
         this.solids = layout.solids;
         this.zones = layout.zones;
         this.decor = layout.decor;
+        this.boundary = layout.boundary || null;
         this.cols = Math.ceil(W / CELL);
         this.rows = Math.ceil(H / CELL);
         this.grid = new Array(this.cols * this.rows);
@@ -216,10 +255,22 @@ export class ObstacleField {
      *   reused object: read it before the next call)
      */
     resolveCircle(x, y, rad) {
-        const list = this._cell(this.grid, x, y);
         const out = this._hit;
         let hit = false;
-        if (!list) { out.x = x; out.y = y; out.hit = false; return out; }
+        // the arena's edge first: back in along the line to the centre
+        const b = this.boundary;
+        if (b) {
+            const dx = x - b.cx, dy = y - b.cy;
+            const d = Math.sqrt(dx * dx + dy * dy);
+            const lim = boundaryRadius(b, Math.atan2(dy, dx)) - rad;
+            if (d > lim && d > 1e-6) {
+                x = b.cx + (dx / d) * lim;
+                y = b.cy + (dy / d) * lim;
+                hit = true;
+            }
+        }
+        const list = this._cell(this.grid, x, y);
+        if (!list) { out.x = x; out.y = y; out.hit = hit; return out; }
         for (let pass = 0; pass < 2; pass++) {
             for (const s of list) {
                 const dx = x - s.x, dy = y - s.y;

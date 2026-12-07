@@ -182,7 +182,8 @@ export class Enemy extends Entity {
 
         // Calculate angle
         if (!this.isDummy) {
-            // Face towards player
+            // Face towards player (moving round an obstacle turns it the way it walks, below)
+            this.prevAngle = this.angle;
             this.angle = Math.atan2(dy, dx);
         }
 
@@ -211,6 +212,16 @@ export class Enemy extends Entity {
             }
             this.vx = ux * currentSpeed;
             this.vy = uy * currentSpeed;
+            // Face the way it walks (round an obstacle that isn't toward the player behind it: it read as
+            // sliding sideways), turned toward it a little a tick, so a steer flicking either way or ending
+            // doesn't snap the body round. Straight at the player it is the player's direction, as before.
+            if (!this.isDummy) {
+                const want = Math.atan2(uy, ux);
+                let diff = want - this.prevAngle;
+                diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+                const step = 0.07 * timeScale; // ~10 rad/s at 144 ticks a second
+                this.angle = this.prevAngle + Math.max(-step, Math.min(step, diff));
+            }
         } else {
             // Stop if too close, not allowed, or is dummy
             if (this.isDummy) {
