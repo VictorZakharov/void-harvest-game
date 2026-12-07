@@ -153,6 +153,39 @@ All through `scripts/cassette/api.mjs` (in Git Bash prefix `MSYS_NO_PATHCONV=1`)
 **Updates:** build, zip (no `media/` needed once approved), upload. An approved game's update goes live after the
 scan with no review; a changed store page waits for review. Roll back with `POST /games/<slug>/builds/<n>/promote`.
 
+**Keep the content answers true.** A build upload never touches the store page, so an update that adds chat, player
+content, an outside host or purchases leaves the page claiming the old answers. Change `contentRating` in the same
+change: `GET /games/<slug>/metadata?view=both`, edit only those fields, `POST /v1/schema/game/validate` (it shows the
+derived age rating), then `PUT /games/<slug>/metadata`. The answer says `pendingReview`; the approved page stays live
+until a reviewer passes the change, and `view=both` shows `live` beside `pending`.
+
+## Checking how the game is doing
+
+All reads, through `scripts/cassette/api.mjs --studio <handle> GET <path>` (nothing here changes the game):
+
+| Path | Gives |
+|---|---|
+| `/games/<slug>/moderation` | `moderation`, `visibility`, `liveBuildId`, `inReview` (open store-page reviews), `actionRequired` |
+| `/games/<slug>/builds`, `/games/<slug>/history` | every build with its scan checks and which is live; what changed the page, when, and what is `held` for review |
+| `/dev/games/<slug>/analytics?range=30d` | plays, players, views, session length, retention, breakdowns by day, device, country, source |
+| `/dev/games/<slug>/events?range=30d` | the game's own `Cassette.track` events |
+| `/dev/games/<slug>/bug-reports?status=all` | what players reported with the bug key (the `read`, `fix` and `dismiss` moves change state; the list doesn't) |
+| `/dev/games/<slug>/health?range=30d`, `/health/issues`, `/health/sessions` | crash-free rate, frame times per build, inferred crash issues, single sessions |
+| `/studios/<handle>/overview`, `/studios/<handle>/earnings` | money, and payout setup |
+
+Public, no key: `https://cassette.gg/v1/games/<slug>/leaderboards`, `/achievements` (with unlock counts),
+`https://cassette.gg/v1/player-reviews?subject=g:<gameId>` (reviews), and the store page's Markdown twin
+`https://cassette.gg/g/<slug>.md`.
+
+Read the numbers with these in mind:
+- **A row needs 5 players.** Countries, sources, retention and custom events stay hidden until 5 different players are
+  behind them, so a new game shows almost nothing.
+- **Your own checks are in the numbers.** Every live browser check (§5, step 4) and test play is a play, a player and a
+  health session, and a headless browser closed by a script ends as a "vanished" crash. Void Harvest's first two days:
+  27 of 33 health sessions were headless Edge at 800×600 on one PC, and the whole 72.7% crash-free rate and both open
+  issues came from them. Before believing a crash rate, group `/health/sessions` by `browser`, `screen` and `gpu`.
+- **Not available from the API:** wishlist, library and follower counts, who the players are, room activity.
+
 ## Traps hit on the way
 
 | Trap | Fix |

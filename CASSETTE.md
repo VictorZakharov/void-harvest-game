@@ -55,7 +55,7 @@ You need a Cassette developer account. Publishing goes through Cassette's publis
 
 **Publishing this or another game:** follow [docs/cassette-publishing.md](docs/cassette-publishing.md), the playbook from Void Harvest's first release: what the human decides, making a build run in Cassette's frame, pairing, store pictures (Codex box art and `scripts/cassette/box-title.mjs` lettering), metadata, the browser check and its expected Cassette-side errors. `scripts/cassette/api.mjs` makes the authorised API calls.
 
-**Published** (2026-12-05): slug `void-harvest`, studio `victorzakharov`, free, rated 7+. Store page: https://cassette.gg/g/void-harvest. Build 1 went into Cassette's listing review with its store media.
+**Published** (2026-12-05): slug `void-harvest`, studio `victorzakharov`, free, rated 7+. Store page: https://cassette.gg/g/void-harvest. The listing passed review the same day (about 2 h 15 min after it was submitted with its store media). Builds 2-10 followed on 2026-12-06, each live once its scan passed, with no review. A change to the store page after approval (copy, pictures, content answers) waits in review while the approved page stays live.
 
 What Cassette's frame needs from the build, and where the build provides it:
 - **No outside hosts.** The frame's CSP allows only Cassette's, so the fonts (Orbitron, Rajdhani) are bundled from `@fontsource` (`js/main.js`) instead of loaded from Google Fonts. `tests/build/builds.test.mjs` fails if the Cassette build asks any other host for anything.
@@ -98,6 +98,8 @@ What Cassette's frame needs from the build, and where the build provides it:
 ### Updates
 
 Run `npm run build:cassette`, zip again, and upload a new build (step 5). It goes live once its scan passes; on an approved game an update needs no review, and the store page keeps its media from the build it was approved with, so an update's zip doesn't need `media/`. To roll back, promote an earlier build: `POST /v1/games/{slug}/builds/{n}/promote`.
+
+**The store page's content answers must follow the build.** An update that changes what players can do with each other (chat, player-made content, a new outside host, purchases) also changes `contentRating` in the metadata, and uploading a build doesn't touch it: the page said "no chat" for a day after party chat shipped (PR #30). `GET /games/void-harvest/metadata`, change the fields, check with `POST /v1/schema/game/validate`, `PUT` it back (see *Checking how the game is doing* in [docs/cassette-publishing.md](docs/cassette-publishing.md)). Chat is declared as `interaction.chat: true`, with a `moderation` statement that names Cassette's own filter, block and report.
 
 When the snapshot format or message set changes in a way old clients can't read (4: the lobby's Ready and chat), raise `PROTOCOL_VERSION` in `js/net/NetSession.js`. Players on different versions then see "That room runs a different version of the game" instead of a broken run.
 
