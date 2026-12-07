@@ -393,22 +393,109 @@ function shardGeo() {
     return mergeGeometries(parts);
 }
 
-function bonesGeo() {
-    const bone = new THREE.Color(0xe6dcc6);
+/**
+ * Bleached remains half sunk in the sand (two crossed sticks and a ball read as a target marker):
+ * variant 0 a whole skeleton (a horned skull, a bowed spine of vertebrae, a ribcage arching out of the
+ * ground both sides), variant 1 scattered bones (the skull, a knobbed thigh bone, two loose ribs). About
+ * 2 across.
+ */
+function bonesGeo(variant) {
+    const bone = new THREE.Color(0xe6dcc4);
+    const shade = new THREE.Color(0xc2b597); // undersides only a little darker: near-black ones read as charred
+    const hole = new THREE.Color(0x3a2e24);
     const parts = [];
-    const rib = (a, len) => {
-        const c = new THREE.CylinderGeometry(0.07, 0.07, len, 5);
-        c.rotateZ(Math.PI / 2);
-        c.rotateY(a);
-        c.translate(0, 0.07, 0);
-        return paint(c, () => bone);
+    const tint = (g, c = bone) => paint(g, (x, y, z, ny) => (ny < -0.5 ? shade : c));
+    const tube = (pts, r, segs = 5) => tint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), segs, r, 5, false));
+    const ball = (x, y, z, r, c = bone) => {
+        const b = new THREE.SphereGeometry(r, 6, 4);
+        b.translate(x, y, z);
+        return tint(b, c);
     };
-    parts.push(rib(0.3, 1.6), rib(-0.9, 1.1));
-    const skull = new THREE.SphereGeometry(0.22, 6, 4);
-    skull.scale(1, 0.8, 1.2);
-    skull.translate(0.75, 0.16, 0.25);
-    parts.push(paint(skull, () => bone));
-    return mergeGeometries(parts);
+    const merged = (g) => mergeGeometries(g.map(q => (q.index ? q.toNonIndexed() : q)));
+    // A steer's skull, snout along +x: a broad brow at the back, a long narrow snout, horns sweeping out
+    // sideways from the brow and turning up at the tips (forward horns read as a crab's pincers).
+    const skull = (x, z, turn, k = 1) => {
+        const g = [];
+        const brow = new THREE.SphereGeometry(0.2, 7, 5);
+        brow.scale(0.9, 0.6, 1.1);
+        g.push(tint(brow));
+        const snout = new THREE.CylinderGeometry(0.11, 0.17, 0.46, 6);
+        snout.rotateZ(-Math.PI / 2);
+        snout.scale(1, 0.55, 1);
+        snout.translate(0.3, -0.02, 0);
+        g.push(tint(snout));
+        for (const side of [-1, 1]) {
+            g.push(tube([[-0.06, 0.05, side * 0.16], [-0.1, 0.1, side * 0.45], [-0.04, 0.22, side * 0.7], [0.08, 0.42, side * 0.78]], 0.065, 8));
+            g.push(ball(0.1, 0.07, side * 0.12, 0.06, hole)); // eye socket
+        }
+        g.push(ball(0.53, 0.0, 0, 0.05, hole)); // nose
+        const m = merged(g);
+        m.scale(k, k, k);
+        m.rotateY(turn);
+        m.translate(x, 0.05, z);
+        return m;
+    };
+    // A long bone from a to b: one big ball head at a, a pair of small knobs at b (two pairs read as a
+    // cartoon dog bone).
+    const longBone = (x0, z0, x1, z1, r = 0.045) => {
+        const dx = x1 - x0, dz = z1 - z0, n = Math.hypot(dx, dz), px = -dz / n, pz = dx / n;
+        const g = [tube([[x0, 0.03, z0], [x1, 0.03, z1]], r, 2)];
+        g.push(ball(x0 - dx / n * 0.05, 0.05, z0 - dz / n * 0.05, r * 2.3));
+        for (const k of [-1, 1]) g.push(ball(x1 + dx / n * 0.02 + px * k * r, 0.03, z1 + dz / n * 0.02 + pz * k * r, r * 1.4));
+        return g;
+    };
+    // Vertebrae with wings out to the sides (balls on a string read as beads or a caterpillar).
+    const spineOf = (n, x0, step, h, into) => {
+        const sp = [];
+        for (let i = 0; i < n; i++) sp.push([x0 - i * step, h + Math.sin(i / Math.max(1, n - 1) * Math.PI) * 0.06, Math.sin(i * 0.6) * 0.03]);
+        into.push(tube(sp, 0.045, n * 2));
+        for (const [x, y, z] of sp) {
+            const v = new THREE.BoxGeometry(0.1, 0.1, 0.1);
+            v.translate(x, y + 0.02, z);
+            into.push(tint(v));
+            into.push(tube([[x, y + 0.02, z - 0.14], [x, y + 0.05, z], [x, y + 0.02, z + 0.14]], 0.025, 2));
+            into.push(tube([[x, y, z], [x - 0.05, y + 0.12, z]], 0.022, 1));
+        }
+        return sp;
+    };
+    if (variant === 0) {
+        // A whole carcass, about two player heights long: a ribcage arching up out of the sand like a
+        // barrel and sweeping back toward the tail (straight ribs at one angle read as a fishbone), a
+        // pelvis, the legs splayed out to the sides, the skull thrown off to one side.
+        const sp = spineOf(10, 0.8, 0.19, 0.04, parts);
+        for (let i = 1; i < 7; i++) {
+            const [x, y] = sp[i], k = 1.05 - (i - 1) * 0.1;
+            for (const side of [-1, 1]) {
+                parts.push(tube([[x, y, 0], [x - 0.02, y + 0.24 * k, side * 0.2 * k], [x - 0.1, y + 0.32 * k, side * 0.46 * k], [x - 0.22, 0.12 * k, side * 0.66 * k], [x - 0.3, -0.06, side * 0.72 * k]], 0.055, 8));
+            }
+        }
+        // the pelvis: two broad wings across the spine near the tail
+        const [px, py] = sp[8];
+        for (const side of [-1, 1]) {
+            const wing = new THREE.SphereGeometry(0.2, 6, 4);
+            wing.scale(0.9, 0.35, 1.3);
+            wing.rotateY(side * 0.5);
+            wing.translate(px, py + 0.04, side * 0.22);
+            parts.push(tint(wing));
+        }
+        // the legs, splayed out from shoulder and hip
+        parts.push(...longBone(0.45, 0.65, 0.75, 1.3, 0.06), ...longBone(0.4, -0.65, 0.6, -1.35, 0.06));
+        parts.push(...longBone(px, 0.45, px - 0.2, 1.15, 0.06), ...longBone(px - 0.05, -0.45, px - 0.4, -1.1, 0.06));
+        parts.push(skull(1.35, 0.3, 0.5, 1.1));
+    } else {
+        // Scattered, at the same size as the whole carcass's bones: the skull, a leg bone, a few
+        // vertebrae still strung together and two loose ribs, close together.
+        parts.push(skull(0.35, -0.25, 2.4, 0.95));
+        parts.push(...longBone(-0.55, 0.3, -0.05, 0.5));
+        for (const [x, z] of [[-0.1, 0.05], [-0.3, -0.05], [-0.15, -0.25]]) {
+            const v = new THREE.DodecahedronGeometry(0.09);
+            v.translate(x, 0.04, z);
+            parts.push(tint(v));
+        }
+        parts.push(tube([[-0.55, 0.0, -0.2], [-0.4, 0.07, -0.42], [-0.1, 0.03, -0.5]], 0.04, 6));
+        parts.push(tube([[0.3, 0.0, 0.35], [0.5, 0.07, 0.25], [0.6, 0.02, 0.02]], 0.04, 6));
+    }
+    return merged(parts);
 }
 
 /**
@@ -701,7 +788,7 @@ function kinds(biomeId) {
         out.mesa = { geos: [mesaGeo(21), mesaGeo(22)], mat: rough(), solid: true, place: s => [s.r * 1.25, s.h * 0.95, s.r * 1.25] }; // the butte's foot meets the collision circle; a little lower than wide (as tall read as a block)
         out.rock = { geos: [boulderGeo(23, RED_ROCK), boulderGeo(24, RED_ROCK), boulderGeo(25, RED_ROCK)], mat: rough(), solid: true, place: s => [s.r, s.r, s.r] };
         out.cactus = { geos: [cactusGeo()], mat: rough(), solid: true, place: s => [s.h, s.h, s.h] }; // trunk radius 0.1 of its height: 7-12 inside the 16 it blocks
-        out.bones = { geos: [bonesGeo()], mat: plain(), place: d => [22 * d.s, 22 * d.s, 22 * d.s] };
+        out.bones = { geos: [bonesGeo(0), bonesGeo(1)], mat: plain(), place: d => [34 * d.s, 34 * d.s, 34 * d.s] };
         out.pebble = { geos: [pebbleGeo(0x9b7a55)], mat: plain(), place: d => [7 * d.s, 7 * d.s, 7 * d.s] };
         out.quicksand = { geos: [pitGeo(5)], mat: quicksandMaterial(TextureGenerator.generateGroundMaps('desert')), zone: true };
     } else {
