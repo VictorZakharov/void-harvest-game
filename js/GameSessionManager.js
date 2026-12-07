@@ -9,6 +9,7 @@ import { warmUpShaders, prepareWarmupSamples } from './ShaderWarmup.js';
 import { canvasRect } from './ui/canvasRect.js';
 import { generateLayout, ObstacleField, setActiveField, newSeed } from './world/obstacles.js';
 import { ObstacleView } from './world/ObstacleView.js';
+import { GrassField } from './world/GrassField.js';
 
 /** Removes the run's obstacles (both reset paths call this). */
 export function clearObstacles(game) {
@@ -314,6 +315,8 @@ export class GameSessionManager {
         setActiveField(game.obstacleField);
         if (!game.obstacleView) game.obstacleView = new ObstacleView(game.scene);
         game.obstacleView.build(game.currentBiome.id, layout);
+        if (!game.grassField) game.grassField = new GrassField(game.scene);
+        game.grassField.build(game.currentBiome.id, game.obstacleField);
     }
 
     applyBiomeVisuals() {

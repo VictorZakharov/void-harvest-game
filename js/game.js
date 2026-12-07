@@ -738,6 +738,8 @@ export class Game {
 
     // Cut props away between the camera and the players this screen steers
     if (this.obstacleView) this.obstacleView.update(this.net ? [this.player] : this.players);
+    // Real grass round the players, as far as their light reaches (the plains)
+    if (this.grassField) this.grassField.update(this.net ? [this.player] : this.players);
 
     // Calculate animation delta (0 if paused/frozen)
     const animDelta = (this.state === 'playing' ? this.timeScale * this.timeDilation : 0) * dt;
