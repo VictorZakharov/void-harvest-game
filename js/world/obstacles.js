@@ -69,9 +69,9 @@ export function generateLayout(biomeId, seed) {
     /** Places a solid if it keeps the gap rule; group members may sit closer. */
     const tryPlace = (s, groupGap = MIN_GAP) => {
         if (!insideEdges(s.x, s.y, s.r) || !farFromCenter(s.x, s.y, s.r)) return false;
-        // Nothing stands in a quicksand pit (pines may stand on ice)
+        // Nothing stands in a quicksand pit or on a frozen pond (a pine or rock in the middle of a pond made no sense)
         for (const z of zones) {
-            if (z.kind === 'quicksand' && Math.hypot(z.x - s.x, z.y - s.y) < z.r + s.r + 20) return false;
+            if (Math.hypot(z.x - s.x, z.y - s.y) < z.r + s.r + 20) return false;
         }
         for (const o of solids) {
             const gap = (o.group !== undefined && o.group === s.group) ? groupGap : MIN_GAP;
@@ -111,7 +111,7 @@ export function generateLayout(biomeId, seed) {
     const sprinkle = (count, kinds) => {
         for (let i = 0; i < count; i++) {
             const p = point();
-            if (zones.some(z => z.kind === 'quicksand' && Math.hypot(z.x - p.x, z.y - p.y) < z.r)) continue;
+            if (zones.some(z => Math.hypot(z.x - p.x, z.y - p.y) < z.r)) continue; // none on a pit or on ice
             // nor under a solid (a mound inside a pine showed when the pine was cut away)
             if (solids.some(o => Math.hypot(o.x - p.x, o.y - p.y) < o.r + 12)) continue;
             decor.push({ x: p.x, y: p.y, kind: kinds[Math.floor(rand() * kinds.length)], s: between(0.7, 1.4), rot: rand() * Math.PI * 2 });
@@ -120,7 +120,7 @@ export function generateLayout(biomeId, seed) {
 
     let group = 0;
     if (biomeId === 'snow') {
-        // Ice first so solids may stand on its edges.
+        // Ice first, so the solids placed after keep off it.
         zone(12, 'ice', 120, 230); // (up to 320 covered half the screen and read as a tiled floor)
         scatter(26, () => ({ ...point(), r: between(42, 80), kind: 'boulder', h: 0, rot: rand() * 6.283, snow: true }));
         // Groves of snowy pines: a few trunks close together.

@@ -25,6 +25,17 @@ test('each biome has its own props and zones', () => {
     for (const b of BIOMES) assert.ok(generateLayout(b, 42).solids.length >= 25, b);
 });
 
+test('nothing stands or lies in a pond or a pit, nor decor under a prop', () => {
+    for (const b of BIOMES) for (const seed of SEEDS) {
+        const { solids, zones, decor } = generateLayout(b, seed);
+        for (const z of zones) {
+            for (const s of solids) assert.ok(Math.hypot(z.x - s.x, z.y - s.y) >= z.r + s.r, `${b}/${seed}: a ${s.kind} in a ${z.kind}`);
+            for (const d of decor) assert.ok(Math.hypot(z.x - d.x, z.y - d.y) >= z.r, `${b}/${seed}: ${d.kind} in a ${z.kind}`);
+        }
+        for (const s of solids) for (const d of decor) assert.ok(Math.hypot(s.x - d.x, s.y - d.y) >= s.r, `${b}/${seed}: ${d.kind} under a ${s.kind}`);
+    }
+});
+
 test('the spawn centre and the edges stay clear', () => {
     for (const b of BIOMES) for (const seed of SEEDS) {
         for (const s of generateLayout(b, seed).solids) {

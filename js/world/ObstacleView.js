@@ -412,55 +412,111 @@ function bonesGeo() {
 }
 
 /**
- * An ice sheet, radius about 1, flat on the ground: plates of pale blue ice of a few shades on a sheet of
- * dark ice that shows through thin cracks between them and rims the whole, its edge ragged. Rings shaded from the middle out read as a
- * pond's depth.
+ * An ice sheet, radius about 1, flat on the ground: one smooth sheet with a ragged edge, its look all in
+ * iceTexture (plates with dark gaps between them read as broken paving, not ice). UVs are planar, so each
+ * instance's turn shows the texture a different way round.
  */
 function iceGeo(seed) {
-    const rand = rng(seed);
-    // bluer than the snow ground's pale patches, so the hazard's edge reads apart from them
-    const shades = [0xa4d4ea, 0x98cde6, 0xacd8ec, 0x92c8e4].map(c => new THREE.Color(c)); // close shades: one sheet, not stained glass
-    const under = new THREE.Color(0x5a8cab); // the deeper ice seen through the cracks, one sheet under the plates (darker read as grout)
-    const rings = [[0, 0.34, 4], [0.34, 0.68, 8], [0.68, 1, 13]];
-    const gap = 0.006;
-    const pos = [], col = [];
-    // every crack between rings ragged too (round ones read as a dartboard)
-    const edge = (r, a) => (r >= 1 ? 0.9 + hash3(Math.cos(a) * 9, seed, Math.sin(a) * 9) * 0.18 : r * (0.82 + hash3(Math.cos(a) * 5, r * 7, Math.sin(a) * 5) * 0.36));
-    rings.forEach(([r0, r1, n], ri) => {
-        const off = rand() * Math.PI * 2;
-        const cuts = Array.from({ length: n + 1 }, (_, j) => off + ((j + (j % n ? (rand() - 0.5) * 0.5 : 0)) / n) * Math.PI * 2);
-        for (let j = 0; j < n; j++) {
-            const a0 = cuts[j], a1 = cuts[j + 1];
-            // the plate's outline: along its inner arc, then back along its outer one
-            const pts = [];
-            const steps = ri === 2 ? 3 : 2;
-            for (let k = 0; k <= steps; k++) { const a = a0 + (a1 - a0) * k / steps; const r = edge(r0, a); if (r > 0 || k === 0) pts.push([Math.cos(a) * r, Math.sin(a) * r]); }
-            for (let k = steps; k >= 0; k--) { const a = a0 + (a1 - a0) * k / steps; const r = edge(r1, a); pts.push([Math.cos(a) * r, Math.sin(a) * r]); }
-            const cx = pts.reduce((m, p) => m + p[0], 0) / pts.length, cz = pts.reduce((m, p) => m + p[1], 0) / pts.length;
-            // shrink toward its middle by a crack's width
-            const sp = pts.map(([x, z]) => { const d = Math.hypot(x - cx, z - cz) || 1; const k = Math.max(0, 1 - gap / d); return [cx + (x - cx) * k, cz + (z - cz) * k]; });
-            const c = shades[Math.floor(rand() * shades.length)];
-            for (let k = 0; k < sp.length; k++) {
-                const p0 = sp[k], p1 = sp[(k + 1) % sp.length];
-                pos.push(cx, 1, cz, p0[0], 1, p0[1], p1[0], 1, p1[1]); // wound to face up; a unit over the dark sheet (0.15 z-fought it)
-                for (let v = 0; v < 3; v++) col.push(c.r, c.g, c.b);
-            }
+    const segs = 40;
+    const edge = (a) => 0.9 + hash3(Math.cos(a) * 9, seed, Math.sin(a) * 9) * 0.18;
+    const pos = [], uv = [];
+    const rings = [0, 0.5, 0.85, 1];
+    const at = (k, i) => {
+        const a = (i / segs) * Math.PI * 2, r = rings[k] * edge(a);
+        return [Math.cos(a) * r, Math.sin(a) * r];
+    };
+    const vert = (k, i) => {
+        const [x, z] = at(k, i);
+        pos.push(x, 0, z);
+        uv.push(x * 0.5 + 0.5, 0.5 - z * 0.5);
+    };
+    for (let k = 0; k < rings.length - 1; k++) {
+        for (let i = 0; i < segs; i++) {
+            if (k > 0) { vert(k, i); vert(k, i + 1); vert(k + 1, i + 1); } // wound to face up
+            vert(k, i); vert(k + 1, i + 1); vert(k + 1, i);
         }
-    });
-    // the sheet under the plates, a touch wider: the cracks show dark ice, and the hazard has one outline
-    const n = 48;
-    for (let i = 0; i < n; i++) {
-        const a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2;
-        const r0 = edge(1, a0) + 0.03, r1 = edge(1, a1) + 0.03;
-        pos.push(0, 0, 0, Math.cos(a0) * r0, 0, Math.sin(a0) * r0, Math.cos(a1) * r1, 0, Math.sin(a1) * r1);
-        for (let v = 0; v < 3; v++) col.push(under.r, under.g, under.b);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     return g;
+}
+
+/**
+ * A frozen pond's face, painted once: deep blue-green where the ice is thick, paler toward a frosted rim,
+ * cloudy patches and a few trapped bubbles, white hairline cracks (fractured ice turns white along the
+ * break) with a faint frosted halo, and fine skate-like scratches.
+ */
+function iceTexture() {
+    const size = 512, c = document.createElement('canvas');
+    c.width = c.height = size;
+    const ctx = c.getContext('2d');
+    const rand = rng(77);
+    const mid = size / 2;
+    const deep = ctx.createRadialGradient(mid, mid, 0, mid, mid, mid);
+    deep.addColorStop(0, '#2f6f8f');
+    deep.addColorStop(0.55, '#4a8fb0');
+    deep.addColorStop(0.82, '#86bfd8');
+    deep.addColorStop(0.93, '#cfe8f3');
+    deep.addColorStop(1, '#eef7fb');
+    ctx.fillStyle = deep;
+    ctx.fillRect(0, 0, size, size);
+    // cloudy frost and darker deep patches
+    for (let i = 0; i < 26; i++) {
+        const x = rand() * size, y = rand() * size, r = 20 + rand() * 70, light = rand() < 0.6;
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, light ? 'rgba(220,240,250,0.22)' : 'rgba(20,60,90,0.25)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    // scratches
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(235,248,255,0.12)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 0; i < 160; i++) {
+        const x = rand() * size, y = rand() * size, a = rand() * Math.PI, l = 10 + rand() * 40;
+        ctx.moveTo(x, y);
+        ctx.quadraticCurveTo(x + Math.cos(a) * l * 0.5 + (rand() - 0.5) * 8, y + Math.sin(a) * l * 0.5 + (rand() - 0.5) * 8, x + Math.cos(a) * l, y + Math.sin(a) * l);
+    }
+    ctx.stroke();
+    // cracks: jagged runs from inside the sheet, branching; a frosted halo, then the white line
+    const runs = [];
+    const crack = (x, y, a, len, depth) => {
+        const pts = [[x, y]];
+        for (let d = 0; d < len; d += 6 + rand() * 8) {
+            a += (rand() - 0.5) * 0.7;
+            x += Math.cos(a) * 9; y += Math.sin(a) * 9;
+            pts.push([x, y]);
+            if (depth < 2 && rand() < 0.07) crack(x, y, a + (rand() < 0.5 ? 1 : -1) * (0.6 + rand() * 0.6), len * 0.4, depth + 1);
+        }
+        runs.push({ pts, w: depth === 0 ? 1.8 : depth === 1 ? 1.1 : 0.7 });
+    };
+    for (let i = 0; i < 7; i++) {
+        const a = rand() * Math.PI * 2, r = rand() * 60;
+        crack(mid + Math.cos(a) * r, mid + Math.sin(a) * r, a + (rand() - 0.5) * 0.8, 120 + rand() * 120, 0);
+    }
+    for (const [style, extra] of [['rgba(225,242,252,0.18)', 4], ['rgba(245,252,255,0.85)', 0]]) {
+        ctx.strokeStyle = style;
+        for (const r of runs) {
+            ctx.lineWidth = r.w + extra;
+            ctx.beginPath();
+            r.pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+            ctx.stroke();
+        }
+    }
+    // trapped bubbles
+    for (let i = 0; i < 40; i++) {
+        const x = mid + (rand() - 0.5) * size * 0.7, y = mid + (rand() - 0.5) * size * 0.7, r = 1 + rand() * 2.5;
+        ctx.fillStyle = 'rgba(240,250,255,0.5)';
+        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    return t;
 }
 
 /**
@@ -639,7 +695,8 @@ function kinds(biomeId) {
         out.pine = { geos: [pineGeo()], mat: rough(), solid: true, place: s => [s.r * 2.3, s.h, s.r * 2.3] };
         out.mound = { geos: [moundGeo()], mat: plain(), place: d => [28 * d.s, 28 * d.s, 22 * d.s] };
         out.shard = { geos: [shardGeo()], mat: plain({ roughness: 0.3 }), place: d => [18 * d.s, 15 * d.s, 18 * d.s] };
-        out.ice = { geos: [iceGeo(3)], mat: plain({ roughness: 0.45, metalness: 0, flatShading: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), zone: true };
+        // smooth and glossy: the cursor light glints off it, as off ice
+        out.ice = { geos: [iceGeo(3)], mat: new THREE.MeshStandardMaterial({ map: iceTexture(), roughness: 0.3 /* 0.12 blew the glint out into a glowing blob */, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), zone: true };
     } else if (biomeId === 'desert') {
         out.mesa = { geos: [mesaGeo(21), mesaGeo(22)], mat: rough(), solid: true, place: s => [s.r * 1.25, s.h * 0.95, s.r * 1.25] }; // the butte's foot meets the collision circle; a little lower than wide (as tall read as a block)
         out.rock = { geos: [boulderGeo(23, RED_ROCK), boulderGeo(24, RED_ROCK), boulderGeo(25, RED_ROCK)], mat: rough(), solid: true, place: s => [s.r, s.r, s.r] };

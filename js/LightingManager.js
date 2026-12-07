@@ -49,6 +49,10 @@ export class LightingManager {
         // 3000) the bias above came to about 76 world units 400 out, so a prop's lower part cast nothing and
         // its shadow began well away from its foot. Nothing is within 30 of the light (it hangs 300 up).
         this.cursorLight.shadow.camera.near = 30;
+        // Soft-edged props' shadows: three's PCF blurs over `radius` texels (1 drew them hard-edged), and a
+        // little light still reaches into them (at full strength they were solid black)
+        this.cursorLight.shadow.radius = 5;
+        this.cursorLight.shadow.intensity = 0.85;
         this.scene.add(this.cursorLight);
         this.cursorLight.target.position.set(0, 0, 0);
         this.scene.add(this.cursorLight.target);
@@ -67,6 +71,8 @@ export class LightingManager {
         this.p2Light.castShadow = true;
         this.p2Light.shadow.mapSize.width = 1024; // Lower res for secondary light
         this.p2Light.shadow.mapSize.height = 1024;
+        this.p2Light.shadow.radius = 3; // half the map's texels: about the cursor light's softness
+        this.p2Light.shadow.intensity = 0.85;
         this.p2Light.shadow.bias = -0.0005;
         this.p2Light.shadow.normalBias = 1;
         this.p2Light.shadow.camera.near = 30; // as the cursor light's: a bias that reaches tens of units at 0.5

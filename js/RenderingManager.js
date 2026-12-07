@@ -90,7 +90,7 @@ export class RenderingManager {
         /* global __DEV__ */
         this.renderer.debug.checkShaderErrors = typeof __DEV__ === 'undefined' || __DEV__;
         this.renderer.shadowMap.enabled = true;
-        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        this.renderer.shadowMap.type = THREE.PCFShadowMap; // (three r182 turns PCFSoft into this anyway, with a warning; its blur is each light's shadow.radius)
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
         this.renderer.toneMappingExposure = 1.15;
 
