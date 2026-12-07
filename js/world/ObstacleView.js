@@ -470,6 +470,38 @@ function logGeo() {
     return mergeGeometries(parts);
 }
 
+/**
+ * Reeds, height 1: a dozen slender leaves in muted olive and straw, leaning a little out, and two or three
+ * cattails on stems (the meadow's bright tufts at the water's edge read as lime cut-outs, apart from the lake).
+ */
+function reedGeo(seed) {
+    const rand = rng(seed);
+    const greens = [0x5a6a34, 0x6b7440, 0x4c5a2e, 0x857a4a].map(c => new THREE.Color(c));
+    const brown = new THREE.Color(0x4a3320), stemC = new THREE.Color(0x5d6638);
+    const parts = [];
+    for (let i = 0; i < 12; i++) {
+        const a = rand() * Math.PI * 2, d = rand() * 0.18, h = 0.55 + rand() * 0.45;
+        const leaf = new THREE.ConeGeometry(0.035, h, 3);
+        leaf.translate(0, h / 2, 0);
+        leaf.rotateZ((rand() - 0.5) * 0.5);
+        leaf.rotateX((rand() - 0.5) * 0.5);
+        leaf.translate(Math.cos(a) * d, 0, Math.sin(a) * d);
+        const c = greens[i % greens.length];
+        parts.push(paint(leaf, (x, y) => c.clone().multiplyScalar(0.7 + y * 0.35)));
+    }
+    const n = 2 + Math.floor(rand() * 2);
+    for (let i = 0; i < n; i++) {
+        const a = rand() * Math.PI * 2, d = rand() * 0.12, h = 0.85 + rand() * 0.3;
+        const st = new THREE.CylinderGeometry(0.012, 0.016, h, 3);
+        st.translate(Math.cos(a) * d, h / 2, Math.sin(a) * d);
+        parts.push(paint(st, () => stemC));
+        const head = new THREE.CylinderGeometry(0.035, 0.035, 0.16, 5);
+        head.translate(Math.cos(a) * d, h - 0.05, Math.sin(a) * d);
+        parts.push(paint(head, () => brown));
+    }
+    return mergeGeometries(parts);
+}
+
 function pebbleGeo(color) {
     const g = new THREE.DodecahedronGeometry(1, 0);
     g.scale(1, 0.55, 0.8);
@@ -875,6 +907,82 @@ function cutAway(mat) {
     return mat;
 }
 
+/**
+ * The lake shore's ground, a 256-px tile that repeats without a seam: mud mottled wetter and drier, sandy
+ * streaks, scattered pebbles with a lit top, small dark stones and a few drowned grass blades (one flat colour
+ * read as a painted road).
+ */
+function shoreTexture() {
+    const size = 256;
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = size;
+    const ctx = cv.getContext('2d');
+    const rand = rng(77);
+    ctx.fillStyle = '#4b3d2b';
+    ctx.fillRect(0, 0, size, size);
+    // every mark drawn again across each edge it crosses
+    const wrap = (x, y, r, draw) => {
+        for (const ox of [-size, 0, size]) for (const oy of [-size, 0, size]) {
+            if (x + ox + r < 0 || x + ox - r > size || y + oy + r < 0 || y + oy - r > size) continue;
+            draw(x + ox, y + oy);
+        }
+    };
+    const blob = (n, rMin, rMax, colors, alpha) => {
+        for (let k = 0; k < n; k++) {
+            const x = rand() * size, y = rand() * size, r = rMin + rand() * (rMax - rMin), sq = 0.5 + rand() * 0.6, a = rand() * Math.PI;
+            const c = colors[Math.floor(rand() * colors.length)];
+            wrap(x, y, r, (px, py) => {
+                const g = ctx.createRadialGradient(px, py, 0, px, py, r);
+                g.addColorStop(0, c.replace('A', alpha));
+                g.addColorStop(1, c.replace('A', 0));
+                ctx.fillStyle = g;
+                ctx.beginPath();
+                ctx.ellipse(px, py, r, r * sq, a, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        }
+    };
+    blob(26, 20, 60, ['rgba(34,27,19,A)', 'rgba(40,32,22,A)'], 0.55); // wet, darker
+    blob(18, 15, 45, ['rgba(120,100,70,A)', 'rgba(104,88,62,A)'], 0.4); // drier, sandy
+    // sandy streaks left by the water, all roughly one way
+    ctx.lineCap = 'round';
+    for (let k = 0; k < 70; k++) {
+        const x = rand() * size, y = rand() * size, len = 8 + rand() * 26, a = 0.3 + (rand() - 0.5) * 0.5;
+        ctx.strokeStyle = rand() < 0.5 ? 'rgba(130,112,80,0.25)' : 'rgba(30,24,17,0.3)';
+        ctx.lineWidth = 1 + rand() * 2;
+        wrap(x, y, len, (px, py) => { ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + Math.cos(a) * len, py + Math.sin(a) * len); ctx.stroke(); });
+    }
+    // pebbles: a shadowed body, a lit top
+    // gathered in gravel patches, not sprinkled evenly (an even sprinkle read as polka dots)
+    const patches = Array.from({ length: 7 }, () => [rand() * size, rand() * size, 10 + rand() * 22]);
+    for (let k = 0; k < 90; k++) {
+        const [cx, cy, spread] = patches[k % patches.length], d = spread * Math.sqrt(rand()), da = rand() * Math.PI * 2;
+        const x = (cx + Math.cos(da) * d + size) % size, y = (cy + Math.sin(da) * d + size) % size, r = 0.8 + rand() * rand() * 3.5;
+        const tone = 58 + Math.floor(rand() * 50), warm = Math.floor(rand() * 16);
+        wrap(x, y, r + 2, (px, py) => {
+            ctx.fillStyle = 'rgba(20,16,12,0.5)';
+            ctx.beginPath(); ctx.ellipse(px + 0.8, py + 0.8, r, r * 0.75, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = `rgb(${tone + warm},${tone + warm / 2},${tone - 6})`;
+            ctx.beginPath(); ctx.ellipse(px, py, r, r * 0.75, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = 'rgba(255,250,235,0.12)';
+            ctx.beginPath(); ctx.ellipse(px - r * 0.3, py - r * 0.3, r * 0.45, r * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+        });
+    }
+    // drowned grass blades
+    for (let k = 0; k < 90; k++) {
+        const x = rand() * size, y = rand() * size, a = rand() * Math.PI * 2, len = 3 + rand() * 6;
+        ctx.strokeStyle = rand() < 0.5 ? 'rgba(70,90,40,0.6)' : 'rgba(46,62,30,0.6)';
+        ctx.lineWidth = 1;
+        wrap(x, y, len, (px, py) => { ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + Math.cos(a) * len, py + Math.sin(a) * len); ctx.stroke(); });
+    }
+    const t = new THREE.CanvasTexture(cv);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(10000 / 260, 10000 / 260); // a tile every 260 units (the band's UVs are the ground plane's)
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    return t;
+}
+
 /** Ripples for the lake: a tiling normal map from a few crossing waves (whole cycles a tile, so no seam). */
 function rippleTexture() {
     const size = 128;
@@ -1069,11 +1177,17 @@ function edgeMeshes(biomeId, b) {
             const th = thAt(i), c = Math.cos(th), sn = Math.sin(th);
             return 0.35 + 1.4 * valueNoise3(c * 3 + 7, sn * 3, 1.5, 11) + 0.5 * (valueNoise3(c * 11, sn * 11 + 3, 2.5, 12) - 0.5);
         };
-        const shore = [[124, 0x2e4624, 0], [80, 0x2c4422, 0.5], [44, 0x3a3122, 0.85], [16, 0x262016, 1], [0, 0x1b1812, 1]];
-        mesh(edgeBand(b, shore.map(() => -26), (i, j) => [0.9, shore[j][1], shore[j][2], -shore[j][0] * Math.max(0.2, swell(i)) + 8]),
-            new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 0.6, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { order: 1 });
+        // (colours here tint the shore's texture: green-grey where it meets the grass, darker as it gets wetter,
+        // and patchy along the shore so no stretch matches the next)
+        const shore = [[124, 0x9ab07a, 0], [80, 0x9aa47e, 0.55], [44, 0xffffff, 0.9], [16, 0xb4aa98, 1], [0, 0x7a7068, 1]];
+        const tint = new THREE.Color();
+        mesh(edgeBand(b, shore.map(() => -26), (i, j) => {
+            const th = thAt(i), v = valueNoise3(Math.cos(th) * 14, Math.sin(th) * 14, j * 0.7, 21);
+            tint.set(shore[j][1]).multiplyScalar(0.8 + v * 0.4);
+            return [0.9, tint.getHex(), shore[j][2], -shore[j][0] * Math.max(0.2, swell(i)) + 8];
+        }), new THREE.MeshStandardMaterial({ map: shoreTexture(), vertexColors: true, transparent: true, depthWrite: false, roughness: 0.7, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { order: 1 });
         // where the water laps: a faint pale wet line along the water's edge
-        mesh(edgeBand(b, [-19, -14, -6], (i, j) => [1.5, 0x8c9a92, [0, 0.28, 0][j]]),
+        mesh(edgeBand(b, [-19, -14, -6], (i, j) => [1.5, 0x8c9a92, [0, 0.36 * THREE.MathUtils.smoothstep(valueNoise3(Math.cos(thAt(i)) * 20, Math.sin(thAt(i)) * 20, 0.5, 31), 0.3, 0.7), 0][j]]), // broken in places
             new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 0.4, metalness: 0 }), { order: 2 });
         const ripple = rippleTexture();
         // dark night water (lighter teal glowed brighter than the lit grass)
@@ -1086,9 +1200,10 @@ function edgeMeshes(biomeId, b) {
         mesh(water, wmat);
         // reeds in clumps (one stalk at a time along the bank read as a picket line)
         let clump = 0, inClump = 0;
-        along(tuftGeo(), cutAway(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, flatShading: true, color: new THREE.Color(1.4, 1.35, 1.05) })), 520, /* the props' dim fill: unlit sides read as black spikes */ () => {
-            const h = 24 + rand() * 22;
-            return [-34 + rand() * 40, 0, 10 + rand() * 6, h, 10 + rand() * 6];
+        along(reedGeo(9), cutAway(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, flatShading: true })), 520, /* the props' dim fill: unlit sides read as black spikes */ () => {
+            // standing in the shallows and the wet mud, their feet under the water line
+            const h = 34 + rand() * 30, w = 24 + rand() * 16;
+            return [-26 + rand() * 50, 0, w, h, w];
         }, false, () => {
             if (inClump-- <= 0) { clump = rand() * Math.PI * 2; inClump = 5 + Math.floor(rand() * 8); }
             return clump + (rand() - 0.5) * 0.03;
