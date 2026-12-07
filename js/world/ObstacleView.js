@@ -1087,6 +1087,8 @@ function groundSkin(biomeId, extra = {}) {
  * itself (ObstacleField.resolveCircle).
  * @returns {THREE.Object3D[]}
  */
+const lapTime = { value: 0 };
+
 function edgeMeshes(biomeId, b) {
     const rough = () => cutAway(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, flatShading: true }));
     const out = [];
@@ -1217,6 +1219,42 @@ function edgeMeshes(biomeId, b) {
         // a soft sheen, not sparks: sharp ripples under a glossy surface glittered white over the bloom
         const wmat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0, normalMap: ripple, normalScale: new THREE.Vector2(0.06, 0.06) }); /* paler read as half frozen; glossier threw a white glare */ /* 0.55 and 0.12 left a pale sheen along the bank */ // (0.42 still threw white cloud-like blotches)
         wmat.userData.ripple = true;
+        // how far each vertex is out from the water's edge, for the lapping lines
+        {
+            const offs = [-16, 20, 70, 160, 360, 900, 6000], mult = [0, 0, 0.5, 1, 1, 1, 0], n = b.radii.length;
+            const fromEdge = new Float32Array(offs.length * n);
+            for (let j = 0; j < offs.length; j++) for (let i = 0; i < n; i++) fromEdge[j * n + i] = Math.max(0, offs[j] - offs[0] - spit(i) * mult[j]);
+            water.setAttribute('fromEdge', new THREE.BufferAttribute(fromEdge, 1));
+        }
+        // Lapping at the shore, as in the references: a wet lip right at the edge, then a few faint ripple lines
+        // that travel slowly out and fade within a few strides. They lighten the water's own colour, so they show
+        // only where light falls on them (a line glowing in the dark was a complaint once already).
+        wmat.onBeforeCompile = (shader) => {
+            shader.uniforms.uLapTime = lapTime;
+            shader.vertexShader = `attribute float fromEdge;
+varying float vFromEdge;
+varying vec2 vLapXZ;
+${shader.vertexShader}`.replace(
+                '#include <begin_vertex>', `#include <begin_vertex>
+                vFromEdge = fromEdge;
+                vLapXZ = (modelMatrix * vec4(position, 1.0)).xz;`);
+            shader.fragmentShader = `uniform float uLapTime;
+varying float vFromEdge;
+varying vec2 vLapXZ;
+${shader.fragmentShader}`.replace(
+                '#include <color_fragment>', `#include <color_fragment>
+                {
+                    float d = vFromEdge;
+                    float wob = sin(vLapXZ.x * 0.045 + sin(vLapXZ.y * 0.06) * 2.0) * 3.0; // lines not parallel to the edge everywhere
+                    float f = fract((d + wob - uLapTime * 5.0) / 19.0);
+                    float line = smoothstep(0.0, 0.06, f) * (1.0 - smoothstep(0.06, 0.2, f));
+                    float fade = 1.0 - smoothstep(2.0, 34.0, d);
+                    float broken = smoothstep(0.2, 0.8, 0.5 + 0.5 * sin(vLapXZ.x * 0.23 - vLapXZ.y * 0.19 + uLapTime * 0.4) * sin(vLapXZ.x * 0.071 + vLapXZ.y * 0.083)); // short pieces, not rings
+                    float lip = 1.0 - smoothstep(0.0, 5.0, d);
+                    diffuseColor.rgb += vec3(0.04, 0.05, 0.055) * line * fade * broken + vec3(0.035, 0.035, 0.03) * lip;
+                }`);
+        };
+        wmat.customProgramCacheKey = () => 'vh-lake-lap';
         mesh(water, wmat);
         // stones washed up along the waterline, a few at a time
         let sClump = 0, sLeft = 0;
@@ -1430,6 +1468,7 @@ export class ObstacleView {
             const mt = child.material;
             if (mt && mt.userData && mt.userData.ripple) mt.normalMap.offset.set(now * 0.02, now * 0.013);
         }
+        lapTime.value = now % 380; // a whole number of lapping cycles (19 / 5 s), so the wrap doesn't jump
         let n = 0;
         for (const pl of players || []) {
             if (n >= 2) break;
