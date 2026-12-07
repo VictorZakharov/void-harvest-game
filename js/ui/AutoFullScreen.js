@@ -19,6 +19,8 @@
 // and the browser then leaves on Esc held; elsewhere (Firefox, a phone's back
 // gesture) leaving full screen unasked counts as the Esc.
 
+import { isAutomated } from '../automation.js';
+
 export const COOKIE = 'void-harvest-auto-full-screen';
 export const PROMPT_MS = 10000;
 const ACTIVATING = ['pointerdown', 'pointerup', 'keydown'];
@@ -41,7 +43,7 @@ function wanted() {
     if (readCookie()) return false;
     const q = new URLSearchParams(location.search).get('fullscreen');
     if (q === '1') return true;
-    return !navigator.webdriver && q !== '0';
+    return !isAutomated() && q !== '0';
 }
 
 function prompt() {

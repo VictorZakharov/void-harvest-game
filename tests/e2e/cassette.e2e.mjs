@@ -120,8 +120,13 @@ after(async () => {
     }
 });
 
-/** A fresh page of the Cassette build; `signedIn` sets who the stand-in says is playing. */
-async function open({ signedIn = true, rooms = false } = {}) {
+/**
+ * A fresh page of the Cassette build; `signedIn` sets who the stand-in says is playing.
+ * Playwright's browser says navigator.webdriver is true, which makes the game name its one section `auto`
+ * (js/cassette/CassetteProgress.js). So a page is a player's, with webdriver false, unless it asks to be
+ * `automated`: the tests of the section names above then see the names a player's Cassette gets.
+ */
+async function open({ signedIn = true, rooms = false, automated = false } = {}) {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const errors = [];
     await ctx.route('https://cassette.gg/**', (route) => route.request().url().endsWith('/sdk/v2-shim.js')
@@ -129,6 +134,7 @@ async function open({ signedIn = true, rooms = false } = {}) {
         : route.abort());
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errors.push(String(e)));
+    if (!automated) await page.addInitScript(() => Object.defineProperty(navigator, 'webdriver', { get: () => false }));
     if (rooms) await page.addInitScript(() => sessionStorage.setItem('fake-rooms', '1'));
     if (signedIn) await page.addInitScript(() => sessionStorage.setItem('fake-player', JSON.stringify({ id: 'p-me000042', username: 'me' })));
     await page.goto(`${BASE}/?fullscreen=0`);
@@ -166,11 +172,13 @@ async function playRun(page, { wave = 1, kills = 0, seconds = 30, end = 'death',
 test('a solo run names its sections, tracks its start, earns trophies mid-run with a toast', { timeout: 180000 }, async () => {
     const { ctx, page, errors } = await open();
     try {
+        assert.equal(await page.evaluate(() => navigator.webdriver), false, 'this page plays as a person\'s browser');
         await page.waitForFunction(() => window.__fake.calls.some(c => c[0] === 'section'), null, { timeout: 10000 });
         assert.deepEqual((await calls(page, 'section')).map(c => c[1]), ['menu'], 'the menu, named once');
         await playRun(page, { wave: 10, end: null });
         const sections = (await calls(page, 'section')).map(c => c[1]);
         assert.ok(sections.includes('solo.wave-10'), sections.join());
+        assert.ok(!sections.includes('auto'), `a player's run is never marked auto: ${sections.join()}`);
         const start = (await calls(page, 'track')).find(c => c[1] === 'run_start');
         assert.ok(start && start[2].mode === 'solo' && start[2].custom === false, JSON.stringify(start));
         const unlocks = (await calls(page, 'unlock')).map(c => c[1]);
@@ -185,6 +193,55 @@ test('a solo run names its sections, tracks its start, earns trophies mid-run wi
         assert.deepEqual(errors, []);
     } finally { await ctx.close(); }
 });
+
+test('an automated browser reports the one section `auto`, from the menu to the game over, and keeps it', { timeout: 180000 }, async () => {
+    const { ctx, page, errors } = await open({ automated: true });
+    try {
+        assert.equal(await page.evaluate(() => navigator.webdriver), true, 'a script drives this page');
+        await page.waitForFunction(() => window.__fake.calls.some(c => c[0] === 'section'), null, { timeout: 10000 });
+        const sections = async () => (await calls(page, 'section')).map(c => c[1]);
+        assert.deepEqual(await sections(), ['auto'], 'the menu is auto, told once');
+        await playRun(page, { wave: 1, end: null });
+        for (const wave of [5, 10, 25]) {
+            await page.evaluate((w) => { window.game.wave = w; window.game.cassette.tick(); }, wave);
+        }
+        assert.deepEqual(await sections(), ['auto'], 'no wave name reaches Cassette, and auto is not told again');
+        await page.evaluate(() => window.game.sessionManager.gameOver());
+        await page.waitForFunction(() => window.game.cassette.lastResult && !window.game.cassette.lastResult.loading,
+            null, { timeout: 15000 });
+        await page.evaluate(() => window.game.cassette.tick());
+        assert.notEqual(await page.evaluate(() => window.game.state), 'playing', 'the run is over');
+        assert.deepEqual(await sections(), ['auto'], 'the game over, which a player\'s Cassette reads as the menu, is auto too');
+        // A second run in the same session stays auto
+        await page.click('#restart-btn');
+        await playRun(page, { wave: 3, seconds: 20, started: true });
+        assert.deepEqual(await sections(), ['auto'], 'the next run too');
+        // It marks the session and nothing else: the run still posts and earns
+        const submits = (await calls(page, 'submit')).map(c => c[1]);
+        assert.ok(submits.includes('kills-solo') && submits.includes('survival'), submits.join());
+        assert.deepEqual(errors, []);
+    } finally { await ctx.close(); }
+});
+
+for (const automated of [false, true]) {
+    test(`local co-op: ${automated ? 'an automated browser reports auto' : 'a player gets coop.wave-N'}`, { timeout: 180000 }, async () => {
+        const { ctx, page, errors } = await open({ automated });
+        try {
+            await page.click('#multiplayer-btn');
+            await page.click('#lobby-modal #start-coop-btn');
+            await page.waitForFunction(() => window.game.state === 'playing' && window.game.players.length === 2, null, { timeout: 30000 });
+            await page.evaluate(() => { window.game.wave = 6; window.game.cassette.tick(); });
+            const sections = (await calls(page, 'section')).map(c => c[1]);
+            if (automated) assert.deepEqual(sections, ['auto']);
+            else {
+                assert.equal(sections[0], 'menu');
+                assert.ok(sections.includes('coop.wave-6'), sections.join());
+                assert.ok(!sections.includes('auto'), sections.join());
+            }
+            assert.deepEqual(errors, []);
+        } finally { await ctx.close(); }
+    });
+}
 
 test('a hit before wave 5 keeps Untouchable locked', { timeout: 180000 }, async () => {
     const { ctx, page } = await open();
