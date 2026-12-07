@@ -93,6 +93,7 @@ async function install(page) {
             }
             if (want.has('bloom') && r.bloomPass) { r.bloomPass.enabled = false; undo.push(() => { r.bloomPass.enabled = true; }); }
             if (want.has('grade') && r.cinematicPass) { r.cinematicPass.enabled = false; undo.push(() => { r.cinematicPass.enabled = true; }); }
+            if (want.has('grade') && r.finalPass) { r.finalPass.grade = false; undo.push(() => { r.finalPass.grade = true; }); }
         };
         parts.restore = () => { undo.forEach(f => f()); undo = []; };
 

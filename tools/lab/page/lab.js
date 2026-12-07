@@ -69,6 +69,9 @@
          * player unhurt (armour, not faked health), autoshoot on, enemies cleared.
          */
         async startRun(biome, seed) {
+            // the run's randomness from a fixed start: three draws Math.random for every material's and texture's id,
+            // so a change that made one more or one less (a post pass) painted another ground before this
+            lab.reseed();
             lab.giveClock();
             const g = window.game;
             g.ui.dom.hide(g.ui.dom.startScreen);

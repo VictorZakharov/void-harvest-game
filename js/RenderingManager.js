@@ -3,45 +3,7 @@ import { warmPostProcessing } from './ShaderWarmup.js';
 import { groundH } from './world/terrain.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-
-/**
- * Cinematic finishing pass: smooth radial vignette.
- * Applied after bloom, before the output (tone mapping / color space) pass.
- */
-const CinematicShader = {
-    uniforms: {
-        tDiffuse: { value: null },
-        vignetteDarkness: { value: 0.85 },
-        vignetteOffset: { value: 1.15 }
-    },
-    vertexShader: /* glsl */`
-        varying vec2 vUv;
-        void main() {
-            vUv = uv;
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-    `,
-    fragmentShader: /* glsl */`
-        uniform sampler2D tDiffuse;
-        uniform float vignetteDarkness;
-        uniform float vignetteOffset;
-        varying vec2 vUv;
-
-        void main() {
-            vec4 color = texture2D(tDiffuse, vUv);
-
-            // Vignette (smooth radial falloff toward corners)
-            vec2 uv = (vUv - 0.5) * 2.0;
-            float vignette = smoothstep(vignetteOffset + 0.5, vignetteOffset - 0.6, length(uv));
-            color.rgb *= mix(1.0 - vignetteDarkness, 1.0, vignette);
-
-            gl_FragColor = color;
-        }
-    `
-};
+import { BloomLevels, FinalPass } from './PostChain.js';
 
 /**
  * Manages the Three.js rendering pipeline, including scene setup,
@@ -83,7 +45,9 @@ export class RenderingManager {
         const aspect = this.canvas.clientWidth / this.canvas.clientHeight;
         this.camera3D = new THREE.PerspectiveCamera(60, aspect, 0.1, 5000);
 
-        this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true });
+        // no antialias: the scene is drawn into the composer's own target (one sample a pixel), and the canvas only
+        // takes the final pass's full-screen quad, whose edges are the screen's: 4 samples bought nothing
+        this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false });
         this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
         this.renderer.setSize(this.canvas.clientWidth, this.canvas.clientHeight, false);
         // Checking each new shader program for errors (getProgramInfoLog) waits
@@ -101,7 +65,8 @@ export class RenderingManager {
     }
 
     /**
-     * Builds the post-processing chain: scene render -> bloom -> vignette/grain -> output.
+     * Builds the post-processing chain: the scene drawn, the bloom's levels, then one pass to the screen
+     * (bloom added, vignette, tone mapping, sRGB): js/PostChain.js.
      * Bloom only picks up HDR emissives (toneMapped:false materials) and hot light spots.
      */
     initPostProcessing() {
@@ -114,7 +79,7 @@ export class RenderingManager {
 
         this.composer.addPass(new RenderPass(this.scene, this.camera3D));
 
-        this.bloomPass = new UnrealBloomPass(
+        this.bloomPass = new BloomLevels(
             new THREE.Vector2(width, height),
             0.55,   // strength: noticeable neon glow without washing out
             0.6,    // radius: soft halo spread
@@ -122,10 +87,8 @@ export class RenderingManager {
         );
         this.composer.addPass(this.bloomPass);
 
-        this.cinematicPass = new ShaderPass(CinematicShader);
-        this.composer.addPass(this.cinematicPass);
-
-        this.composer.addPass(new OutputPass());
+        this.finalPass = new FinalPass(this.renderer, this.bloomPass);
+        this.composer.addPass(this.finalPass);
         // Their programs compile in the background now, not on the first run's first frame
         warmPostProcessing(this);
     }
