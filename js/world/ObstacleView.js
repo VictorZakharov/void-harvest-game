@@ -1018,8 +1018,10 @@ function edgeMeshes(biomeId, b) {
     if (biomeId === 'snow') {
         // a drift banked up against the forest's edge, then the forest, rows deep, taller further in
         // (a bank 24 high under 150-high pines didn't show)
-        const offs = [-110, -60, -10, 45, 110, 200, 6000], hs = [0, 9, 30, 48, 46, 40, 40];
-        mesh(edgeBand(b, offs, (i, j) => [hs[j] * (1 - 0.4 * nearCam(thAt(i))) + (j > 1 && j < 6 ? (hash3(i * 0.3, j, 2.2) - 0.5) * 10 : 0), 0xffffff, 1, j > 0 && j < 5 ? (hash3(i * 0.17, j, 4.4) - 0.5) * 50 : 0]), groundSkin('snow'), { shadow: true });
+        // It rises only past where a player can stand (movers stop their radius, ~20, inside the edge): rising
+        // from 110 inside buried a player's feet in it. Its rows wander outward only, for the same reason.
+        const offs = [-24, 0, 45, 90, 150, 230, 6000], hs = [0, 6, 28, 46, 44, 40, 40];
+        mesh(edgeBand(b, offs, (i, j) => [hs[j] * (1 - 0.4 * nearCam(thAt(i))) + (j > 1 && j < 6 ? (hash3(i * 0.3, j, 2.2) - 0.5) * 10 : 0), 0xffffff, 1, j > 0 && j < 5 ? hash3(i * 0.17, j, 4.4) * 40 : 0]), groundSkin('snow'), { shadow: true });
         // five rows deep, all in one set of arcs (a set a row drew five times the meshes)
         const rows = [55, 125, 195, 265, 335];
         const per = rows.map((off, ri) => Math.round((2 * Math.PI * 2150) / (68 + ri * 6)));
@@ -1040,7 +1042,8 @@ function edgeMeshes(biomeId, b) {
         const base = [], strata = [];
         const tones = [0xb0663a, 0xc77a42, 0xb86e3e, 0xd48c4c, 0xc27644, 0xdc9a58, 0xca8248, 0xd89652, 0xc88a50, 0xdaa060, 0xc89a62];
         for (let j = 0; j < ROWS; j++) { base.push(j * 4.5); strata.push(tones[j]); }
-        const ledge = (i, j) => (j === 0 ? 0 : (hash3(i * 0.06, j * 0.9, 3.1) - 0.5) * 34 + (hash3(i * 0.25, j * 1.3, 7.7) - 0.5) * 10);
+        // ledges jut out of the wall only, never in over the floor where a player stands (a low ledge in a player's legs)
+        const ledge = (i, j) => (j === 0 ? 0 : hash3(i * 0.06, j * 0.9, 3.1) * 34 + hash3(i * 0.25, j * 1.3, 7.7) * 10);
         const wall = edgeBand(b, base, (i, j) => {
             const c = new THREE.Color(strata[j]).multiplyScalar(0.92 + hash3(i * 0.2, j, 1.1) * 0.16);
             return [H(i) * (j / (ROWS - 1)), c.getHex(), 1, ledge(i, j)];
@@ -1058,14 +1061,23 @@ function edgeMeshes(biomeId, b) {
             return heap + (rand() - 0.5) * 0.05;
         });
     } else {
-        // a lake: wet mud fading in from the grass, then shallows darkening to deep water, reeds along the shore
-        // (a band of even width read as a kerb: its inner edge wanders, the mud darkening and wetter toward the water)
-        mesh(edgeBand(b, [-130, -80, -40, -4], (i, j) => [0.9, [0x4a4030, 0x3a3224, 0x241f17, 0x1c1812][j], [0, 0.5, 0.92, 1][j],
-            j < 3 ? (hash3(i * 0.11, j * 0.7, 5.5) - 0.5) * 90 + (hash3(i * 0.4, j, 6.6) - 0.5) * 20 : 0]),
+        // A lake. The shore, in from the water: a thin dark line of wet mud, a muddy strip, then damp darker grass
+        // fading into the meadow. Its width swells and narrows smoothly round the lake (narrow at a steep bank,
+        // wide on a flat), never past the water's edge (a per-vertex random wobble cut a sawtooth, and a band of
+        // even width read as a kerb).
+        const swell = (i) => {
+            const th = thAt(i), c = Math.cos(th), sn = Math.sin(th);
+            return 0.35 + 1.4 * valueNoise3(c * 3 + 7, sn * 3, 1.5, 11) + 0.5 * (valueNoise3(c * 11, sn * 11 + 3, 2.5, 12) - 0.5);
+        };
+        const shore = [[124, 0x2e4624, 0], [80, 0x2c4422, 0.5], [44, 0x3a3122, 0.85], [16, 0x262016, 1], [0, 0x1b1812, 1]];
+        mesh(edgeBand(b, shore.map(() => -26), (i, j) => [0.9, shore[j][1], shore[j][2], -shore[j][0] * Math.max(0.2, swell(i)) + 8]),
             new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 0.6, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { order: 1 });
+        // where the water laps: a faint pale wet line along the water's edge
+        mesh(edgeBand(b, [-19, -14, -6], (i, j) => [1.5, 0x8c9a92, [0, 0.28, 0][j]]),
+            new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 0.4, metalness: 0 }), { order: 2 });
         const ripple = rippleTexture();
         // dark night water (lighter teal glowed brighter than the lit grass)
-        const water = edgeBand(b, [-16, 30, 110, 320, 900, 6000], (i, j) => [1.4, [0x1d3534, 0x152c32, 0x0f2330, 0x0b1b28, 0x081520, 0x06101a][j]]);
+        const water = edgeBand(b, [-16, 20, 70, 160, 360, 900, 6000], (i, j) => [1.4, [0x2a3a30, 0x1d3534, 0x152c32, 0x0f2330, 0x0b1b28, 0x081520, 0x06101a][j]]); // a muddy shallow first
         const wuv = water.attributes.uv; // ripples every 400 units
         for (let k = 0; k < wuv.count; k++) wuv.setXY(k, wuv.getX(k) * 10000 / 400, wuv.getY(k) * 10000 / 400);
         // a soft sheen, not sparks: sharp ripples under a glossy surface glittered white over the bloom
