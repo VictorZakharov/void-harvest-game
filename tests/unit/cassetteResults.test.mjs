@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { runResults, sectionName, KILLS_MAX, SURVIVAL_MAX } from '../../js/cassette/results.js';
+import { runResults, sectionName, reportedSection, AUTO_SECTION, KILLS_MAX, SURVIVAL_MAX } from '../../js/cassette/results.js';
 
 const PROGRESS = JSON.parse(readFileSync(new URL('../../js/cassette/progress.json', import.meta.url), 'utf8'));
 const board = (id) => PROGRESS.leaderboards.find(b => b.id === id);
@@ -66,4 +66,24 @@ test('sections name the run by mode and wave, and everything else is the menu', 
     assert.equal(sectionName('start', 1, false), 'menu');
     assert.equal(sectionName('gameover', 9, false), 'menu');
     for (const name of [sectionName('playing', 41, true), 'menu']) assert.match(name, /^[a-z][a-z0-9_.:-]{0,39}$/);
+});
+
+test('a player is told the section itself, unchanged', () => {
+    for (const name of ['menu', 'solo.wave-7', 'coop.wave-12']) assert.equal(reportedSection(name, false), name);
+});
+
+test('an automated browser is told one fixed name, whatever the section', () => {
+    assert.equal(AUTO_SECTION, 'auto');
+    assert.match(AUTO_SECTION, /^[a-z][a-z0-9_.:-]{0,39}$/, 'a legal section name');
+    // A whole run, menu to game over, solo and co-op: Cassette keeps 50 names a day, so ONE extra name
+    const moments = [['start', 1, false], ['playing', 1, false], ['playing', 7, false], ['paused', 7, false],
+        ['frozen', 7, false], ['playing', 25, true], ['gameover', 25, true], ['start', 1, false]];
+    const told = new Set(moments.map(([state, wave, coop]) => reportedSection(sectionName(state, wave, coop), true)));
+    assert.deepEqual([...told], ['auto']);
+});
+
+test('the marker is a name of its own, never one of the wave names', () => {
+    for (const [state, wave, coop] of [['start', 1, false], ['playing', 1, false], ['playing', 41, true]]) {
+        assert.notEqual(sectionName(state, wave, coop), AUTO_SECTION);
+    }
 });

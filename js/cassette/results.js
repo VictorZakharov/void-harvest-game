@@ -40,3 +40,13 @@ export function sectionName(state, wave, coop) {
     if (state !== 'playing' && state !== 'paused' && state !== 'frozen') return 'menu';
     return `${coop ? 'coop' : 'solo'}.wave-${wave}`;
 }
+
+/**
+ * The one section an automated browser reports, from load to close, whatever it plays. Cassette's
+ * health reports then separate those sessions (the owner's headless checks) from players'. A fixed
+ * name, never a prefix on the wave names: Cassette keeps 50 section names a day and 30 a play.
+ */
+export const AUTO_SECTION = 'auto';
+
+/** The section Cassette is told of: `section`, or `auto` whatever it is under an automated browser. */
+export const reportedSection = (section, automated) => (automated ? AUTO_SECTION : section);

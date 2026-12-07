@@ -9,7 +9,8 @@
 
 /* global __CASSETTE__ */
 import PROGRESS from './progress.json';
-import { runResults, sectionName } from './results.js';
+import { runResults, sectionName, reportedSection } from './results.js';
+import { isAutomated } from '../automation.js';
 
 const PENDING_KEY = 'vh_cassette_pending';
 const BOARD_TITLES = Object.fromEntries(PROGRESS.leaderboards.map(b => [b.id, b.title]));
@@ -21,6 +22,8 @@ export class CassetteProgress {
         this.client = (__CASSETTE__ && window.__cassetteClient) || null;
         this.sdk = (__CASSETTE__ && window.Cassette) || null;
         this.section = null;
+        // A script's browser (the owner's own checks) is named once, `auto`, for its whole session
+        this.automated = isAutomated();
         this.run = null;
         this.lastResult = null;
         this.onResult = null; // the game-over panel's refresh
@@ -36,6 +39,7 @@ export class CassetteProgress {
     }
 
     setSection(name) {
+        name = reportedSection(name, this.automated);
         if (name === this.section) return;
         this.section = name;
         if (typeof this.sdk.section === 'function') this.sdk.section(name);

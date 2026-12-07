@@ -184,6 +184,12 @@ Read the numbers with these in mind:
   health session, and a headless browser closed by a script ends as a "vanished" crash. Void Harvest's first two days:
   27 of 33 health sessions were headless Edge at 800×600 on one PC, and the whole 72.7% crash-free rate and both open
   issues came from them. Before believing a crash rate, group `/health/sessions` by `browser`, `screen` and `gpu`.
+  From the first build that has the marker (`js/automation.js`), a session from an automated browser
+  (`navigator.webdriver` is true: headless Playwright, the live checks, test plays driven by a script) carries the frame-rate
+  section `auto`, so `/dev/games/<slug>/health/perf?by=section` and `/dev/games/<slug>/health/sessions?section=auto`
+  set those sessions apart. They are only marked, not left out: the totals, the crash-free rate and the issues still
+  include them. Earlier builds, and the owner's own playtests in a normal browser, carry the wave names (`menu`,
+  `solo.wave-N`, `coop.wave-N`), unmarked.
 - **Not available from the API:** wishlist, library and follower counts, who the players are, room activity.
 
 ## Traps hit on the way
