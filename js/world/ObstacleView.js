@@ -65,7 +65,9 @@ function rockGeo(seed, tall, colors) {
     const pos = g.attributes.position;
     for (let i = 0; i < pos.count; i++) {
         const y = pos.getY(i);
-        pos.setY(i, (y + 0.3) * tall); // a third sunk in the ground: no flat-cut band at its foot
+        // its underside squashed flat and sunk: no flat-cut band at its foot, and no downward faces showing
+        // (those stayed unlit, a hard black belt round its lower half)
+        pos.setY(i, ((y < 0 ? y * 0.25 : y) + 0.12) * tall * 1.15);
     }
     return paint(g, (x, y, z, ny) => {
         // Caps (moss, snow) on the upward faces; a partial cap in a few smooth patches across the top (a
@@ -81,25 +83,43 @@ function pillarGeo(broken) {
     const stone = new THREE.Color(0x9a9286);
     const dark = new THREE.Color(0x6f685f);
     const moss = new THREE.Color(0x4f6a38);
+    const segs = 16;
     const parts = [];
-    // round plinth and capital: square slabs on a shaft leaning in the camera's perspective read as an I-beam
-    const base = new THREE.CylinderGeometry(1.12, 1.2, 0.12, 10);
+    // round plinth and a rounded moulding over it (square slabs on a shaft leaning in the camera's
+    // perspective read as an I-beam)
+    const base = new THREE.CylinderGeometry(1.12, 1.2, 0.12, segs);
     base.translate(0, 0.06, 0);
     parts.push(paint(base, () => dark));
-    const shaft = new THREE.CylinderGeometry(0.85, 1, 1, 8, 4, false);
+    const torus = new THREE.CylinderGeometry(0.98, 1.06, 0.07, segs);
+    torus.translate(0, 0.155, 0);
+    parts.push(paint(torus, () => stone));
+    // a fluted shaft: every other corner set in, so the flutes catch the light in stripes (a smooth one
+    // read as a pipe)
+    const shaft = new THREE.CylinderGeometry(0.85, 0.95, 1, segs * 2, 4, !broken);
     shaft.translate(0, 0.5, 0);
-    if (broken) {
-        // A jagged snapped top
-        const pos = shaft.attributes.position;
-        const rand = rng(7);
-        for (let i = 0; i < pos.count; i++) if (pos.getY(i) > 0.99) pos.setY(i, 0.86 + rand() * 0.18);
+    const pos = shaft.attributes.position;
+    const jag = Array.from({ length: segs * 2 }, (_, i) => 0.84 + hash3(i, 7, 3) * 0.2);
+    for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), z = pos.getZ(i), y = pos.getY(i);
+        const r = Math.hypot(x, z);
+        if (r < 1e-4) { if (broken && y > 0.99) pos.setY(i, 0.9); continue; }
+        const k = ((Math.round((Math.atan2(z, x) / (Math.PI * 2)) * segs * 2) % (segs * 2)) + segs * 2) % (segs * 2);
+        const f = k & 1 ? 0.92 : 1;
+        pos.setX(i, x * f);
+        pos.setZ(i, z * f);
+        // a jagged snapped top, its height by the corner's angle so the side and the top stay joined
+        if (broken && y > 0.99) pos.setY(i, jag[k]);
     }
     // moss climbing the foot unevenly (a level band read as a cut)
-    parts.push(paint(shaft, (x, y, z) => (y < 0.16 + 0.1 * Math.sin(Math.atan2(z, x) * 3 + 1) ? moss : (Math.floor(y * 6) & 1 ? stone : stone.clone().multiplyScalar(0.92)))));
+    parts.push(paint(shaft, (x, y, z) => (y < 0.2 + 0.1 * Math.sin(Math.atan2(z, x) * 3 + 1) ? moss : (Math.floor(y * 6) & 1 ? stone : stone.clone().multiplyScalar(0.94)))));
     if (!broken) {
-        const cap = new THREE.CylinderGeometry(0.98, 0.9, 0.1, 10);
-        cap.translate(0, 1.07, 0);
-        parts.push(paint(cap, () => stone));
+        // capital: a flared echinus under a round abacus
+        const ech = new THREE.CylinderGeometry(1.04, 0.86, 0.1, segs);
+        ech.translate(0, 1.05, 0);
+        parts.push(paint(ech, () => stone));
+        const aba = new THREE.CylinderGeometry(1.08, 1.08, 0.07, segs);
+        aba.translate(0, 1.135, 0);
+        parts.push(paint(aba, () => stone.clone().multiplyScalar(0.94)));
     }
     return mergeGeometries(parts);
 }
@@ -169,58 +189,65 @@ function pineGeo() {
  * reads as one weathered rock and not a stack of rings.
  */
 function mesaGeo(seed) {
-    // (radius, height) up the profile: talus, cliff foot, cliff, under the cap, caprock lip, top
-    // the talus a steep lumpy apron (a wide even flare read as a hat's brim)
-    // a sharp caprock ledge (a level step out, straight up, a level top) over sheer cliffs: rounded rings read as cushions
-    const profile = [[0.74, 0], [0.68, 0.1], [0.64, 0.22], [0.62, 0.55], [0.6, 0.82], [0.67, 0.83], [0.67, 0.95], [0.64, 0.97], [0.32, 0.98], [0, 0.98]];
-    const segs = 11; // few sides: angular faces, not a turned drum
+    // A cluster of tapered sandstone crags (round stacks with flat lids and ledges read as drums, cushions,
+    // a layer cake): each is a few-sided spire, wide at its foot and narrow at its top, its outline ragged
+    // per corner, its top a steep broken slope; scree blocks round the foot.
+    const segs = 7; // few sides: angular faces, not a turned drum
     const rand = rng(seed);
     const pos = [];
-    // one butte at (cx, cz), `size` across and `tall` high
-    const butte = (cx, cz, size, tall) => {
-        // buttresses and gullies: a few deep cuts down the cliff, the rest of the outline only ragged
-        const erode = [];
-        for (let i = 0; i < segs; i++) erode.push(rand() < 0.22 ? 0.88 + rand() * 0.04 : 0.93 + rand() * 0.14);
-        // its footprint is no circle: two and three lobes, turned by the seed (a round one read as a drum)
-        const p2 = rand() * Math.PI * 2, p3 = rand() * Math.PI * 2;
-        const lobe = (a) => 1 + 0.17 * Math.sin(2 * a + p2) + 0.09 * Math.sin(3 * a + p3);
-        const shake = profile.map(() => Array.from({ length: segs }, () => (rand() - 0.5) * 0.05));
-        // each stack's top tilted a little its own way
-        const tx = (rand() - 0.5) * 0.16, tz = (rand() - 0.5) * 0.16;
+    // (radius, height) up a crag, both shaken per corner and level
+    const levels = [[1, 0], [0.9, 0.3], [0.74, 0.62], [0.55, 0.9], [0.45, 1]];
+    const crag = (cx, cz, size, tall) => {
+        const twist = rand() * Math.PI;
+        const corner = Array.from({ length: segs }, () => 0.8 + rand() * 0.4);
+        const shake = levels.map(() => Array.from({ length: segs }, () => [(rand() - 0.5) * 0.18, (rand() - 0.5) * 0.08]));
+        // the top a broken slope, steep one way
+        const ta = rand() * Math.PI * 2, slope = 0.22 + rand() * 0.14;
         const at = (k, i) => {
-            const [r, y] = profile[k];
-            const a = (i / segs) * Math.PI * 2;
-            // the foot's talus spreads evenly; the gullies cut deeper up the cliff
-            const e = r === 0 ? 1 : (1 + (erode[i % segs] - 1) * Math.min(1, 0.3 + y) + shake[k][i % segs]) * lobe(a);
-            const x = Math.cos(a) * r * e, z = Math.sin(a) * r * e;
-            const lift = y > 0.5 ? (x * tx + z * tz) * (y - 0.5) * 2 : 0;
-            return [cx + x * size, (y + lift) * tall, cz + z * size];
+            const [r, y] = levels[k];
+            const a = twist + (i / segs) * Math.PI * 2;
+            const [dr, dy] = shake[k][i % segs];
+            const rr = r * (corner[i % segs] + dr) * size;
+            const x = Math.cos(a) * rr, z = Math.sin(a) * rr;
+            const top = k === levels.length - 1 ? Math.cos(a - ta) * slope : 0;
+            return [cx + x, Math.max(0, (y + (k > 0 ? dy : 0) + top - slope) * tall), cz + z];
         };
-        for (let k = 0; k < profile.length - 1; k++) {
+        for (let k = 0; k < levels.length - 1; k++) {
             for (let i = 0; i < segs; i++) {
                 const a = at(k, i), b = at(k, i + 1), c = at(k + 1, i), d = at(k + 1, i + 1);
                 pos.push(...a, ...c, ...b, ...b, ...c, ...d);
             }
         }
+        // the top: a fan from its middle, a little below the rim's high side
+        const k = levels.length - 1;
+        const mid = [cx, (1 - slope * 0.9) * tall, cz];
+        for (let i = 0; i < segs; i++) pos.push(...mid, ...at(k, i + 1), ...at(k, i));
     };
-    // a formation of fused sandstone stacks of different heights (one round butte read as a drum or a
-    // muffin however it was eroded); every stack's cliffs stay inside the circle that blocks
+    // one tall crag and smaller ones leaning on it; every crag's foot inside the circle that blocks
     const turn = rand() * Math.PI * 2;
-    butte(0, 0, 0.62, 1);
-    for (const [ang, dist, size, tall] of [[0, 0.42, 0.5, 0.74], [2.3, 0.45, 0.44, 0.55], [4.1, 0.4, 0.42, 0.38]]) {
-        butte(Math.cos(turn + ang) * dist, Math.sin(turn + ang) * dist, size, tall);
+    crag(0, 0, 0.6, 1);
+    for (const [ang, dist, size, tall] of [[0, 0.34, 0.4, 0.7], [2.4, 0.36, 0.36, 0.5], [4.3, 0.34, 0.32, 0.34]]) {
+        crag(Math.cos(turn + ang) * dist, Math.sin(turn + ang) * dist, size, tall);
+    }
+    // scree: a few fallen blocks at the foot
+    for (let s = 0; s < 4; s++) {
+        const a = turn + 1 + s * 1.6 + rand() * 0.6, d = 0.72 + rand() * 0.12, r = 0.07 + rand() * 0.05;
+        const blk = new THREE.DodecahedronGeometry(r, 0).toNonIndexed();
+        blk.scale(1, 0.7, 1);
+        blk.translate(Math.cos(a) * d, r * 0.35, Math.sin(a) * d);
+        const p = blk.attributes.position.array;
+        for (let i = 0; i < p.length; i++) pos.push(p[i]);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     const talus = new THREE.Color(0x8f5c3a);
     const cliffs = [0xa65a36, 0xb06642, 0x99512f].map(c => new THREE.Color(c));
-    const cap = new THREE.Color(0x7e4c30);
     const top = new THREE.Color(0x9a6040);
     const c = new THREE.Color();
     return paint(g, (x, y, z, ny) => {
         if (ny > 0.8 && y > 0.3) return c.copy(top).multiplyScalar(0.92 + hash3(x, y, z) * 0.14);
-        if (y > 0.8) return cap;
-        if (y < 0.2) return talus; // one even colour (shading each facet apart read as a pie-crust trim)
+        if (ny > 0.55) return c.copy(top).multiplyScalar(0.85 + hash3(x, y, z) * 0.12);
+        if (y < 0.06) return talus;
         // strata warped round the butte, three soft bands, each face a touch varied
         const a = Math.atan2(z, x);
         const band = Math.floor((y + Math.sin(a * 3 + seed) * 0.05) * 4.2) % 3;
@@ -384,57 +411,46 @@ function patchGeo(seed, inner, outer, bands = 5, stripe = 0.9) {
 
 /**
  * A quicksand pit, radius about 1, in the low-poly look of the props: faceted rings sloping in to a dark
- * middle (each facet lit as a funnel's wall would be, though it lies flat on the ground), three crisp spiral
- * arms of darker facets, and a raised lip of dry sand round it. The arms turn slowly as the pit turns
+ * middle (lit smoothly as a funnel's walls would be, though it lies flat on the ground), in wet dark sand
+ * apart from the dry ground, with three spiral arms of darker facets. The arms turn slowly as the pit turns
  * (ObstacleView.update), a quarter turn a minute.
  */
 function pitGeo(seed) {
-    const segs = 30, rings = 7;
+    const segs = 40, rings = 12;
     const rand = rng(seed);
     const wob = Array.from({ length: segs }, () => 0.95 + rand() * 0.1);
     const pos = [], nor = [], col = [];
-    const dry = new THREE.Color(0x8a6a3c), lip = new THREE.Color(0xa07c46), wet = new THREE.Color(0x4a3218), deep = new THREE.Color(0x120b05);
+    // wet, dark sand (dry sand the ground's own colour read as a crater dug in the ground, not a hazard)
+    const rim = new THREE.Color(0x8a6434), wet = new THREE.Color(0x6a4826), deep = new THREE.Color(0x1c120a);
     const c = new THREE.Color();
     const at = (t, i, y) => {
         const a = (i / segs) * Math.PI * 2;
         const r = t * wob[i % segs];
         return [Math.cos(a) * r, y, Math.sin(a) * r];
     };
-    const face = (p0, p1, p2, n, color) => {
-        pos.push(...p0, ...p1, ...p2);
-        for (let k = 0; k < 3; k++) { nor.push(...n); col.push(color.r, color.g, color.b); }
+    // a vertex's normal leans in toward the middle, more near it: shaded smoothly as a funnel (a lean per
+    // ring lit each ring apart, a terraced pit)
+    const normalAt = (t, i) => {
+        const a = (i / segs) * Math.PI * 2;
+        const lean = 0.2 + 0.7 * (1 - Math.min(1, t));
+        return new THREE.Vector3(-Math.cos(a) * lean, 1, -Math.sin(a) * lean).normalize().toArray();
     };
-    const ringT = (b) => Math.pow(b / rings, 0.85) * 0.88;
+    const vert = (p, n, color) => { pos.push(...p); nor.push(...n); col.push(color.r, color.g, color.b); };
+    const ringT = (b) => b / rings;
     for (let b = 0; b < rings; b++) {
         const t0 = ringT(b), t1 = ringT(b + 1), tm = (t0 + t1) / 2;
         for (let i = 0; i < segs; i++) {
             const am = ((i + 0.5) / segs) * Math.PI * 2;
-            // the wall's slope: steeper toward the middle, its normal leaning in toward the centre
-            const lean = 0.25 + 0.6 * (1 - tm / 0.88);
-            const n = new THREE.Vector3(-Math.cos(am) * lean, 1, -Math.sin(am) * lean).normalize().toArray();
-            // three spiral arms drawn in toward the middle, a band of darker facets each
-            const arm = Math.sin(am * 3 + Math.log(tm + 0.05) * 5);
-            c.copy(deep).lerp(wet, Math.min(1, tm / 0.45)).lerp(dry, Math.max(0, (tm - 0.45) / 0.43) * 0.6);
-            if (arm > 0.3 && tm > 0.08) c.multiplyScalar(0.5);
-            c.multiplyScalar(0.94 + rand() * 0.1);
+            // three spiral arms winding in to the middle: bands of darker, wetter sand, the sand between them
+            // a touch lighter, so the swirl reads from afar
+            const arm = Math.sin(am * 3 + Math.log(tm + 0.04) * 3 + seed);
+            c.copy(deep).lerp(wet, Math.min(1, tm / 0.5)).lerp(rim, Math.max(0, (tm - 0.5) / 0.5));
+            c.multiplyScalar(arm > 0.1 && tm > 0.06 ? 0.38 : 1.1);
+            c.multiplyScalar(0.96 + rand() * 0.06);
             const p00 = at(t0, i, 0), p01 = at(t0, i + 1, 0), p10 = at(t1, i, 0), p11 = at(t1, i + 1, 0);
-            if (b > 0) face(p00, p01, p11, n, c.clone()); // wound to face up, as patchGeo
-            face(p00, p11, p10, n, c.clone());
-        }
-    }
-    // the raised lip: up from the pit's edge, a crest, and down to the ground outside
-    const H = 4, lipRings = [[0.88, 0], [0.95, H], [1.0, H * 0.8], [1.1, 0]];
-    for (let k = 0; k < lipRings.length - 1; k++) {
-        const [t0, y0] = lipRings[k], [t1, y1] = lipRings[k + 1];
-        for (let i = 0; i < segs; i++) {
-            const p00 = at(t0, i, y0), p01 = at(t0, i + 1, y0), p10 = at(t1, i, y1), p11 = at(t1, i + 1, y1);
-            const n = new THREE.Vector3().crossVectors(
-                new THREE.Vector3(...p10).sub(new THREE.Vector3(...p00)),
-                new THREE.Vector3(...p01).sub(new THREE.Vector3(...p00))).normalize();
-            if (n.y < 0) n.negate();
-            c.copy(k === 0 ? dry : lip).multiplyScalar(0.92 + rand() * 0.12);
-            face(p00, p01, p11, n.toArray(), c.clone());
-            face(p00, p11, p10, n.toArray(), c.clone());
+            const n00 = normalAt(t0, i), n01 = normalAt(t0, i + 1), n10 = normalAt(t1, i), n11 = normalAt(t1, i + 1);
+            if (b > 0) { vert(p00, n00, c); vert(p01, n01, c); vert(p11, n11, c); } // wound to face up
+            vert(p00, n00, c); vert(p11, n11, c); vert(p10, n10, c);
         }
     }
     const g = new THREE.BufferGeometry();
@@ -515,8 +531,9 @@ function cutAway(mat) {
             '#include <emissivemap_fragment>',
             `#include <emissivemap_fragment>
             // a dim fill of the prop's own colour: the cursor light alone left every face turned from it
-            // pitch black (read as holes and missing chunks); far under the bloom threshold
-            totalEmissiveRadiance += diffuseColor.rgb * 0.16;`
+            // pitch black (read as holes and missing chunks); far under the bloom threshold, and capped so
+            // snow far from the light stays dim (in full it read as glowing paper)
+            totalEmissiveRadiance += min(diffuseColor.rgb, vec3(0.25)) * 0.16;`
         );
     };
     mat.customProgramCacheKey = () => 'vh-obstacle-cut';
@@ -535,7 +552,7 @@ function kinds(biomeId) {
         out.pine = { geos: [pineGeo()], mat: rough(), solid: true, place: s => [s.r * 2.3, s.h, s.r * 2.3] };
         out.mound = { geos: [moundGeo()], mat: plain(), place: d => [28 * d.s, 28 * d.s, 22 * d.s] };
         out.shard = { geos: [shardGeo()], mat: plain({ roughness: 0.3 }), place: d => [18 * d.s, 15 * d.s, 18 * d.s] };
-        out.ice = { geos: [patchGeo(3, new THREE.Color(0x4f86ad), new THREE.Color(0x7aaecd), 3, 0.97)], mat: plain({ roughness: 0.8, metalness: 0, flatShading: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), zone: true };
+        out.ice = { geos: [patchGeo(3, new THREE.Color(0xb4d4e6), new THREE.Color(0x8ab8d4), 3, 0.95)], mat: plain({ roughness: 0.8, metalness: 0, flatShading: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), zone: true };
     } else if (biomeId === 'desert') {
         const red = { a: new THREE.Color(0xa0603c), b: new THREE.Color(0x8e5335) };
         out.mesa = { geos: [mesaGeo(21), mesaGeo(22)], mat: rough(), solid: true, place: s => [s.r * 1.25, s.h * 1.45, s.r * 1.25] }; // cliffs at 0.63-0.72 of the radius meet the collision circle
@@ -545,7 +562,7 @@ function kinds(biomeId) {
         out.pebble = { geos: [pebbleGeo(0x9b7a55)], mat: plain(), place: d => [7 * d.s, 7 * d.s, 7 * d.s] };
         out.quicksand = { geos: [pitGeo(5)], mat: plain({ flatShading: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), zone: true, spin: 1.5 / 60 }; // a quarter turn a minute
     } else {
-        const mossy = { a: grey.a, b: grey.b, cap: new THREE.Color(0x45582f), capShare: 0.45, capNy: 0.7 };
+        const mossy = { a: grey.a, b: grey.b, cap: new THREE.Color(0x45582f), capShare: 0.45, capNy: 0.8 };
         out.boulder = { geos: [rockGeo(31, 0.72, mossy), rockGeo(32, 0.58, mossy)], mat: rough(), solid: true, place: s => [s.r * 1.08, s.r, s.r * 1.08] };
         out.pillar = { geos: [pillarGeo(false), pillarGeo(true)], mat: rough(), solid: true, pick: s => (s.h < 70 ? 1 : 0), place: s => [s.r, s.h, s.r] };
         out.tuft = { geos: [tuftGeo()], mat: plain(), place: d => [16 * d.s, 18 * d.s, 16 * d.s] };
