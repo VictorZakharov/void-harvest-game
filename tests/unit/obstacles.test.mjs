@@ -91,10 +91,14 @@ test('the natural edge: the same per seed, inside the field, most of it, and eve
         const share = area / (W * H);
         assert.ok(share > 0.7 && share < 0.95, `${seed}: ${share.toFixed(2)} of the field`);
         for (const biome of BIOMES) {
-            const l = generateLayout(biome, seed);
-            assert.deepEqual(l.boundary, b);
-            for (const s of l.solids) assert.ok(insideBoundary(b, s.x, s.y, s.r, EDGE_CLEAR - 1), `${biome}/${seed} solid past the edge`);
-            for (const d of l.decor) assert.ok(insideBoundary(b, d.x, d.y, 0), `${biome}/${seed} decor past the edge`);
+            const l = generateLayout(biome, seed), lb = boundaryOf(seed, biome);
+            assert.deepEqual(l.boundary, lb);
+            // the plains lake's spits only reach out past the shared edge, never in
+            for (let i = 0; i < b.radii.length; i++) assert.ok(lb.radii[i] >= b.radii[i] - 1e-3, `${biome}/${seed}: edge pulled in at ${i}`);
+            if (biome === 'neutral') assert.ok(Math.max(...lb.spit) > 40, `${seed}: no spits on the lake`);
+            const b2 = lb;
+            for (const s of l.solids) assert.ok(insideBoundary(b2, s.x, s.y, s.r, EDGE_CLEAR - 1), `${biome}/${seed} solid past the edge`);
+            for (const d of l.decor) assert.ok(insideBoundary(b2, d.x, d.y, 0), `${biome}/${seed} decor past the edge`);
         }
     }
     assert.notDeepEqual(boundaryOf(1).radii, boundaryOf(2).radii);

@@ -479,17 +479,29 @@ function reedGeo(seed) {
     const greens = [0x4e5c2e, 0x5c6438, 0x424e28, 0x706840].map(c => new THREE.Color(c));
     const brown = new THREE.Color(0x4a3320), stemC = new THREE.Color(0x5d6638);
     const parts = [];
-    for (let i = 0; i < 12; i++) {
-        const a = rand() * Math.PI * 2, d = rand() * 0.18, h = 0.3 + rand() * 0.65, tilt = 0.08 + rand() * rand() * 0.75;
-        const leaf = new THREE.ConeGeometry(0.035, h, 3);
-        leaf.translate(0, h / 2, 0);
-        leaf.rotateZ(tilt); // splayed out from the middle, not combed one way
+    // flat strap leaves, broad at the foot and tapering, arching out and over from a tight base
+    // (thin cones read as sticks driven into the water); the flat side faces up so the camera sees it
+    for (let i = 0; i < 14; i++) {
+        const a = rand() * Math.PI * 2, d = rand() * 0.07, len = 0.45 + rand() * 0.6, w = 0.05 + rand() * 0.035;
+        const tilt = 0.05 + rand() * 0.35, bend = 0.4 + rand() * 1.1, SEG = 5;
+        const pos = [], idx = [];
+        let x = 0, y = 0;
+        for (let k = 0; k <= SEG; k++) {
+            const t = k / SEG, half = w * (1 - t * 0.92) / 2;
+            pos.push(x, y, -half, x, y, half);
+            const ang = tilt + bend * t * t, step = len / SEG;
+            x += Math.sin(ang) * step; y += Math.cos(ang) * step;
+            if (k < SEG) { const b = k * 2; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); }
+        }
+        const leaf = new THREE.BufferGeometry();
+        leaf.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        leaf.setIndex(idx);
         leaf.rotateY(-a);
         leaf.translate(Math.cos(a) * d, 0, Math.sin(a) * d);
         const c = greens[i % greens.length];
-        parts.push(paint(leaf, (x, y) => c.clone().multiplyScalar(0.3 + Math.min(1, y * 4) * 0.35 + y * 0.2)));
+        parts.push(paint(leaf, (px, py) => c.clone().multiplyScalar(0.3 + Math.min(1, py * 4) * 0.35 + py * 0.25)));
     }
-    const n = [0, 1, 1, 1, 2][Math.floor(rand() * 5)];
+    const n = [0, 0, 0, 1, 1][Math.floor(rand() * 5)]; // few heads: one on every clump read as lollipops
     for (let i = 0; i < n; i++) {
         const a = rand() * Math.PI * 2, d = rand() * 0.12, h = 0.85 + rand() * 0.3;
         const st = new THREE.CylinderGeometry(0.012, 0.016, h, 3);
@@ -958,14 +970,14 @@ function shoreTexture() {
     }
     // pebbles: a shadowed body, a lit top
     // gathered in gravel patches, not sprinkled evenly (an even sprinkle read as polka dots)
-    const patches = Array.from({ length: 4 }, () => [rand() * size, rand() * size, 12 + rand() * 16]);
-    for (let k = 0; k < 36; k++) {
+    const patches = Array.from({ length: 6 }, () => [rand() * size, rand() * size, 12 + rand() * 16]);
+    for (let k = 0; k < 54; k++) {
         const [cx, cy, spread] = patches[k % patches.length], d = spread * Math.sqrt(rand()), da = rand() * Math.PI * 2;
         const x = (cx + Math.cos(da) * d + size) % size, y = (cy + Math.sin(da) * d + size) % size, r = 2 + rand() * rand() * 6; /* stones a few units across: 1-4 texel gravel was too small to read */
         const tone = 58 + Math.floor(rand() * 50), warm = Math.floor(rand() * 16);
         wrap(x, y, r + 2, (px, py) => {
-            ctx.fillStyle = 'rgba(20,16,12,0.5)';
-            ctx.beginPath(); ctx.ellipse(px + 0.8, py + 0.8, r, r * 0.75, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = 'rgba(14,11,8,0.8)';
+            ctx.beginPath(); ctx.ellipse(px + 0.6 + r * 0.25, py + 0.6 + r * 0.3, r * 1.05, r * 0.8, 0, 0, Math.PI * 2); ctx.fill();
             ctx.fillStyle = `rgb(${tone + warm},${tone + warm / 2},${tone - 6})`;
             ctx.beginPath(); ctx.ellipse(px, py, r, r * 0.75, 0, 0, Math.PI * 2); ctx.fill();
             ctx.fillStyle = 'rgba(255,250,235,0.12)';
@@ -1181,25 +1193,20 @@ function edgeMeshes(biomeId, b) {
             const th = thAt(i), c = Math.cos(th), sn = Math.sin(th);
             return 0.15 + 2.1 * valueNoise3(c * 3 + 7, sn * 3, 1.5, 11) + 0.8 * (valueNoise3(c * 11, sn * 11 + 3, 2.5, 12) - 0.5);
         };
-        // spits of mud reaching out into the lake, and the water's edge with them (outward only: the player
-        // stops at the edge, so water reaching in would be walked on); one smooth water line read as a slab's side
-        const spitTh = (th) => {
-            const c = Math.cos(th), sn = Math.sin(th);
-            return 95 * THREE.MathUtils.smoothstep(valueNoise3(c * 7 + 2, sn * 7, 3.5, 41), 0.5, 0.85) + 18 * valueNoise3(c * 23, sn * 23, 4.5, 42);
-        };
-        const spit = (i) => spitTh(thAt(i));
+        // the spits are in the edge itself (obstacles.js addSpits): the mud and water follow it out, the grass stays
+        const spit = (i) => (b.spit ? b.spit[i] : 0);
         // (colours here tint the shore's texture: green-grey where it meets the grass, darker as it gets wetter,
         // and patchy along the shore so no stretch matches the next)
-        const shore = [[124, 0x9ab07a, 0], [80, 0x9aa47e, 0.55], [44, 0xffffff, 0.9], [16, 0xb4aa98, 1], [0, 0x7a7068, 1]];
+        const shore = [[124, 0x9ab07a, 0], [80, 0x9aa47e, 0.55], [44, 0xffffff, 0.9], [16, 0x8a7e6c, 1], [0, 0x4a4036, 1]];
         const tint = new THREE.Color();
         mesh(edgeBand(b, shore.map(() => -26), (i, j) => {
             const th = thAt(i), v = valueNoise3(Math.cos(th) * 14, Math.sin(th) * 14, j * 0.7, 21);
             tint.set(shore[j][1]).multiplyScalar(0.8 + v * 0.4);
-            const creep = j < 3 ? Math.min(1, 0.25 + 1.3 * valueNoise3(Math.cos(th) * 40, Math.sin(th) * 40, j * 1.3, 23)) : 1; /* grass creeps into the mud in tongues */ return [0.9, tint.getHex(), shore[j][2] * creep, -shore[j][0] * Math.max(0.2, swell(i)) + 16 + spit(i) * [0, 0, 0.6, 1, 1][j]] /* its water side runs under the water (it stopped 2 short: grass showed as a lime rim) */;
+            const creep = j < 3 ? Math.min(1, 0.25 + 1.3 * valueNoise3(Math.cos(th) * 40, Math.sin(th) * 40, j * 1.3, 23)) : 1; /* grass creeps into the mud in tongues */ return [0.9, tint.getHex(), shore[j][2] * creep, -shore[j][0] * Math.max(0.2, swell(i)) + 16 - spit(i) * [1, 1, 0.4, 0, 0][j]] /* its water side runs under the water (it stopped 2 short: grass showed as a lime rim) */;
         }), new THREE.MeshStandardMaterial({ map: shoreTexture(), vertexColors: true, transparent: true, depthWrite: false, roughness: 0.7, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { order: 1 });
         const ripple = rippleTexture();
         // dark night water (lighter teal glowed brighter than the lit grass)
-        const water = edgeBand(b, [-16, 20, 70, 160, 360, 900, 6000], (i, j) => [1.4, [0x1c2722, 0x172a2a, 0x132830, 0x0f2330, 0x0b1b28, 0x081520, 0x06101a][j], 1, spit(i) * [1, 1, 0.5, 0, 0, 0, 0][j]]); // a muddy shallow first
+        const water = edgeBand(b, [-16, 20, 70, 160, 360, 900, 6000], (i, j) => [1.4, [0x121a18, 0x111c1e, 0x101e26, 0x0f2330, 0x0b1b28, 0x081520, 0x06101a][j], 1, -spit(i) * [0, 0, 0.5, 1, 1, 1, 0][j]]); // a muddy shallow first
         const wuv = water.attributes.uv; // ripples every 400 units
         for (let k = 0; k < wuv.count; k++) wuv.setXY(k, wuv.getX(k) * 10000 / 400, wuv.getY(k) * 10000 / 400);
         // a soft sheen, not sparks: sharp ripples under a glossy surface glittered white over the bloom
@@ -1210,13 +1217,13 @@ function edgeMeshes(biomeId, b) {
         let clump = 0, inClump = 0;
         // (no cut-away fill: with normals up they are lit as the ground is, and the fill kept them showing in the dark)
         let stand = 1;
-        along(reedGeo(9), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 }), 760, (th) => {
+        along(reedGeo(9), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, side: THREE.DoubleSide }), 460, () => {
             // in the water only (it starts 16 in from the edge), feet under its surface; tallest mid-stand
-            const h = (52 + rand() * 32) * stand, w = 20 + rand() * 14; /* mature cattails 1.5-2x a player (about 54) */
-            return [-4 + rand() * rand() * 40 + spitTh(th), -3, w, h, w]; /* sunk a little through the surface */
+            const h = (44 + rand() * 30) * stand, w = 20 + rand() * 14; /* mature cattails 1.5-2x a player (about 54) */
+            return [-4 + rand() * rand() * 40, -3, w, h, w]; /* sunk a little through the surface */
         }, false, () => {
-            if (inClump-- <= 0) { clump = rand() * Math.PI * 2; inClump = 6 + Math.floor(rand() * 22); stand = 0.75 + rand() * 0.45; }
-            return clump + (rand() - 0.5) * 0.045;
+            if (inClump-- <= 0) { clump = rand() * Math.PI * 2; inClump = 3 + Math.floor(rand() * rand() * 26); stand = 0.75 + rand() * 0.45; }
+            return clump + (rand() - 0.5) * (0.015 + inClump * 0.0015); /* small stands tight, big ones spread */
         });
     }
     return out;

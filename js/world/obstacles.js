@@ -58,7 +58,7 @@ export const BOUNDARY_SAMPLES = 512;
  * cliffs in place of a drawn line). The same seed gives the same edge on every peer.
  * @returns {{cx: number, cy: number, radii: Float32Array}}
  */
-export function boundaryOf(seed) {
+export function boundaryOf(seed, biomeId = null) {
     const rand = rng((seed ^ 0x51ED270B) >>> 0);
     // Broad lobes, then bays and headlands, then a ragged fringe (a few broad waves left long, nearly straight
     // runs of shore: "straight lines are boring")
@@ -73,7 +73,34 @@ export function boundaryOf(seed) {
         for (const w of waves) r += w.a * Math.sin(w.k * th + w.p);
         radii[i] = Math.min(r, (W / 2 - 40) / Math.max(c, sn));
     }
-    return { cx: CX, cy: CY, radii };
+    const b = { cx: CX, cy: CY, radii };
+    if (biomeId === 'neutral') addSpits(b, seed);
+    return b;
+}
+
+/**
+ * The plains lake's spits: tongues of mud reaching out into the water, in the edge itself so the player walks out
+ * on them (drawn only, they stopped him on dry mud at an unseen line). b.spit keeps each sample's share, so the
+ * view can keep the grass's edge where it was while the mud and water move out.
+ */
+function addSpits(b, seed) {
+    const rand = rng((seed ^ 0x2C1B3C6D) >>> 0);
+    const field = (ks) => {
+        const w = ks.map(k => ({ k, p: rand() * 6.283, a: 0.5 + rand() * 0.5 }));
+        const tot = w.reduce((s, x) => s + x.a, 0);
+        return th => 0.5 + 0.5 * w.reduce((s, x) => s + x.a * Math.sin(x.k * th + x.p), 0) / tot;
+    };
+    const big = field([7, 9, 12]), small = field([19, 23, 31]);
+    const ss = (x, a, c) => { const t = Math.min(1, Math.max(0, (x - a) / (c - a))); return t * t * (3 - 2 * t); };
+    const n = b.radii.length;
+    b.spit = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+        const th = (i / n) * Math.PI * 2, c = Math.abs(Math.cos(th)), sn = Math.abs(Math.sin(th));
+        const want = 85 * ss(big(th), 0.55, 0.85) + 35 * ss(small(th), 0.5, 0.8);
+        const r = Math.min(b.radii[i] + want, (W / 2 - 40) / Math.max(c, sn));
+        b.spit[i] = Math.max(0, r - b.radii[i]);
+        b.radii[i] = r;
+    }
 }
 
 /** The edge's radius at angle `th` (radians), between samples. */
@@ -99,7 +126,7 @@ export function insideBoundary(b, x, y, r, pad = 0) {
  */
 export function generateLayout(biomeId, seed) {
     const rand = rng(seed ^ 0x9E3779B9);
-    const boundary = boundaryOf(seed);
+    const boundary = boundaryOf(seed, biomeId);
     // A prop keeps a walkable gap to the edge every way round, not only along the line to the centre (a bay of
     // the jagged shore could close behind it into a sealed pocket)
     const insideEdges = (x, y, r) => {
