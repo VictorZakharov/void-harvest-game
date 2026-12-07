@@ -467,19 +467,24 @@ const heaped = (top) => (x, y) => SNOW_GROUND.clone().lerp(SNOW, THREE.MathUtils
 /** Dry grass poking through the snow, about unit radius: thin straw blades, splayed. */
 function deadGrassGeo(seed) {
     const rand = rng(seed);
-    const straw = [0xa08c5c, 0xb09a66, 0x84744e, 0x948050].map(c => new THREE.Color(c));
+    // pale bleached straw, standing mostly upright, lit like the ground (dark bases and splayed, self-shaded
+    // blades read as a black spider)
+    const straw = [0xbcae88, 0xaa9c76, 0xc8ba94, 0xa49470].map(c => new THREE.Color(c));
     const parts = [];
-    for (let i = 0; i < 20; i++) {
-        const a = rand() * Math.PI * 2, d = rand() * 0.22, h = 0.35 + rand() * 0.6;
-        const blade = new THREE.ConeGeometry(0.03, h, 3, 1, true);
+    for (let i = 0; i < 16; i++) {
+        const a = rand() * Math.PI * 2, d = 0.04 + rand() * 0.2, h = 0.4 + rand() * 0.55;
+        const blade = new THREE.ConeGeometry(0.025, h, 3, 1, true);
         blade.translate(0, h / 2, 0);
-        blade.rotateZ(0.15 + rand() * 0.6);
+        blade.rotateZ(0.15 + rand() * 0.45); // fanned out (upright, the tuft read as one sliver)
         blade.rotateY(-a);
-        blade.translate(Math.cos(a) * d, -0.05, Math.sin(a) * d);
+        blade.translate(Math.cos(a) * d, -0.02, Math.sin(a) * d);
         const c = straw[i % straw.length];
-        parts.push(paint(blade, (x, y) => c.clone().multiplyScalar(0.6 + y * 0.5)));
+        parts.push(paint(blade, (x, y) => c.clone().multiplyScalar(0.85 + y * 0.2)));
     }
-    return mergeGeometries(parts);
+    const g = mergeGeometries(parts);
+    const n = g.attributes.normal;
+    for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
+    return g;
 }
 
 /** A bare winter shrub, about unit radius and 0.9 tall: dark twigs forking up from one root, snow on the forks. */
@@ -862,10 +867,13 @@ function bonesGeo(variant) {
  * instance's turn shows the texture a different way round.
  */
 function iceGeo(seed) {
-    const segs = 40;
-    const edge = (a) => 0.9 + hash3(Math.cos(a) * 9, seed, Math.sin(a) * 9) * 0.18;
+    const segs = 64;
+    // a soft wavy rim, as the quicksand's: a few slow waves round it (a random wobble a segment made a spiky star)
+    const rand = rng(seed);
+    const waves = [2, 3, 5].map(k => ({ k, a: 0.03 + rand() * 0.04, ph: rand() * Math.PI * 2 }));
+    const edge = (a) => 1.02 + waves.reduce((sum, w) => sum + w.a * Math.sin(w.k * a + w.ph), 0);
     const pos = [], uv = [];
-    const rings = [0, 0.5, 0.85, 1];
+    const rings = [0, 0.5, 0.8, 0.9, 1];
     const at = (k, i) => {
         const a = (i / segs) * Math.PI * 2, r = rings[k] * edge(a);
         return [Math.cos(a) * r, Math.sin(a) * r];
@@ -904,7 +912,7 @@ function iceTexture() {
     deep.addColorStop(0.55, '#4a8fb0');
     deep.addColorStop(0.82, '#86bfd8');
     deep.addColorStop(0.93, '#cfe8f3');
-    deep.addColorStop(1, '#eef7fb');
+    deep.addColorStop(1, '#e2ecf2');
     ctx.fillStyle = deep;
     ctx.fillRect(0, 0, size, size);
     // cloudy frost and darker deep patches
@@ -958,6 +966,16 @@ function iceTexture() {
         ctx.fillStyle = 'rgba(240,250,255,0.5)';
         ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
     }
+    // the rim fades out into the snow (an opaque white rim cut a hard edge round it)
+    ctx.globalCompositeOperation = 'destination-in';
+    const fade = ctx.createRadialGradient(mid, mid, 0, mid, mid, mid);
+    fade.addColorStop(0, 'rgba(0,0,0,1)');
+    fade.addColorStop(0.8, 'rgba(0,0,0,1)');
+    fade.addColorStop(0.95, 'rgba(0,0,0,0.35)');
+    fade.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = fade;
+    ctx.fillRect(0, 0, size, size);
+    ctx.globalCompositeOperation = 'source-over';
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 4;
@@ -1566,7 +1584,7 @@ function kinds(biomeId) {
         out.mound = { geos: [moundGeo(1), moundGeo(2, true), moundGeo(3, true)], mat: plain({ flatShading: false }), place: d => [28 * d.s, 28 * d.s, 22 * d.s] };
         out.shard = { geos: [shardGeo()], mat: plain({ roughness: 0.3 }), place: d => [18 * d.s, 15 * d.s, 18 * d.s] };
         // what pokes through and lies under the snow (trees and rocks alone were boring)
-        out.drygrass = { geos: [deadGrassGeo(3), deadGrassGeo(4)], mat: plain(), place: d => [30 * d.s, 30 * d.s, 30 * d.s] };
+        out.drygrass = { geos: [deadGrassGeo(3), deadGrassGeo(4)], mat: plain({ flatShading: false, side: THREE.DoubleSide }), /* its normals all point up: lit as the ground, both sides */ place: d => [30 * d.s, 30 * d.s, 30 * d.s] };
         out.shrub = { geos: [bareShrubGeo(5), bareShrubGeo(6)], mat: plain(), place: d => [40 * d.s, 40 * d.s, 40 * d.s] };
         out.snowlog = { geos: [snowLogGeo()], mat: plain({ flatShading: false }), place: d => [26 * d.s, 26 * d.s, 26 * d.s] };
         out.stump = { geos: [snowStumpGeo()], mat: plain(), place: d => [20 * d.s, 24 * d.s, 20 * d.s] };
@@ -1574,7 +1592,7 @@ function kinds(biomeId) {
         out.fence = { geos: [fenceGeo(9), fenceGeo(10)], mat: plain(), place: d => [50 * d.s, 50 * d.s, 50 * d.s] };
         out.campfire = { geos: [campfireGeo(11)], mat: plain(), place: d => [36 * d.s, 36 * d.s, 36 * d.s] };
         // smooth and glossy: the cursor light glints off it, as off ice
-        out.ice = { geos: [iceGeo(3)], mat: new THREE.MeshStandardMaterial({ map: iceTexture(), roughness: 0.3 /* 0.12 blew the glint out into a glowing blob */, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), zone: true };
+        out.ice = { geos: [iceGeo(3)], mat: new THREE.MeshStandardMaterial({ map: iceTexture(), transparent: true, depthWrite: false, roughness: 0.3 /* 0.12 blew the glint out into a glowing blob */, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), zone: true };
     } else if (biomeId === 'desert') {
         out.mesa = { geos: [mesaGeo(21), mesaGeo(22)], mat: rough(), solid: true, place: s => [s.r * 1.25, s.h * 0.95, s.r * 1.25] }; // the butte's foot meets the collision circle; a little lower than wide (as tall read as a block)
         out.rock = { geos: [boulderGeo(23, RED_ROCK), boulderGeo(24, RED_ROCK), boulderGeo(25, RED_ROCK)], mat: rough(), solid: true, place: s => [s.r, s.r, s.r] };
