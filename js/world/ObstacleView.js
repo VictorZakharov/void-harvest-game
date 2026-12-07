@@ -90,15 +90,20 @@ function chunkGeo(seed, tall, count = 13) {
     const rand = rng(seed);
     const pts = [];
     const top = 0.75 + rand() * 0.2;
-    for (let i = 0; i < count; i++) {
-        const a = (i / count) * Math.PI * 2 + rand() * 0.5;
-        const r = 0.65 + rand() * 0.35;
-        // a ring at the foot, one at the shoulder, a few points on the flat top
-        const band = i % 3;
-        const y = band === 0 ? 0 : band === 1 ? top * (0.45 + rand() * 0.25) : top * (0.92 + rand() * 0.08);
-        const rr = band === 2 ? r * (0.35 + rand() * 0.3) : band === 1 ? r : r * (0.9 + rand() * 0.1);
-        pts.push(new THREE.Vector3(Math.cos(a) * rr, y * tall, Math.sin(a) * rr));
-    }
+    const n = Math.max(5, Math.round(count / 2));
+    const ring = (k, r0, r1, y0, y1) => {
+        const off = rand() * Math.PI * 2;
+        for (let i = 0; i < k; i++) {
+            const a = off + (i / k) * Math.PI * 2 + (rand() - 0.5) * 0.6;
+            const r = r0 + rand() * (r1 - r0);
+            pts.push(new THREE.Vector3(Math.cos(a) * r, (y0 + rand() * (y1 - y0)) * tall, Math.sin(a) * r));
+        }
+    };
+    // widest at its foot, sunk a little (a narrow base read as a gem balanced on its tip), a shoulder,
+    // and a small, nearly level top
+    ring(n, 0.9, 1.05, -0.08, -0.02);
+    ring(n, 0.7, 0.88, top * 0.45, top * 0.7);
+    ring(Math.max(3, n - 2), 0.25, 0.5, top * 0.94, top);
     return new ConvexGeometry(pts).toNonIndexed();
 }
 
@@ -108,8 +113,9 @@ function chunkGeo(seed, tall, count = 13) {
  */
 function outcropGeo(seed) {
     const rand = rng(seed);
-    const stone = [0x74706a, 0x6a6761, 0x7c776f].map(c => new THREE.Color(c));
+    const stone = [0x66625b, 0x5c5953, 0x6e675d].map(c => new THREE.Color(c)); // weathered grey, one warmer
     const lichen = new THREE.Color(0x6f6e60);
+    const tint = new THREE.Color();
     const moss = [0x4e6236, 0x58693c].map(c => new THREE.Color(c)); // muted, near the grass in tone (bright read as a sticker, dark as a burn)
     const parts = [];
     const pieces = [[-0.1, 0, 0.85, 0.85], [0.52, 0.28, 0.42, 0.7], [0.66, -0.4, 0.15, 0.7], [-0.6, 0.6, 0.12, 0.8], [0.12, -0.82, 0.1, 0.7]];
@@ -123,11 +129,12 @@ function outcropGeo(seed) {
         parts.push(paint(g, (px, py, pz, ny) => {
             const h = hash3(px, py, pz);
             // moss on some of the level top faces only
-            if (ny > 0.9 && py > 0.4 * size && hash3(Math.round(px * 3), 2, Math.round(pz * 3)) < 0.6) return moss[h < 0.5 ? 0 : 1];
+            if (ny > 0.9 && py > 0.55 * size && hash3(Math.round(px * 3), 2, Math.round(pz * 3)) < 0.6) return moss[h < 0.5 ? 0 : 1];
             if (h < 0.03) return lichen;
             // a shade per fracture face (by its normal), not per triangle: a face reads as one plane
             const f = hash3(Math.round(ny * 4), 1, Math.round(Math.atan2(pz, px) * 1.3));
-            return stone[Math.floor(f * 3) % 3];
+            // darker low down, where it weathers and the grass shades it
+            return tint.copy(stone[Math.floor(f * 3) % 3]).multiplyScalar(py < 0.2 * size ? 0.82 : 1);
         }));
     });
     return mergeGeometries(parts);
