@@ -143,7 +143,7 @@ export function generateLayout(biomeId, seed) {
     } else {
         // Plains: boulders and groves of broad-leaf trees, some felled to stumps (marble columns had no
         // reason to stand in open grassland)
-        scatter(28, () => ({ ...point(), r: between(45, 85), kind: 'boulder', h: 0, rot: rand() * 6.283 }));
+        scatter(32, () => ({ ...point(), r: between(32, 60), kind: 'boulder', h: 0, rot: rand() * 6.283 }));
         for (let gI = 0; gI < 7; gI++) {
             const c = point();
             const n = 4 + Math.floor(rand() * 5);

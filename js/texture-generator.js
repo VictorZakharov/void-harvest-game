@@ -412,14 +412,52 @@ export class TextureGenerator {
             ctx.globalAlpha = 1.0;
 
         } else {
-            // Grass patches (Neutral)
-            ctx.fillStyle = secondaryColor;
-            for (let i = 0; i < 400; i++) {
-                const x = Math.random() * size;
-                const y = Math.random() * size;
-                const w = Math.random() * 20 + 5;
-                const h = Math.random() * 10 + 5;
-                ctx.fillRect(x, y, w, h);
+            // Grass (Neutral): soft patches of lighter and darker turf, then short blades at every angle
+            // (stamped rectangles read as blocky squares). Both wrap at the tile's edges, so it repeats
+            // without a seam.
+            const lattice = (cells) => {
+                const g = new Float32Array(cells * cells);
+                for (let i = 0; i < g.length; i++) g[i] = Math.random();
+                return (x, y) => {
+                    const fx = (x / size) * cells, fy = (y / size) * cells;
+                    const ix = Math.floor(fx), iy = Math.floor(fy);
+                    const sx = fx - ix, sy = fy - iy;
+                    const tx = sx * sx * (3 - 2 * sx), ty = sy * sy * (3 - 2 * sy);
+                    const at = (a, b) => g[((b % cells) + cells) % cells * cells + ((a % cells) + cells) % cells];
+                    const top = at(ix, iy) + (at(ix + 1, iy) - at(ix, iy)) * tx;
+                    const bot = at(ix, iy + 1) + (at(ix + 1, iy + 1) - at(ix, iy + 1)) * tx;
+                    return top + (bot - top) * ty;
+                };
+            };
+            const broad = lattice(6), fine = lattice(24);
+            const turf = ctx.getImageData(0, 0, size, size);
+            const dark = [22, 44, 22], light = [40, 74, 34];
+            for (let y = 0; y < size; y++) {
+                for (let x = 0; x < size; x++) {
+                    const t = Math.min(1, Math.max(0, broad(x, y) * 0.75 + fine(x, y) * 0.45 - 0.2));
+                    const k = (y * size + x) * 4;
+                    for (let c = 0; c < 3; c++) turf.data[k + c] = dark[c] + (light[c] - dark[c]) * t;
+                }
+            }
+            ctx.putImageData(turf, 0, 0);
+            const blades = ['rgba(52,92,40,0.55)', 'rgba(30,58,26,0.6)', 'rgba(66,104,46,0.45)', 'rgba(18,36,18,0.5)'];
+            ctx.lineCap = 'round';
+            for (let i = 0; i < 9000; i++) {
+                const x = Math.random() * size, y = Math.random() * size;
+                const a = Math.random() * Math.PI * 2, len = 3 + Math.random() * 6;
+                const dx = Math.cos(a) * len, dy = Math.sin(a) * len;
+                ctx.strokeStyle = blades[i & 3];
+                ctx.lineWidth = 0.8 + Math.random() * 0.8;
+                // drawn again across any edge it crosses, so the tile repeats without a seam
+                for (const ox of [-size, 0, size]) {
+                    for (const oy of [-size, 0, size]) {
+                        if ((ox && Math.min(x, x + dx) > len && Math.max(x, x + dx) < size - len) || (oy && Math.min(y, y + dy) > len && Math.max(y, y + dy) < size - len)) continue;
+                        ctx.beginPath();
+                        ctx.moveTo(x + ox, y + oy);
+                        ctx.lineTo(x + dx + ox, y + dy + oy);
+                        ctx.stroke();
+                    }
+                }
             }
         }
 

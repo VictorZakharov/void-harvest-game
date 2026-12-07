@@ -12,7 +12,6 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
 import { rng } from './obstacles.js';
 import { TextureGenerator } from '../texture-generator.js';
 
@@ -81,63 +80,50 @@ function rockGeo(seed, tall, colors) {
     });
 }
 
-/**
- * One broken block of granite on y=0, about unit radius: the convex hull of a dozen points scattered
- * round a squat, flat-topped box, so it has a few big flat faces meeting at sharp edges (a sphere, however
- * cut and shaken, read as a potato).
- */
-function chunkGeo(seed, tall, count = 13) {
-    const rand = rng(seed);
-    const pts = [];
-    const top = 0.75 + rand() * 0.2;
-    const n = Math.max(5, Math.round(count / 2));
-    const ring = (k, r0, r1, y0, y1) => {
-        const off = rand() * Math.PI * 2;
-        for (let i = 0; i < k; i++) {
-            const a = off + (i / k) * Math.PI * 2 + (rand() - 0.5) * 0.6;
-            const r = r0 + rand() * (r1 - r0);
-            pts.push(new THREE.Vector3(Math.cos(a) * r, (y0 + rand() * (y1 - y0)) * tall, Math.sin(a) * r));
-        }
-    };
-    // widest at its foot, sunk a little (a narrow base read as a gem balanced on its tip), a shoulder,
-    // and a small, nearly level top
-    ring(n, 0.9, 1.05, -0.08, -0.02);
-    ring(n, 0.7, 0.88, top * 0.45, top * 0.7);
-    ring(Math.max(3, n - 2), 0.25, 0.5, top * 0.94, top);
-    return new ConvexGeometry(pts).toNonIndexed();
+/** Smooth value noise in 3D, 0..1, on a unit lattice (as Last Stand's patterns.valueNoise3). */
+function valueNoise3(x, y, z, salt) {
+    const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+    const sm = t => t * t * (3 - 2 * t);
+    const sx = sm(x - ix), sy = sm(y - iy), sz = sm(z - iz);
+    const at = (dx, dy, dz) => hash3(ix + dx, iy + dy, iz + dz + 977 * salt);
+    const mix = (a, b, t) => a + (b - a) * t;
+    const row = (dy, dz) => mix(at(0, dy, dz), at(1, dy, dz), sx);
+    return mix(mix(row(0, 0), row(1, 0), sy), mix(row(0, 1), row(1, 1), sy), sz);
 }
 
 /**
- * A plains outcrop: a big granite chunk, a smaller one leaning on it, a few fallen chips; weathered dark
- * grey with a lichen speckle, moss in soft patches on its level tops only.
+ * A plains boulder on y=0, about unit radius, made as Last Stand makes its forest's: an icosphere pushed in and
+ * out by smooth noise in two sizes (lumps, then chips), its foot flattened onto the ground, tilted a little and a
+ * touch squat, every face its own normal as split stone has. Its colour is smooth noise too, a mossy grey with moss
+ * gathering on the faces that look up (clusters, hulls and per-point jitter read as potatoes, gems and snowmen).
  */
-function outcropGeo(seed) {
+function boulderGeo(seed) {
+    const g = new THREE.IcosahedronGeometry(1, 2);
+    const pos = g.attributes.position, v = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i);
+        const lump = valueNoise3(v.x * 1.6, v.y * 1.6, v.z * 1.6, seed) - 0.5;
+        const chip = valueNoise3(v.x * 4, v.y * 4, v.z * 4, seed + 1) - 0.5;
+        v.multiplyScalar(1 + 0.5 * lump + 0.14 * chip);
+        if (v.y < -0.3) v.y = -0.3 + (v.y + 0.3) * 0.25;
+        pos.setXYZ(i, v.x, v.y, v.z);
+    }
     const rand = rng(seed);
-    const stone = [0x66625b, 0x5c5953, 0x6e675d].map(c => new THREE.Color(c)); // weathered grey, one warmer
-    const lichen = new THREE.Color(0x6f6e60);
-    const tint = new THREE.Color();
-    const moss = [0x4e6236, 0x58693c].map(c => new THREE.Color(c)); // muted, near the grass in tone (bright read as a sticker, dark as a burn)
-    const parts = [];
-    const pieces = [[-0.1, 0, 0.85, 0.85], [0.52, 0.28, 0.42, 0.7], [0.66, -0.4, 0.15, 0.7], [-0.6, 0.6, 0.12, 0.8], [0.12, -0.82, 0.1, 0.7]];
-    const turn = rand() * Math.PI * 2;
-    pieces.forEach(([x, z, size, tall], i) => {
-        const g = chunkGeo(seed * 7 + i, tall, i < 2 ? 14 : 8);
-        g.rotateY(rand() * Math.PI * 2);
-        g.scale(size, size, size);
-        const c = Math.cos(turn), s = Math.sin(turn);
-        g.translate(x * c - z * s, 0, x * s + z * c);
-        parts.push(paint(g, (px, py, pz, ny) => {
-            const h = hash3(px, py, pz);
-            // moss on some of the level top faces only
-            if (ny > 0.9 && py > 0.55 * size && hash3(Math.round(px * 3), 2, Math.round(pz * 3)) < 0.6) return moss[h < 0.5 ? 0 : 1];
-            if (h < 0.03) return lichen;
-            // a shade per fracture face (by its normal), not per triangle: a face reads as one plane
-            const f = hash3(Math.round(ny * 4), 1, Math.round(Math.atan2(pz, px) * 1.3));
-            // darker low down, where it weathers and the grass shades it
-            return tint.copy(stone[Math.floor(f * 3) % 3]).multiplyScalar(py < 0.2 * size ? 0.82 : 1);
-        }));
+    g.rotateX((rand() - 0.5) * 0.5);
+    g.rotateZ((rand() - 0.5) * 0.5);
+    g.scale(1, 0.8, 1);
+    g.translate(0, 0.25, 0); // the flattened foot a little under the ground
+    const stone = new THREE.Color(0x6c7064), dark = new THREE.Color(0x4f524a), moss = new THREE.Color(0x4c5e35);
+    const c = new THREE.Color();
+    return paint(g, (x, y, z, ny) => {
+        // broad mottling across the stone, darker low down where the grass shades it
+        const m = valueNoise3(x * 2.2, y * 2.2, z * 2.2, seed + 5);
+        c.copy(dark).lerp(stone, 0.35 + m * 0.65).multiplyScalar(y < 0.15 ? 0.85 : 1);
+        // moss where the faces look up, in soft patches
+        const patch = valueNoise3(x * 3, y * 3, z * 3, seed + 9);
+        const k = THREE.MathUtils.smoothstep(ny, 0.45, 0.85) * THREE.MathUtils.smoothstep(patch, 0.35, 0.65);
+        return c.lerp(moss, k * 0.85);
     });
-    return mergeGeometries(parts);
 }
 
 /**
@@ -700,7 +686,7 @@ function kinds(biomeId) {
         out.pebble = { geos: [pebbleGeo(0x9b7a55)], mat: plain(), place: d => [7 * d.s, 7 * d.s, 7 * d.s] };
         out.quicksand = { geos: [pitGeo(5)], mat: quicksandMaterial(TextureGenerator.generateGroundMaps('desert')), zone: true };
     } else {
-        out.boulder = { geos: [outcropGeo(31), outcropGeo(32)], mat: rough(), solid: true, place: s => [s.r * 1.08, s.r, s.r * 1.08] };
+        out.boulder = { geos: [boulderGeo(37), boulderGeo(31), boulderGeo(43)], mat: rough(), solid: true, place: s => [s.r * 1.0, s.r, s.r * 1.0] };
         out.tree = { geos: [treeGeo(41), stumpGeo()], mat: rough(), solid: true, pick: s => (s.h < 60 ? 1 : 0), place: s => (s.h < 60 ? [s.r, s.h, s.r] : [s.h, s.h, s.h]) }; // trunk radius 0.13 of its height: 12-18 inside the 20-26 it blocks
         out.tuft = { geos: [tuftGeo()], mat: plain(), place: d => [16 * d.s, 18 * d.s, 16 * d.s] };
         out.pebble = { geos: [pebbleGeo(0x7d786f)], mat: plain(), place: d => [7 * d.s, 7 * d.s, 7 * d.s] };
