@@ -479,13 +479,13 @@ function reedGeo(seed) {
     // tight base and arching over only near their tips, a darker wet foot, and one or two brown heads on stiff
     // stems standing a little above the leaves, each with a thin spike (fountains of splayed blades read as grass)
     const rand = rng(seed);
-    const greens = [0x506048, 0x5a6a4a, 0x48583e, 0x64704e, 0x6a6a46].map(c => new THREE.Color(c)); // Typha's grey-green
+    const greens = [0x334029, 0x3a462e, 0x2c3725, 0x414c31, 0x46462e].map(c => new THREE.Color(c)); // Typha's grey-green
     const sheath = new THREE.Color(0x5a4a30);
-    const brown = new THREE.Color(0x4a2e18), stemC = new THREE.Color(0x4e6432), spikeC = new THREE.Color(0x6a5a3a);
+    const brown = new THREE.Color(0x2e1c10), stemC = new THREE.Color(0x4e6432), spikeC = new THREE.Color(0x6a5a3a);
     const parts = [];
     for (let i = 0; i < 9; i++) {
-        const a = rand() * Math.PI * 2, d = rand() * 0.05, len = 0.55 + rand() * 0.45, w = 0.045 + rand() * 0.03;
-        const tilt = 0.03 + rand() * 0.14, bend = 0.12 + rand() * 0.45, SEG = 6; // stiff straps from a basal fan (drooping blades read as grass)
+        const a = (i / 9) * Math.PI * 2 + rand() * 0.6, d = rand() * 0.05, len = 0.4 + rand() * 0.6, w = 0.09 + rand() * 0.05;
+        const tilt = 0.12 + rand() * 0.3, bend = 0.12 + rand() * 0.45, SEG = 6; // stiff straps from a basal fan (drooping blades read as grass)
         const pos = [], idx = [];
         let x = 0, y = 0;
         for (let k = 0; k <= SEG; k++) {
@@ -503,7 +503,7 @@ function reedGeo(seed) {
         const c = greens[i % greens.length];
         parts.push(paint(leaf, (px, py) => sheath.clone().lerp(c, Math.min(1, py * 5)).multiplyScalar(0.55 + Math.min(1, py * 6) * 0.3 + py * 0.15))); // brown dead sheaths at the water
     }
-    const n = 1 + (rand() < 0.35 ? 1 : 0);
+    const n = rand() < 0.4 ? 1 : 0; // about a third of the plants in flower
     for (let i = 0; i < n; i++) {
         const a = rand() * Math.PI * 2, d = rand() * 0.04, h = 0.95 + rand() * 0.2, lean = (rand() - 0.5) * 0.08;
         const st = new THREE.CylinderGeometry(0.011, 0.014, h, 3);
@@ -1202,7 +1202,7 @@ function edgeMeshes(biomeId, b) {
         const spit = (i) => (b.spit ? b.spit[i] : 0);
         // (colours here tint the shore's texture: green-grey where it meets the grass, darker as it gets wetter,
         // and patchy along the shore so no stretch matches the next)
-        const shore = [[92, 0x8aa070, 0], [58, 0x8a9470, 0.55], [32, 0xb0a088, 0.9], [12, 0x6e6252, 1], [0, 0x3e362e, 1]]; // narrow and dark, as in the references (a wide pale band read as a halo)
+        const shore = [[110, 0x8aa070, 0], [70, 0x8a9470, 0.6], [40, 0xc0ae90, 0.95], [14, 0x7a6c58, 1], [0, 0x3e362e, 1]]; // narrow and dark, as in the references (a wide pale band read as a halo)
         const tint = new THREE.Color();
         mesh(edgeBand(b, shore.map(() => -26), (i, j) => {
             const th = thAt(i), v = valueNoise3(Math.cos(th) * 14, Math.sin(th) * 14, j * 0.7, 21);
@@ -1220,7 +1220,7 @@ function edgeMeshes(biomeId, b) {
         mesh(water, wmat);
         // stones washed up along the waterline, a few at a time
         let sClump = 0, sLeft = 0;
-        along(pebbleGeo(0x3a3632), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, flatShading: true }), 280, () => {
+        along(pebbleGeo(0x48443e), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, flatShading: true }), 280, () => {
             const sz = 3 + rand() * rand() * 7;
             return [-30 + rand() * 16, 0.4, sz * (1 + rand() * 0.5), sz, sz];
         }, false, () => {
@@ -1231,7 +1231,8 @@ function edgeMeshes(biomeId, b) {
         let clump = 0, inClump = 0;
         // (no cut-away fill: with normals up they are lit as the ground is, and the fill kept them showing in the dark)
         let stand = 1;
-        along(reedGeo(9), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 }), 300, () => {
+        const reedsFrom = out.length;
+        along(reedGeo(9), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 }), 420, () => {
             // in the water only (it starts 16 in from the edge), feet under its surface; tallest mid-stand
             const h = (48 + rand() * 22) * stand, w = 30 + rand() * 16; /* mature cattails 1.5-2x a player (about 54) */
             return [-4 + rand() * rand() * 40, -3, w, h, w]; /* sunk a little through the surface */
@@ -1239,8 +1240,66 @@ function edgeMeshes(biomeId, b) {
             if (inClump-- <= 0) { clump = rand() * Math.PI * 2; inClump = 1 + Math.floor(rand() * rand() * 12); /* one big stand, some medium, single sprigs */ stand = 0.85 + rand() * 0.3; }
             return clump + (rand() - 0.5) * 0.03; /* small stands tight, big ones spread */
         });
+        // their reflections in the water: each reed mirrored under the surface, then laid on the water where the
+        // camera's ray to the mirrored point meets it (so it follows the camera round), kept on the water only
+        const reflMat = reflectionMaterial(b);
+        for (const reeds of out.slice(reedsFrom)) {
+            const refl = new THREE.InstancedMesh(reeds.geometry, reflMat, reeds.count);
+            refl.instanceMatrix.array.set(reeds.instanceMatrix.array);
+            refl.instanceColor = reeds.instanceColor.clone();
+            refl.boundingSphere = reeds.boundingSphere.clone();
+            refl.boundingSphere.radius += 120; // the reflection lies out past the reeds towards the camera
+            refl.renderOrder = 1;
+            refl.userData = { kind: 'edge', shared: true, reflection: true };
+            out.push(refl);
+        }
+        out[out.length - 1].userData.ownsReflection = true; // frees the shared material and its edge texture
     }
     return out;
+}
+
+/**
+ * The reeds' reflection: their own geometry, mirrored under the water's surface and laid flat on it along the
+ * camera's ray, dim and fading with height; a fragment off the water (the edge's radii, in a texture) is dropped.
+ */
+function reflectionMaterial(b) {
+    const n = b.radii.length, data = new Float32Array(n);
+    data.set(b.radii);
+    const radii = new THREE.DataTexture(data, n, 1, THREE.RedFormat, THREE.FloatType);
+    radii.wrapS = THREE.RepeatWrapping;
+    radii.needsUpdate = true;
+    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x8a96a0, transparent: true, opacity: 0.42, depthWrite: false });
+    mat.userData.extraTex = radii;
+    mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uWater = { value: 1.4 };
+        shader.uniforms.uRadii = { value: radii };
+        shader.uniforms.uCenter = { value: new THREE.Vector2(b.cx, b.cy) };
+        shader.vertexShader = `uniform float uWater;\nvarying float vReflH;\nvarying vec2 vReflXZ;\n${shader.vertexShader}`.replace(
+            '#include <project_vertex>',
+            `vec4 reflWp = vec4(transformed, 1.0);
+            #ifdef USE_INSTANCING
+                reflWp = instanceMatrix * reflWp;
+            #endif
+            reflWp = modelMatrix * reflWp;
+            float reflH = max(reflWp.y - uWater, 0.0);
+            vec3 reflD = vec3(reflWp.x, uWater - reflH, reflWp.z) - cameraPosition;
+            vec3 reflHit = cameraPosition + reflD * ((uWater + 0.3 - cameraPosition.y) / reflD.y);
+            vReflH = reflH;
+            vReflXZ = reflHit.xz;
+            vec4 mvPosition = viewMatrix * vec4(reflHit, 1.0);
+            gl_Position = projectionMatrix * mvPosition;`
+        );
+        shader.fragmentShader = `uniform sampler2D uRadii;\nuniform vec2 uCenter;\nvarying float vReflH;\nvarying vec2 vReflXZ;\n${shader.fragmentShader}`.replace(
+            'vec4 diffuseColor = vec4( diffuse, opacity );',
+            `vec4 diffuseColor = vec4( diffuse, opacity );
+            vec2 reflQ = vReflXZ - uCenter;
+            float reflR = texture2D(uRadii, vec2(fract(atan(reflQ.y, reflQ.x) / 6.2831853), 0.5)).r;
+            if (length(reflQ) < reflR - 14.0) discard; // on the shore, not the water
+            diffuseColor.a *= 1.0 - 0.7 * smoothstep(0.0, 70.0, vReflH);`
+        );
+    };
+    mat.customProgramCacheKey = () => 'vh-reed-reflection';
+    return mat;
 }
 
 /** Prop kinds: geometry, material and how one instance is placed. */
@@ -1376,8 +1435,12 @@ export class ObstacleView {
                 if (child.material) {
                     if (child.material.map && !child.material.userData.sharedMaps) child.material.map.dispose(); // the quicksand's are the ground's
                     if (child.material.userData.ripple) child.material.normalMap.dispose();
+                    if (child.material.userData.extraTex) child.material.userData.extraTex.dispose();
                     child.material.dispose();
                 }
+            } else if (child.userData.ownsReflection) { // the reflections share the reeds' geometry and one material
+                child.material.userData.extraTex.dispose();
+                child.material.dispose();
             }
             if (child.dispose) child.dispose();
         }
