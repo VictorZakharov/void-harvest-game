@@ -241,7 +241,7 @@ export class TextureGenerator {
             if (y % GROUND_ROWS_PER_STEP === 0) yield;
             for (let x = 0; x < size; x++) {
                 const dx = (at(x - 1, y) - at(x + 1, y)) * strength;
-                const dy = (at(x, y - 1) - at(x, y + 1)) * strength;
+                const dy = (at(x, y + 1) - at(x, y - 1)) * strength; // the texture is shown flipped (canvas y down, v up): the other way round turned slopes the wrong way to the light
                 const len = Math.sqrt(dx * dx + dy * dy + 1);
                 const idx = (y * size + x) * 4;
 
