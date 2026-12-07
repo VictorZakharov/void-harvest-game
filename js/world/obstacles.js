@@ -50,7 +50,7 @@ function farFromCenter(x, y, r, clear = CENTER_CLEAR) {
 }
 
 /** Samples round the arena's edge (boundaryOf). */
-export const BOUNDARY_SAMPLES = 256;
+export const BOUNDARY_SAMPLES = 512;
 
 /**
  * The arena's edge for a run: a wobbly rounded square round the field's centre, its radius sampled at
@@ -60,7 +60,10 @@ export const BOUNDARY_SAMPLES = 256;
  */
 export function boundaryOf(seed) {
     const rand = rng((seed ^ 0x51ED270B) >>> 0);
-    const waves = [[2, 70], [3, 120], [4, 90], [5, 70], [7, 45], [11, 25]].map(([k, amp]) => ({ k, a: amp * (0.5 + rand() * 0.5), p: rand() * 6.283 }));
+    // Broad lobes, then bays and headlands, then a ragged fringe (a few broad waves left long, nearly straight
+    // runs of shore: "straight lines are boring")
+    const waves = [[2, 90], [3, 140], [4, 110], [5, 90], [6, 70], [7, 80], [9, 60], [11, 55], [13, 45], [16, 35], [19, 30], [23, 22], [29, 16], [37, 11], [47, 7]]
+        .map(([k, amp]) => ({ k, a: amp * (0.4 + rand() * 0.6), p: rand() * 6.283 }));
     const radii = new Float32Array(BOUNDARY_SAMPLES);
     for (let i = 0; i < BOUNDARY_SAMPLES; i++) {
         const th = (i / BOUNDARY_SAMPLES) * Math.PI * 2;
@@ -97,7 +100,16 @@ export function insideBoundary(b, x, y, r, pad = 0) {
 export function generateLayout(biomeId, seed) {
     const rand = rng(seed ^ 0x9E3779B9);
     const boundary = boundaryOf(seed);
-    const insideEdges = (x, y, r) => insideBoundary(boundary, x, y, r, EDGE_CLEAR);
+    // A prop keeps a walkable gap to the edge every way round, not only along the line to the centre (a bay of
+    // the jagged shore could close behind it into a sealed pocket)
+    const insideEdges = (x, y, r) => {
+        if (!insideBoundary(boundary, x, y, r, EDGE_CLEAR)) return false;
+        for (let k = 0; k < 16; k++) {
+            const a = (k / 16) * Math.PI * 2;
+            if (!insideBoundary(boundary, x + Math.cos(a) * (r + MIN_GAP), y + Math.sin(a) * (r + MIN_GAP), 0)) return false;
+        }
+        return true;
+    };
     const solids = [];
     const zones = [];
     const decor = [];
