@@ -187,15 +187,25 @@ async function props(page, biome, dir, shots) {
             }
             return Object.values(by);
         };
-        return pick(f.solids).map(k => ({ ...k, solid: true })).concat(pick(f.zones));
+        return pick(f.solids).map(k => ({ ...k, solid: true })).concat(pick(f.zones), pick(f.decor).map(k => ({ ...k, r: 0, decor: true })));
     });
     for (const k of kinds) {
         // stand in front of it (toward the camera) and a little to the side
-        const back = k.r + 110;
-        await page.evaluate(({ x, y }) => window.__lab.look.settle(x, y, 420), { x: k.x + 40, y: k.y + back });
+        const back = k.decor ? 60 : k.r + 110; // look-only decor is small: come closer
+        await page.evaluate(({ x, y, zoom }) => window.__lab.look.settle(x, y, zoom), { x: k.x + (k.decor ? 120 : 40), y: k.y + back, zoom: k.decor ? 260 : 420 });
         await lightAt(page, k.x - k.r - 90, k.y + 30);
         const file = join(dir, `${biome}-${k.kind}.png`);
-        await page.screenshot({ path: file });
+        if (k.decor) {
+            // look-only decor is small: picture the square round it, not the player
+            const at = await page.evaluate(({ x, y }) => {
+                const cam = window.game.rendering.camera3D;
+                const v = cam.position.clone().set(x, 8, y).project(cam);
+                return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight };
+            }, k);
+            const half = 130, vw = page.viewportSize();
+            const cx = Math.min(Math.max(at.x, half), vw.width - half), cy = Math.min(Math.max(at.y, half), vw.height - half);
+            await page.screenshot({ path: file, clip: { x: cx - half, y: cy - half, width: half * 2, height: half * 2 } });
+        } else await page.screenshot({ path: file });
         shots.push(file);
         if (k.solid && k.r >= 40) {
             // aimed at the prop itself: the aim ring on the ground behind it must still show

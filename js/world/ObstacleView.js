@@ -150,7 +150,11 @@ function smoothBoulderGeo(seed, look = PLAINS_ROCK) {
         if (valueNoise3(x * 14, y * 14, z * 14, seed + 7) > 0.78) c.lerp(LICHEN, 0.6);
         c.multiplyScalar(THREE.MathUtils.lerp(0.75, 1, THREE.MathUtils.smoothstep(y, -0.05, 0.4)));
         const patch = THREE.MathUtils.smoothstep(valueNoise3(x * 2.5, y * 2.5, z * 2.5, seed + 9), 0.4, 0.7);
-        c.lerp(look.cap, THREE.MathUtils.smoothstep(ny, 0.35, 0.85) * patch * 0.8);
+        if (look.patchy === false) {
+            // one clean cap of snow on top, and snow piled against the foot (a snowy rock is bare only on its sides)
+            c.lerp(look.cap, THREE.MathUtils.smoothstep(ny + (patch - 0.5) * 0.3, 0.62, 0.8)); // the top only (from the sides down read as a snowball)
+            c.lerp(look.cap, (1 - THREE.MathUtils.smoothstep(y, -0.12, 0.0)) * 0.7);
+        } else c.lerp(look.cap, THREE.MathUtils.smoothstep(ny, 0.35, 0.85) * patch * 0.8);
         col.set([c.r, c.g, c.b], i * 3);
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
@@ -454,6 +458,152 @@ function bushGeo(seed) {
     return mergeGeometries(parts);
 }
 
+/* ---- Snow biome props: what pokes through and lies under the snow ---- */
+
+/** Dry grass poking through the snow, about unit radius: thin straw blades, splayed. */
+function deadGrassGeo(seed) {
+    const rand = rng(seed);
+    const straw = [0xa08c5c, 0xb09a66, 0x84744e, 0x948050].map(c => new THREE.Color(c));
+    const parts = [];
+    for (let i = 0; i < 20; i++) {
+        const a = rand() * Math.PI * 2, d = rand() * 0.22, h = 0.35 + rand() * 0.6;
+        const blade = new THREE.ConeGeometry(0.03, h, 3, 1, true);
+        blade.translate(0, h / 2, 0);
+        blade.rotateZ(0.15 + rand() * 0.6);
+        blade.rotateY(-a);
+        blade.translate(Math.cos(a) * d, -0.05, Math.sin(a) * d);
+        const c = straw[i % straw.length];
+        parts.push(paint(blade, (x, y) => c.clone().multiplyScalar(0.6 + y * 0.5)));
+    }
+    return mergeGeometries(parts);
+}
+
+/** A bare winter shrub, about unit radius and 0.9 tall: dark twigs forking up from one root, snow on the forks. */
+function bareShrubGeo(seed) {
+    const rand = rng(seed);
+    const wood = new THREE.Color(0x3a2c22), woodLight = new THREE.Color(0x56443a);
+    const parts = [];
+    const twig = (x, y, z, len, r, tilt, yaw, depth) => {
+        const g = new THREE.CylinderGeometry(r * 0.6, r, len, 3, 1, true); // (ends never seen)
+        g.translate(0, len / 2, 0);
+        g.rotateZ(tilt);
+        g.rotateY(yaw);
+        g.translate(x, y, z);
+        parts.push(paint(g, (px, py, pz, ny) => (ny > 0.55 ? SNOW : (hash3(px * 9, py * 9, pz * 9) < 0.5 ? wood : woodLight))));
+        if (depth > 0) {
+            const tx = x + Math.sin(tilt) * len * Math.cos(-yaw) * -1, ty = y + Math.cos(tilt) * len, tz = z + Math.sin(tilt) * len * Math.sin(-yaw) * -1;
+            for (let k = 0; k < 2; k++) twig(tx, ty, tz, len * (0.55 + rand() * 0.2), r * 0.6, tilt + (k ? 0.5 : -0.5) + (rand() - 0.5) * 0.3, yaw + (rand() - 0.5) * 1.2, depth - 1);
+        }
+    };
+    for (let i = 0; i < 5; i++) twig((rand() - 0.5) * 0.15, 0, (rand() - 0.5) * 0.15, 0.4 + rand() * 0.2, 0.045, 0.2 + rand() * 0.35, (i / 5) * Math.PI * 2 + rand(), 2);
+    return mergeGeometries(parts);
+}
+
+/** A fallen log under snow, 2 long: bark below, a thick cap of snow along its top, pale sawn ends. */
+function snowLogGeo() {
+    const bark = new THREE.Color(0x4a3628), barkDark = new THREE.Color(0x33261c), ring = new THREE.Color(0xa88a66);
+    const parts = [];
+    const body = new THREE.CylinderGeometry(0.22, 0.25, 2, 10, 4);
+    body.rotateZ(Math.PI / 2);
+    body.translate(0, 0.18, 0);
+    parts.push(paint(body, (x, y, z, ny) => (Math.abs(x) > 0.99 ? ring : ny > 0.35 ? SNOW : (hash3(x * 3, y, z) < 0.4 ? barkDark : bark))));
+    const cap = new THREE.SphereGeometry(1, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2);
+    cap.scale(0.95, 0.12, 0.2);
+    cap.translate(0, 0.36, 0);
+    parts.push(paint(cap, () => SNOW));
+    const drift = new THREE.SphereGeometry(1, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2); // snow banked against one side
+    drift.scale(0.9, 0.16, 0.35);
+    drift.translate(0.05, 0, 0.22);
+    parts.push(paint(drift, () => SNOW));
+    return mergeGeometries(parts);
+}
+
+/** A tree stump in snow, unit radius: sawn top under a snow cushion, snow drifted round its foot. */
+function snowStumpGeo() {
+    const bark = new THREE.Color(0x45332a), barkDark = new THREE.Color(0x2e221a);
+    const parts = [];
+    const body = new THREE.CylinderGeometry(0.44, 0.56, 0.42, 9);
+    body.translate(0, 0.21, 0);
+    parts.push(paint(body, (x, y, z, ny) => (ny > 0.8 ? SNOW : (hash3(x * 5, y * 5, z * 5) < 0.45 ? barkDark : bark))));
+    const cushion = new THREE.SphereGeometry(0.46, 9, 4, 0, Math.PI * 2, 0, Math.PI / 2);
+    cushion.scale(1, 0.18, 1);
+    cushion.translate(0, 0.41, 0);
+    parts.push(paint(cushion, () => SNOW));
+    const drift = new THREE.SphereGeometry(1, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2);
+    drift.scale(0.68, 0.14, 0.68);
+    drift.translate(0.08, 0, 0.06);
+    parts.push(paint(drift, () => SNOW));
+    return mergeGeometries(parts);
+}
+
+/** A trail of an animal's prints across the snow, 2 long: small pressed hollows, in pairs, a little bluer. */
+function tracksGeo(seed) {
+    const rand = rng(seed);
+    const hollow = new THREE.Color(0x76829a);
+    const parts = [];
+    let wob = 0;
+    for (let i = 0; i < 12; i++) {
+        wob += (rand() - 0.5) * 0.12;
+        const x = -1 + i * (2 / 11), z = wob + (i % 2 ? 0.07 : -0.07);
+        for (const dz of [-0.018, 0.018]) { // a hare's hind feet land side by side
+            const print = new THREE.CircleGeometry(0.022, 6);
+            print.rotateX(-Math.PI / 2);
+            print.scale(1.6, 1, 1);
+            print.translate(x, 0.02, z + dz);
+            parts.push(paint(print, () => hollow));
+        }
+    }
+    return mergeGeometries(parts);
+}
+
+/** What is left of a fence, 2 long: four weathered posts leaning in the snow, one rail fallen, snow on each top. */
+function fenceGeo(seed) {
+    const rand = rng(seed);
+    const wood = new THREE.Color(0x5a4a3a), woodDark = new THREE.Color(0x3e3228);
+    const parts = [];
+    for (let i = 0; i < 4; i++) {
+        if (i === 2 && rand() < 0.5) continue; // one gone
+        const h = 0.45 + rand() * 0.45;
+        const post = new THREE.BoxGeometry(0.09, h, 0.09);
+        post.translate(0, h / 2 - 0.05, 0);
+        post.rotateZ((rand() - 0.5) * 0.35);
+        post.rotateX((rand() - 0.5) * 0.25);
+        post.translate(-0.9 + i * 0.6, 0, (rand() - 0.5) * 0.1);
+        parts.push(paint(post, (x, y, z, ny) => (ny > 0.7 ? SNOW : (hash3(x * 7, y * 7, z * 7) < 0.4 ? woodDark : wood))));
+    }
+    const rail = new THREE.BoxGeometry(1.2, 0.06, 0.08);
+    rail.rotateY(0.25);
+    rail.translate(-0.2, 0.04, 0.18);
+    parts.push(paint(rail, (x, y, z, ny) => (ny > 0.7 ? SNOW : wood)));
+    return mergeGeometries(parts);
+}
+
+/** A cold campfire, unit radius: a ring of stones capped with snow round crossed charred logs and grey ash. */
+function campfireGeo(seed) {
+    const rand = rng(seed);
+    const stone = new THREE.Color(0x4a4a50), char = new THREE.Color(0x1e1a18), ash = new THREE.Color(0x55555a);
+    const parts = [];
+    for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2 + rand() * 0.2, r = 0.11 + rand() * 0.05;
+        const g = new THREE.DodecahedronGeometry(r, 0);
+        g.scale(1, 0.7, 1);
+        g.translate(Math.cos(a) * 0.5, r * 0.5, Math.sin(a) * 0.5);
+        parts.push(paint(g, (x, y, z, ny) => (ny > 0.9 ? SNOW : stone)));
+    }
+    const bed = new THREE.CircleGeometry(0.38, 10);
+    bed.rotateX(-Math.PI / 2);
+    bed.translate(0, 0.02, 0);
+    parts.push(paint(bed, () => ash));
+    for (let i = 0; i < 3; i++) {
+        const lg = new THREE.CylinderGeometry(0.05, 0.06, 0.6, 5);
+        lg.rotateZ(Math.PI / 2 - 0.25);
+        lg.rotateY((i / 3) * Math.PI + rand() * 0.3);
+        lg.translate(0, 0.1, 0);
+        parts.push(paint(lg, (x, y, z, ny) => (ny > 0.75 && hash3(x * 9, y * 9, z * 9) < 0.5 ? SNOW : char)));
+    }
+    return mergeGeometries(parts);
+}
+
 /** A fallen log, 2 long: bark round it, pale rings on its sawn ends, a broken-off branch stub. */
 function logGeo() {
     const bark = new THREE.Color(0x5a4030), barkDark = new THREE.Color(0x3e2c20), ring = new THREE.Color(0xc9a77a);
@@ -531,10 +681,28 @@ function pebbleGeo(color) {
     return paint(g, () => c);
 }
 
-function moundGeo() {
-    const g = new THREE.SphereGeometry(1, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2);
-    g.scale(1, 0.35, 1);
-    return paint(g, () => SNOW);
+/** A drift heaped over something: a soft, uneven hump of snow, and on some a dark stone showing at one side. */
+function moundGeo(seed, stone = false) {
+    const g = new THREE.SphereGeometry(1, 14, 5, 0, Math.PI * 2, 0, Math.PI / 2);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+        const n = valueNoise3(x * 1.6 + seed, y * 1.6, z * 1.6, seed);
+        const k = 0.85 + n * 0.3;
+        p.setXYZ(i, x * k, y * (0.75 + n * 0.5), z * k);
+    }
+    g.scale(1, 0.32, 1);
+    g.computeVertexNormals();
+    const parts = [paint(g, () => SNOW)];
+    if (stone) {
+        const r = new THREE.DodecahedronGeometry(0.42, 0);
+        jitter(r, 0.08, seed);
+        r.scale(1, 0.7, 1);
+        r.translate(0.66, 0.14, 0.2);
+        const grey = new THREE.Color(0x3e424a), dark = new THREE.Color(0x2c2f35);
+        parts.push(paint(r, (x, y, z, ny) => (ny > 0.85 ? SNOW : (hash3(x * 6, y * 6, z * 6) < 0.5 ? grey : dark))));
+    }
+    return mergeGeometries(parts);
 }
 
 function shardGeo() {
@@ -1359,10 +1527,18 @@ function kinds(biomeId) {
     const plain = (extra = {}) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, flatShading: true, ...extra });
     const out = {};
     if (biomeId === 'snow') {
-        out.boulder = { geos: [boulderGeo(11, SNOW_ROCK), boulderGeo(12, SNOW_ROCK), boulderGeo(13, SNOW_ROCK)], mat: rough(), solid: true, place: s => [s.r, s.r, s.r] };
+        out.boulder = { geos: [smoothBoulderGeo(11, SNOW_ROCK), smoothBoulderGeo(12, SNOW_ROCK), smoothBoulderGeo(13, SNOW_ROCK)], mat: rough({ flatShading: false, roughness: 0.85 }), solid: true, place: s => [s.r, s.r, s.r] }; // smooth, as the plains' (faceted read as triangulated)
         out.pine = { geos: [pineGeo()], mat: rough(), solid: true, place: s => [s.r * 2.3, s.h, s.r * 2.3] };
-        out.mound = { geos: [moundGeo()], mat: plain(), place: d => [28 * d.s, 28 * d.s, 22 * d.s] };
+        out.mound = { geos: [moundGeo(1), moundGeo(2, true), moundGeo(3, true)], mat: plain({ flatShading: false }), place: d => [28 * d.s, 28 * d.s, 22 * d.s] };
         out.shard = { geos: [shardGeo()], mat: plain({ roughness: 0.3 }), place: d => [18 * d.s, 15 * d.s, 18 * d.s] };
+        // what pokes through and lies under the snow (trees and rocks alone were boring)
+        out.drygrass = { geos: [deadGrassGeo(3), deadGrassGeo(4)], mat: plain(), place: d => [30 * d.s, 30 * d.s, 30 * d.s] };
+        out.shrub = { geos: [bareShrubGeo(5), bareShrubGeo(6)], mat: plain(), place: d => [40 * d.s, 40 * d.s, 40 * d.s] };
+        out.snowlog = { geos: [snowLogGeo()], mat: plain({ flatShading: false }), place: d => [26 * d.s, 26 * d.s, 26 * d.s] };
+        out.stump = { geos: [snowStumpGeo()], mat: plain(), place: d => [20 * d.s, 24 * d.s, 20 * d.s] };
+        out.tracks = { geos: [tracksGeo(7), tracksGeo(8)], mat: plain({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), place: d => [70 * d.s, 1, 70 * d.s] };
+        out.fence = { geos: [fenceGeo(9), fenceGeo(10)], mat: plain(), place: d => [50 * d.s, 50 * d.s, 50 * d.s] };
+        out.campfire = { geos: [campfireGeo(11)], mat: plain(), place: d => [36 * d.s, 36 * d.s, 36 * d.s] };
         // smooth and glossy: the cursor light glints off it, as off ice
         out.ice = { geos: [iceGeo(3)], mat: new THREE.MeshStandardMaterial({ map: iceTexture(), roughness: 0.3 /* 0.12 blew the glint out into a glowing blob */, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), zone: true };
     } else if (biomeId === 'desert') {

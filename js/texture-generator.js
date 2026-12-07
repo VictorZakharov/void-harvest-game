@@ -508,16 +508,35 @@ export class TextureGenerator {
         } else if (biomeType === 'snow') {
             // Soft drifts of snow, lighter where it has piled, and fine wind-blown streaks all one way
             // (pale polygons read as hard-edged plates, and were taken for the ice zones)
-            const drift = tileField(size, 5);
+            // The snow has a shape the light finds, as the dunes do (paint alone read flat): broad soft drifts,
+            // and over parts of them wind ripples, each a gentle climb and a short steep drop on the lee side.
+            // The ripples run a whole number of times across the tile (3 one way, 5 the other) so it repeats.
+            const drift = tileField(size, 4);
+            yield;
+            const swell = tileField(size, 9);
+            yield;
+            const warp = tileField(size, 6);
             yield;
             const grain = tileField(size, 32);
             yield;
-            const t = new Float32Array(drift.length);
-            for (let i = 0; i < t.length; i++) t[i] = drift[i] * 0.8 + grain[i] * 0.35 - 0.15;
+            const ss = (e0, e1, v) => { const u = Math.min(1, Math.max(0, (v - e0) / (e1 - e0))); return u * u * (3 - 2 * u); };
+            const height = new Float32Array(size * size), t = new Float32Array(size * size);
+            for (let y = 0, i = 0; y < size; y++) {
+                if (y % 64 === 0 && y > 0) yield;
+                for (let x = 0; x < size; x++, i++) {
+                    const p = (3 * x - 5 * y) / size + warp[i] * 1.6 + swell[i] * 0.5;
+                    const f = p - Math.floor(p);
+                    const rip = f < 0.66 ? ss(0, 0.66, f) : 1 - ss(0.66, 1, f); // (a drop over a fifth of the wave cut dark grooves)
+                    const where = ss(0.38, 0.72, swell[i] * 0.7 + drift[i] * 0.3); // wind-swept here, smooth there
+                    height[i] = drift[i] * 6 + swell[i] * 1.6 + rip * where * 0.8 + grain[i] * 0.25;
+                    t[i] = drift[i] * 0.55 + swell[i] * 0.2 + rip * where * 0.18 + grain[i] * 0.2 - 0.05;
+                }
+            }
+            canvas.heightField = height;
             fillBetween(ctx, size, [122, 126, 156], [172, 176, 204], t); // (darker read as slate beside the boulders' snow)
             yield;
             const wind = -0.35;
-            yield* strokes(ctx, size, 2500, [{ color: 'rgba(190,196,224,0.18)', width: 1.7 }, { color: 'rgba(70,72,100,0.16)', width: 1.7 }], () => {
+            yield* strokes(ctx, size, 1200, [{ color: 'rgba(190,196,224,0.10)', width: 1.4 }, { color: 'rgba(70,72,100,0.08)', width: 1.4 }], () => {
                 const a = wind + (Math.random() - 0.5) * 0.4, len = 6 + Math.random() * 18;
                 return [Math.random() * size, Math.random() * size, Math.cos(a) * len, Math.sin(a) * len];
             });
@@ -537,11 +556,15 @@ export class TextureGenerator {
             yield;
             const earth = tileField(size, 13);
             yield;
+            const clump = tileField(size, 40); // tussocks: the turf in lumps the light catches, not a flat lawn
+            yield;
+            const tuft = tileField(size, 23); // (96 cells showed its square lattice as camo blocks)
+            yield;
             const hill = new Float32Array(size * size);
             for (let i = 0; i < hill.length; i++) hill[i] = hillA[i] * 0.7 + hillB[i] * 0.3;
             const ss = (e0, e1, v) => { const t = Math.min(1, Math.max(0, (v - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
             const img = ctx.getImageData(0, 0, size, size), d = img.data;
-            const quarter = hill.length / 4; // a quarter of the rows a step (all at once held the page ~7 ms)
+            const quarter = hill.length / 8; // an eighth of the rows a step (all at once held the page ~7 ms)
             for (let i = 0, k = 0; i < hill.length; i++, k += 4) {
                 if (i % quarter === 0 && i > 0) yield;
                 const t = Math.min(1, Math.max(0, (hill[i] - 0.25) * 1.4 + fine[i] * 0.35 - 0.15));
@@ -551,10 +574,11 @@ export class TextureGenerator {
                 r += (132 - r) * st; g += (132 - g) * st; bl += (74 - bl) * st;
                 const et = ss(0.74, 0.92, earth[i]) * 0.55; // bare earth
                 r += (98 - r) * et; g += (80 - g) * et; bl += (54 - bl) * et;
-                d[k] = r; d[k + 1] = g; d[k + 2] = bl; d[k + 3] = 255;
+                const ao = 0.86 + 0.14 * (clump[i] * 0.5 + tuft[i] * 0.5); // darker down between the tussocks
+                d[k] = r * ao; d[k + 1] = g * ao; d[k + 2] = bl * ao; d[k + 3] = 255;
             }
             ctx.putImageData(img, 0, 0);
-            canvas.heightField = hill.map(h => h * 4.5); // (1.8 lit no slope you could see)
+            canvas.heightField = hill.map((h, i) => h * 7 + clump[i] * 0.55 + tuft[i] * 0.7); // (1.8 lit no slope you could see; 4.5 read flat still)
             yield;
             const blades = ['rgba(108,140,58,0.5)', 'rgba(42,72,30,0.55)', 'rgba(150,156,80,0.35)', 'rgba(30,54,24,0.5)'];
             yield* strokes(ctx, size, 9000, blades.flatMap(color => [{ color, width: 0.9 }, { color, width: 1.4 }]), () => {

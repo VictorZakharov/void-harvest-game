@@ -213,6 +213,9 @@ export function generateLayout(biomeId, seed) {
             }
         }
         sprinkle(220, ['mound', 'shard']);
+        // what pokes through and lies under the snow, and a few traces of people and animals
+        sprinkle(650, ['drygrass', 'drygrass', 'drygrass', 'shrub', 'shrub', 'snowlog', 'stump', 'tracks', 'tracks']);
+        sprinkle(24, ['fence', 'campfire']);
     } else if (biomeId === 'desert') {
         zone(10, 'quicksand', 130, 220);
         scatter(10, () => ({ ...point(), r: between(95, 140), kind: 'mesa', h: between(70, 110), rot: rand() * 6.283 }));
