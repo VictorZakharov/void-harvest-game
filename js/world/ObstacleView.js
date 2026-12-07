@@ -474,7 +474,7 @@ function logGeo() {
  * Reeds, height 1: a dozen slender leaves in muted olive and straw, leaning a little out, and two or three
  * cattails on stems (the meadow's bright tufts at the water's edge read as lime cut-outs, apart from the lake).
  */
-function reedGeo(seed) {
+function reedGeo(seed, heads = 0) {
     // One cattail plant, as the reference photos show it: long flat strap leaves standing nearly upright from a
     // tight base and arching over only near their tips, a darker wet foot, and one or two brown heads on stiff
     // stems standing a little above the leaves, each with a thin spike (fountains of splayed blades read as grass)
@@ -484,8 +484,8 @@ function reedGeo(seed) {
     const brown = new THREE.Color(0x2e1c10), stemC = new THREE.Color(0x4e6432), spikeC = new THREE.Color(0x6a5a3a);
     const parts = [];
     for (let i = 0; i < 9; i++) {
-        const a = (i / 9) * Math.PI * 2 + rand() * 0.6, d = rand() * 0.05, len = 0.4 + rand() * 0.6, w = 0.09 + rand() * 0.05;
-        const tilt = 0.12 + rand() * 0.3, bend = 0.12 + rand() * 0.45, SEG = 6; // stiff straps from a basal fan (drooping blades read as grass)
+        const a = (i / 9) * Math.PI * 2 + rand() * 0.6, d = rand() * 0.05, len = 0.5 + rand() * 0.5, w = 0.08 + rand() * 0.05;
+        const tilt = 0.05 + rand() * 0.16, /* a narrow upright fan (wider read as an agave) */ bend = 0.12 + rand() * 0.45, SEG = 6; // stiff straps from a basal fan (drooping blades read as grass)
         const pos = [], idx = [];
         let x = 0, y = 0;
         for (let k = 0; k <= SEG; k++) {
@@ -503,14 +503,14 @@ function reedGeo(seed) {
         const c = greens[i % greens.length];
         parts.push(paint(leaf, (px, py) => sheath.clone().lerp(c, Math.min(1, py * 5)).multiplyScalar(0.55 + Math.min(1, py * 6) * 0.3 + py * 0.15))); // brown dead sheaths at the water
     }
-    const n = rand() < 0.4 ? 1 : 0; // about a third of the plants in flower
+    const n = heads; // in flower or not, per geometry: one shared geometry rolled none and no plant anywhere had a head
     for (let i = 0; i < n; i++) {
-        const a = rand() * Math.PI * 2, d = rand() * 0.04, h = 0.95 + rand() * 0.2, lean = (rand() - 0.5) * 0.08;
+        const a = rand() * Math.PI * 2, d = rand() * 0.04, h = 1.1 + rand() * 0.2, lean = (rand() - 0.5) * 0.08; // the head well clear of the leaves
         const st = new THREE.CylinderGeometry(0.011, 0.014, h, 3);
         st.translate(0, h / 2, 0);
         parts.push(paint(st, (px, py) => stemC.clone().multiplyScalar(0.5 + Math.min(1, py * 6) * 0.5)));
-        const head = new THREE.CylinderGeometry(0.032, 0.032, 0.17, 6);
-        head.translate(0, h - 0.13, 0);
+        const head = new THREE.CylinderGeometry(0.05, 0.05, 0.22, 6); // thick enough to read from the game camera
+        head.translate(0, h - 0.15, 0);
         parts.push(paint(head, () => brown));
         const spike = new THREE.CylinderGeometry(0.004, 0.008, 0.12, 3);
         spike.translate(0, h + 0.01, 0);
@@ -1211,11 +1211,11 @@ function edgeMeshes(biomeId, b) {
         }), new THREE.MeshStandardMaterial({ map: shoreTexture(), vertexColors: true, transparent: true, depthWrite: false, roughness: 0.7, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { order: 1 });
         const ripple = rippleTexture();
         // dark night water (lighter teal glowed brighter than the lit grass)
-        const water = edgeBand(b, [-16, 20, 70, 160, 360, 900, 6000], (i, j) => [1.4, [0x121a18, 0x111c1e, 0x101e26, 0x0f2330, 0x0b1b28, 0x081520, 0x06101a][j], 1, -spit(i) * [0, 0, 0.5, 1, 1, 1, 0][j]]); // a muddy shallow first
+        const water = edgeBand(b, [-16, 20, 70, 160, 360, 900, 6000], (i, j) => [1.4, [0x0a100f, 0x091012, 0x080f14, 0x07111a, 0x060e16, 0x050b12, 0x04080e][j], 1, -spit(i) * [0, 0, 0.5, 1, 1, 1, 0][j]]); // a muddy shallow first
         const wuv = water.attributes.uv; // ripples every 400 units
         for (let k = 0; k < wuv.count; k++) wuv.setXY(k, wuv.getX(k) * 10000 / 400, wuv.getY(k) * 10000 / 400);
         // a soft sheen, not sparks: sharp ripples under a glossy surface glittered white over the bloom
-        const wmat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0, normalMap: ripple, normalScale: new THREE.Vector2(0.06, 0.06) }); /* 0.55 and 0.12 left a pale sheen along the bank */ // (0.42 still threw white cloud-like blotches)
+        const wmat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0, normalMap: ripple, normalScale: new THREE.Vector2(0.06, 0.06) }); /* paler read as half frozen; glossier threw a white glare */ /* 0.55 and 0.12 left a pale sheen along the bank */ // (0.42 still threw white cloud-like blotches)
         wmat.userData.ripple = true;
         mesh(water, wmat);
         // stones washed up along the waterline, a few at a time
@@ -1232,14 +1232,24 @@ function edgeMeshes(biomeId, b) {
         // (no cut-away fill: with normals up they are lit as the ground is, and the fill kept them showing in the dark)
         let stand = 1;
         const reedsFrom = out.length;
-        along(reedGeo(9), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 }), 420, () => {
+        const reedMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+        const reedPlace = () => {
             // in the water only (it starts 16 in from the edge), feet under its surface; tallest mid-stand
             const h = (48 + rand() * 22) * stand, w = 30 + rand() * 16; /* mature cattails 1.5-2x a player (about 54) */
             return [-4 + rand() * rand() * 40, -3, w, h, w]; /* sunk a little through the surface */
-        }, false, () => {
+        };
+        const reedPick = () => {
             if (inClump-- <= 0) { clump = rand() * Math.PI * 2; inClump = 1 + Math.floor(rand() * rand() * 12); /* one big stand, some medium, single sprigs */ stand = 0.85 + rand() * 0.3; }
             return clump + (rand() - 0.5) * 0.03; /* small stands tight, big ones spread */
-        });
+        };
+        // the stands laid out once, then about a third of their plants in flower, mixed through every stand
+        // (in stands of their own, whole stretches of shore had no head at all)
+        const plants = Array.from({ length: 420 }, () => { const th = reedPick(); return { th, pl: reedPlace(th), flower: rand() < 0.35 }; });
+        for (const flower of [false, true]) {
+            const mine = plants.filter(q => q.flower === flower);
+            let k = -1;
+            along(reedGeo(flower ? 11 : 9, flower ? 1 : 0), reedMat, mine.length, () => mine[k].pl, false, () => mine[++k].th);
+        }
         // their reflections in the water: each reed mirrored under the surface, then laid on the water where the
         // camera's ray to the mirrored point meets it (so it follows the camera round), kept on the water only
         const reflMat = reflectionMaterial(b);
@@ -1267,8 +1277,10 @@ function reflectionMaterial(b) {
     data.set(b.radii);
     const radii = new THREE.DataTexture(data, n, 1, THREE.RedFormat, THREE.FloatType);
     radii.wrapS = THREE.RepeatWrapping;
+    radii.magFilter = radii.minFilter = THREE.NearestFilter; // a float texture with mipmap filtering and none made reads 0: every reflection kept, on land too
+    radii.generateMipmaps = false;
     radii.needsUpdate = true;
-    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x8a96a0, transparent: true, opacity: 0.42, depthWrite: false });
+    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, color: 0xb8c4c8, transparent: true, opacity: 0.45, depthWrite: false });
     mat.userData.extraTex = radii;
     mat.onBeforeCompile = (shader) => {
         shader.uniforms.uWater = { value: 1.4 };
@@ -1295,7 +1307,7 @@ function reflectionMaterial(b) {
             vec2 reflQ = vReflXZ - uCenter;
             float reflR = texture2D(uRadii, vec2(fract(atan(reflQ.y, reflQ.x) / 6.2831853), 0.5)).r;
             if (length(reflQ) < reflR - 14.0) discard; // on the shore, not the water
-            diffuseColor.a *= 1.0 - 0.7 * smoothstep(0.0, 70.0, vReflH);`
+            diffuseColor.a *= (1.0 - smoothstep(0.0, 55.0, vReflH)) * (0.7 + 0.3 * sin(vReflXZ.x * 0.07 + sin(vReflXZ.y * 0.11) * 2.0)); // fades with height, broken by ripples`
         );
     };
     mat.customProgramCacheKey = () => 'vh-reed-reflection';
