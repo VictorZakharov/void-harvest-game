@@ -215,7 +215,8 @@ export class TextureGenerator {
         let height = lum;
         if (canvas.heightField) {
             height = new Float32Array(size * size);
-            for (let i = 0; i < size * size; i++) height[i] = canvas.heightField[i] * 5 + lum[i] * 0.15; // more grain cut cracks along the painted crest edges
+            const gain = canvas.heightGain ?? 5, grain = canvas.lumGrain ?? 0.15;
+            for (let i = 0; i < size * size; i++) height[i] = canvas.heightField[i] * gain + lum[i] * grain; // more grain cut cracks along the painted crest edges
         }
         yield;
 
@@ -543,49 +544,104 @@ export class TextureGenerator {
             });
 
         } else {
-            // Grass (Neutral): a meadow over gentle rolling hills. The hills are a height field (the normal map
-            // lights their slopes, as the dunes'), the tops drier and paler, the hollows lusher and darker; then
-            // soft patches of dry straw and bare earth (hard-edged ones read as spilt paint), then short blades at every angle. All wraps at the tile's
-            // edges. (Flat dark turf soaked up the light: the lit circle was dim and nothing had any form.)
-            const hillA = tileField(size, 3);
+            // Grass (Neutral): a meadow whose ground rolls and is tufted, its shape built from overlapping round
+            // bumps placed anywhere (value noise on a square lattice put straight lanes and right angles into the
+            // slopes, which the spotlight showed as grooves), the light shading it; the colour only follows it a
+            // little: cool green down in the hollows, olive on the rises, muted earth where the tufts thin out.
+            // Then grass drawn as tufts on the tufts' crowns: a few short curved blades fanned round one lean
+            // (9000 straight marks at every angle read as scratches). All wraps at the tile's edges.
+            const height = new Float32Array(size * size), cover = new Float32Array(size * size);
+            const M = size - 1;
+            const bump = (field, cx, cy, r, a) => {
+                const r2 = r * r, x0 = Math.floor(cx - r), x1 = Math.ceil(cx + r), y0 = Math.floor(cy - r), y1 = Math.ceil(cy + r);
+                for (let y = y0; y <= y1; y++) {
+                    const dy = y + 0.5 - cy, row = (y & M) * size;
+                    for (let x = x0; x <= x1; x++) {
+                        const dx = x + 0.5 - cx, q = (dx * dx + dy * dy) / r2;
+                        if (q < 1) { const u = 1 - q; field[row + (x & M)] += a * u * u * u; }
+                    }
+                }
+            };
+            const sign = () => (Math.random() < 0.5 ? -1 : 1);
+            for (let i = 0; i < 18; i++) bump(height, Math.random() * size, Math.random() * size, 50 + Math.random() * 55, sign() * (3 + Math.random() * 4));
             yield;
-            const hillB = tileField(size, 5);
+            for (let i = 0; i < 72; i++) bump(height, Math.random() * size, Math.random() * size, 20 + Math.random() * 22, sign() * (0.8 + Math.random() * 1.8));
             yield;
-            const fine = tileField(size, 24);
+            // the broad shape alone, for the colour, before the tufts go on
+            let lo = Infinity, hi = -Infinity;
+            for (let i = 0; i < height.length; i++) { if (height[i] < lo) lo = height[i]; if (height[i] > hi) hi = height[i]; }
+            const broad = new Float32Array(height.length);
+            for (let i = 0; i < height.length; i++) broad[i] = (height[i] - lo) / (hi - lo || 1);
+            // tufts: thinner in patches, so bare earth shows in irregular gaps
+            const patchy = [];
+            for (let i = 0; i < 9; i++) patchy.push([Math.random() * size, Math.random() * size, 18 + Math.random() * 30]);
+            const thin = (x, y) => {
+                let t = 0;
+                for (const [px, py, pr] of patchy) {
+                    const dx = Math.abs(x - px), dy = Math.abs(y - py);
+                    const wx = Math.min(dx, size - dx), wy = Math.min(dy, size - dy);
+                    t = Math.max(t, 1 - (wx * wx + wy * wy) / (pr * pr));
+                }
+                return t;
+            };
+            const tufts = [];
+            for (let i = 0; i < 3600 && tufts.length < 2600; i++) { // dense: 900 left more earth than grass
+                const x = Math.random() * size, y = Math.random() * size;
+                if (Math.random() < thin(x, y) * 0.9) continue;
+                tufts.push([x, y, 4 + Math.random() * 7]);
+            }
+            for (let k = 0; k < tufts.length; k++) {
+                if (k % 400 === 0 && k > 0) yield;
+                const [x, y, r] = tufts[k];
+                bump(height, x, y, r, 0.16 + Math.random() * 0.24);
+                bump(cover, x, y, r * 2, 1);
+            }
             yield;
-            const dry = tileField(size, 9);
-            yield;
-            const earth = tileField(size, 13);
-            yield;
-            const clump = tileField(size, 40); // tussocks: the turf in lumps the light catches, not a flat lawn
-            yield;
-            const tuft = tileField(size, 23); // (96 cells showed its square lattice as camo blocks)
-            yield;
-            const hill = new Float32Array(size * size);
-            for (let i = 0; i < hill.length; i++) hill[i] = hillA[i] * 0.7 + hillB[i] * 0.3;
             const ss = (e0, e1, v) => { const t = Math.min(1, Math.max(0, (v - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
             const img = ctx.getImageData(0, 0, size, size), d = img.data;
-            const quarter = hill.length / 8; // an eighth of the rows a step (all at once held the page ~7 ms)
-            for (let i = 0, k = 0; i < hill.length; i++, k += 4) {
-                if (i % quarter === 0 && i > 0) yield;
-                const t = Math.min(1, Math.max(0, (hill[i] - 0.25) * 1.4 + fine[i] * 0.35 - 0.15));
-                // lush [40,70,30] in the hollows to sunlit [104,128,54] on the tops
-                let r = 40 + 64 * t, g = 70 + 58 * t, bl = 30 + 24 * t;
-                const st = ss(0.5, 0.85, dry[i] * 0.8 + hill[i] * 0.3) * 0.45; // dry straw, on the tops more
-                r += (132 - r) * st; g += (132 - g) * st; bl += (74 - bl) * st;
-                const et = ss(0.74, 0.92, earth[i]) * 0.55; // bare earth
-                r += (98 - r) * et; g += (80 - g) * et; bl += (54 - bl) * et;
-                const ao = 0.86 + 0.14 * (clump[i] * 0.5 + tuft[i] * 0.5); // darker down between the tussocks
-                d[k] = r * ao; d[k + 1] = g * ao; d[k + 2] = bl * ao; d[k + 3] = 255;
+            const eighth = height.length / 8;
+            for (let i = 0, k = 0; i < height.length; i++, k += 4) {
+                if (i % eighth === 0 && i > 0) yield;
+                const t = broad[i];
+                // cool green [46,74,36] in the hollows to olive [92,108,50] on the rises: gentle, the light does the rest
+                let r = 46 + 46 * t, g = 74 + 34 * t, bl = 36 + 14 * t;
+                const bare = 1 - ss(0.15, 0.9, cover[i]); // where the tufts thin out, muted earth and dead grass
+                r += (88 - r) * bare * 0.5; g += (82 - g) * bare * 0.5; bl += (56 - bl) * bare * 0.5;
+                d[k] = r; d[k + 1] = g; d[k + 2] = bl; d[k + 3] = 255;
             }
             ctx.putImageData(img, 0, 0);
-            canvas.heightField = hill.map((h, i) => h * 7 + clump[i] * 0.55 + tuft[i] * 0.7); // (1.8 lit no slope you could see; 4.5 read flat still)
+            canvas.heightField = height;
+            canvas.heightGain = 1; // its own units: the ×5 and the luminance grain were for the painted shapes
+            canvas.lumGrain = 0;
             yield;
-            const blades = ['rgba(108,140,58,0.5)', 'rgba(42,72,30,0.55)', 'rgba(150,156,80,0.35)', 'rgba(30,54,24,0.5)'];
-            yield* strokes(ctx, size, 9000, blades.flatMap(color => [{ color, width: 0.9 }, { color, width: 1.4 }]), () => {
-                const a = Math.random() * Math.PI * 2, len = 3 + Math.random() * 6;
-                return [Math.random() * size, Math.random() * size, Math.cos(a) * len, Math.sin(a) * len];
-            });
+            // the blades: per tuft, 3-7 short curved strokes fanned round one lean, in a few greens and some straw
+            const greens = ['rgba(64,98,40,0.6)', 'rgba(92,124,52,0.55)', 'rgba(40,68,30,0.6)', 'rgba(120,130,66,0.45)'];
+            let paths = greens.map(() => new Path2D());
+            const blade = (p, x, y, a, len, bend) => {
+                for (const ox of [-size, 0, size]) for (const oy of [-size, 0, size]) {
+                    const ax = x + ox, ay = y + oy;
+                    if (ax < -12 || ax > size + 12 || ay < -12 || ay > size + 12) continue;
+                    const ex = ax + Math.cos(a) * len, ey = ay + Math.sin(a) * len;
+                    p.moveTo(ax, ay);
+                    p.quadraticCurveTo(ax + Math.cos(a + bend) * len * 0.6, ay + Math.sin(a + bend) * len * 0.6, ex, ey);
+                }
+            };
+            ctx.lineCap = 'round';
+            for (let k = 0; k < tufts.length; k++) {
+                if (k % 250 === 0 && k > 0) { // a batch a step (all at once held the page ~40 ms)
+                    greens.forEach((c, i) => { ctx.strokeStyle = c; ctx.lineWidth = 1.1; ctx.stroke(paths[i]); });
+                    ctx.getImageData(0, 0, 1, 1);
+                    paths = greens.map(() => new Path2D());
+                    yield;
+                }
+                const [x, y] = tufts[k], lean = -Math.PI / 2 + (Math.random() - 0.5) * 1.2, n = 3 + Math.floor(Math.random() * 5);
+                for (let b = 0; b < n; b++) {
+                    const a = lean + (b / (n - 1 || 1) - 0.5) * 1.3 + (Math.random() - 0.5) * 0.3;
+                    blade(paths[(k + b) % paths.length], x + (Math.random() - 0.5) * 2, y + (Math.random() - 0.5) * 2, a, 2 + Math.random() * 4, (Math.random() - 0.5) * 0.6);
+                }
+            }
+            greens.forEach((c, i) => { ctx.strokeStyle = c; ctx.lineWidth = 1.1; ctx.stroke(paths[i]); });
+            ctx.getImageData(0, 0, 1, 1);
         }
 
         // Add Noise, a strip a step
