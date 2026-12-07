@@ -6,13 +6,14 @@
  * reaches the bloom threshold.
  *
  * A prop between the camera and a player is cut away in a dithered circle
- * (fixed screen-door pattern, no flicker), so tall pillars and pines never
+ * (fixed screen-door pattern, no flicker), so tall trees and pines never
  * hide who you are steering.
  */
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rng } from './obstacles.js';
+import { TextureGenerator } from '../texture-generator.js';
 
 // under the bloom threshold where the cursor light is brightest (pure white snow lit up glowed)
 const SNOW = new THREE.Color(0xd6dde8);
@@ -79,51 +80,60 @@ function rockGeo(seed, tall, colors) {
     });
 }
 
-function pillarGeo(broken) {
-    const stone = new THREE.Color(0x9a9286);
-    const dark = new THREE.Color(0x6f685f);
-    const moss = new THREE.Color(0x4f6a38);
-    const segs = 16;
+/**
+ * A broad-leaf tree, height 1 in its true proportions (placed at one scale on all axes): a tapered trunk
+ * forking into two limbs, under a crown of a few lumpy leaf clusters, lighter on top and dark beneath.
+ */
+function treeGeo(seed) {
+    const rand = rng(seed);
+    const bark = new THREE.Color(0x4e3a2a);
+    const leaf = [0x3f6e2e, 0x4a7d34, 0x365f28].map(c => new THREE.Color(c));
+    const shade = new THREE.Color(0x203a18);
     const parts = [];
-    // round plinth and a rounded moulding over it (square slabs on a shaft leaning in the camera's
-    // perspective read as an I-beam)
-    const base = new THREE.CylinderGeometry(1.12, 1.2, 0.12, segs);
-    base.translate(0, 0.06, 0);
-    parts.push(paint(base, () => dark));
-    const torus = new THREE.CylinderGeometry(0.98, 1.06, 0.07, segs);
-    torus.translate(0, 0.155, 0);
-    parts.push(paint(torus, () => stone));
-    // a fluted shaft: every other corner set in, so the flutes catch the light in stripes (a smooth one
-    // read as a pipe)
-    const flutes = 12;
-    const shaft = new THREE.CylinderGeometry(0.85, 0.95, 1, flutes * 2, 4, !broken);
-    shaft.translate(0, 0.5, 0);
-    const pos = shaft.attributes.position;
-    // a snapped top: a slanted break, a little jagged (peaks on every flute read as a cupcake liner)
-    const jag = Array.from({ length: flutes * 2 }, (_, i) => 0.86 + 0.1 * Math.cos((i / (flutes * 2)) * Math.PI * 2 - 1) + (hash3(i, 7, 3) - 0.5) * 0.05);
+    const trunk = new THREE.CylinderGeometry(0.075, 0.13, 0.55, 7);
+    trunk.translate(0, 0.275, 0);
+    parts.push(paint(trunk, () => bark));
+    for (const side of [-1, 1]) {
+        const limb = new THREE.CylinderGeometry(0.035, 0.06, 0.28, 6);
+        limb.translate(0, 0.14, 0);
+        limb.rotateZ(side * 0.55);
+        limb.translate(0, 0.47, 0);
+        parts.push(paint(limb, () => bark));
+    }
+    // the crown: one big cluster and four smaller round it, each a jittered low-poly ball
+    const blobs = [[0, 0.78, 0, 0.3]];
+    for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + rand() * 0.8;
+        blobs.push([Math.cos(a) * 0.22, 0.66 + rand() * 0.14, Math.sin(a) * 0.22, 0.19 + rand() * 0.06]);
+    }
+    blobs.forEach(([x, y, z, r], i) => {
+        const g = new THREE.IcosahedronGeometry(1, 1);
+        jitter(g, 0.25, seed * 10 + i, false);
+        g.scale(r, r * 0.85, r);
+        g.translate(x, y, z);
+        const c = leaf[i % leaf.length];
+        parts.push(paint(g, (px, py, pz, ny) => (ny < -0.25 ? shade : c.clone().multiplyScalar(0.9 + hash3(px, py, pz) * 0.2))));
+    });
+    return mergeGeometries(parts);
+}
+
+/** A felled tree's stump, unit radius and height: bark round it, pale growth rings on a sawn, slanted top. */
+function stumpGeo() {
+    const bark = new THREE.Color(0x4e3a2a);
+    const wood = new THREE.Color(0xa88a62);
+    const ring = new THREE.Color(0x8a6e4a);
+    const g = new THREE.CylinderGeometry(0.85, 1, 1, 10, 2);
+    g.translate(0, 0.5, 0);
+    const pos = g.attributes.position;
     for (let i = 0; i < pos.count; i++) {
         const x = pos.getX(i), z = pos.getZ(i), y = pos.getY(i);
-        const r = Math.hypot(x, z);
-        if (r < 1e-4) { if (broken && y > 0.99) pos.setY(i, 0.9); continue; }
-        const k = ((Math.round((Math.atan2(z, x) / (Math.PI * 2)) * flutes * 2) % (flutes * 2)) + flutes * 2) % (flutes * 2);
-        const f = k & 1 ? 0.8 : 1;
-        pos.setX(i, x * f);
-        pos.setZ(i, z * f);
-        // a jagged snapped top, its height by the corner's angle so the side and the top stay joined
-        if (broken && y > 0.99) pos.setY(i, jag[k]);
+        if (y > 0.99) pos.setY(i, 0.92 + x * 0.06 + z * 0.02); // sawn a little off level
+        else if (y < 0.01) { pos.setX(i, x * 1.12); pos.setZ(i, z * 1.12); } // roots flaring at the foot
     }
-    // moss climbing the foot unevenly (a level band read as a cut)
-    parts.push(paint(shaft, (x, y, z) => (y < 0.2 + 0.1 * Math.sin(Math.atan2(z, x) * 3 + 1) ? moss : (Math.floor(y * 6) & 1 ? stone : stone.clone().multiplyScalar(0.94)))));
-    if (!broken) {
-        // capital: a flared echinus under a round abacus
-        const ech = new THREE.CylinderGeometry(0.96, 0.86, 0.07, segs);
-        ech.translate(0, 1.035, 0);
-        parts.push(paint(ech, () => stone));
-        const aba = new THREE.CylinderGeometry(1.04, 1.04, 0.09, 8); // an octagonal abacus with crisp edges
-        aba.translate(0, 1.115, 0);
-        parts.push(paint(aba, () => stone.clone().multiplyScalar(0.94)));
-    }
-    return mergeGeometries(parts);
+    return paint(g, (x, y, z, ny) => {
+        if (ny > 0.8) return (Math.floor(Math.hypot(x, z) * 5) & 1) ? ring : wood;
+        return bark;
+    });
 }
 
 /** Hash of a point to 0..1, for per-face choices that stay put. */
@@ -442,7 +452,7 @@ function iceGeo(seed) {
             const c = shades[Math.floor(rand() * shades.length)];
             for (let k = 0; k < sp.length; k++) {
                 const p0 = sp[k], p1 = sp[(k + 1) % sp.length];
-                pos.push(cx, 0.15, cz, p0[0], 0.15, p0[1], p1[0], 0.15, p1[1]); // wound to face up, as patchGeo
+                pos.push(cx, 1, cz, p0[0], 1, p0[1], p1[0], 1, p1[1]); // a unit over the dark sheet: 0.15 z-fought it // wound to face up, as patchGeo
                 for (let v = 0; v < 3; v++) col.push(c.r, c.g, c.b);
             }
         }
@@ -464,36 +474,30 @@ function iceGeo(seed) {
 }
 
 /**
- * A quicksand pool, radius about 1, flat on the ground: wet dark sand apart from the dry ground, darkest
- * in its middle, with three smooth spiral arms of darker sand winding in. The arms turn slowly as the pit turns
- * (ObstacleView.update), a quarter turn a minute.
+ * A quicksand pool, radius about 1, flat on the ground: the ground's own sand (its texture, lined up with
+ * the ground's) wet, darker and greyer toward the middle, fading into the dry ground at its ragged rim.
+ * The colours here only tint the ground's texture (quicksandMaterial).
  */
 function pitGeo(seed) {
-    const segs = 64, rings = 18;
+    const segs = 48, rings = 10;
     const rand = rng(seed);
-    const wob = Array.from({ length: segs }, () => 0.95 + rand() * 0.1);
-        const pos = [], nor = [], col = [];
-    // wet, dark sand (dry sand the ground's own colour read as a crater dug in the ground, not a hazard)
-    const rim = new THREE.Color(0x8a6434), wet = new THREE.Color(0x6a4826), deep = new THREE.Color(0x1c120a);
-    const at = (t, i) => {
+    const wob = Array.from({ length: segs }, () => 0.9 + rand() * 0.2);
+    const pos = [], col = [];
+    const wet = new THREE.Color(0x4c4844); // dark and a touch grey, as wet sand is
+    const dry = new THREE.Color(0xffffff);
+    const c = new THREE.Color();
+    const at = (b, i) => {
         const a = (i / segs) * Math.PI * 2;
-        const r = t * wob[i % segs];
+        const r = (b / rings) * wob[i % segs];
         return [Math.cos(a) * r, 0, Math.sin(a) * r];
     };
-    // a colour per vertex, blended across each face: the arms' edges are smooth curves (a colour per face
-    // drew them as sawtooth stairs)
-    const colorAt = (b, i) => {
-        const t = b / rings, a = (i / segs) * Math.PI * 2;
-        const c = deep.clone().lerp(wet, Math.min(1, t / 0.5)).lerp(rim, Math.max(0, (t - 0.5) / 0.5));
-        // three spiral arms winding in to the middle, darker, wetter sand; the sand between a touch lighter
-        const arm = Math.sin(a * 3 + Math.log(t + 0.04) * 3 + seed);
-        const k = THREE.MathUtils.smoothstep(arm, -0.15, 0.35) * Math.min(1, t / 0.12);
-        c.multiplyScalar(THREE.MathUtils.lerp(1.1, 0.4, k)); // no noise per vertex: it frayed the arms' edges like fur
-        return c;
+    const vert = (b, i) => {
+        pos.push(...at(b, i));
+        const t = b / rings;
+        // the wet middle, then a short soft fade to the dry ground at the rim
+        c.copy(wet).lerp(dry, THREE.MathUtils.smoothstep(t, 0.8, 1)).multiplyScalar(t < 0.3 ? 0.92 + t * 0.27 : 1);
+        col.push(c.r, c.g, c.b);
     };
-    // normals straight up: a lean toward the middle lit the near side and darkened the far one, read as a dome
-    const up = [0, 1, 0];
-    const vert = (b, i) => { pos.push(...at(b / rings, i)); nor.push(...up); const c = colorAt(b, i); col.push(c.r, c.g, c.b); };
     for (let b = 0; b < rings; b++) {
         for (let i = 0; i < segs; i++) {
             if (b > 0) { vert(b, i); vert(b, i + 1); vert(b + 1, i + 1); } // wound to face up
@@ -502,14 +506,42 @@ function pitGeo(seed) {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2));
     return g;
 }
 
-const SPIN_UP = new THREE.Vector3(0, 1, 0);
-const spinQ = new THREE.Quaternion(), spinP = new THREE.Vector3(), spinS = new THREE.Vector3(), spinM = new THREE.Matrix4();
+/**
+ * The quicksand's material: the ground's maps sampled at the world position the ground samples there
+ * (a 10000-unit plane centred on 0, its maps repeated 16 times: game.init3D, texture-generator.js), so
+ * the dunes run on across the pool; a little smoother than dry sand, for a wet sheen.
+ */
+function quicksandMaterial(maps) {
+    const mat = new THREE.MeshStandardMaterial({
+        vertexColors: true, roughness: 0.7, metalness: 0,
+        map: maps.map, normalMap: maps.normalMap, normalScale: new THREE.Vector2(0.8, 0.8),
+        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
+    });
+    mat.onBeforeCompile = (shader) => {
+        shader.vertexShader = shader.vertexShader.replace(
+            '#include <project_vertex>',
+            `#include <project_vertex>
+            vec4 qsWp = vec4(transformed, 1.0);
+            #ifdef USE_INSTANCING
+                qsWp = instanceMatrix * qsWp;
+            #endif
+            qsWp = modelMatrix * qsWp;
+            vec2 qsUv = vec2((qsWp.x + 5000.0) / 625.0, (5000.0 - qsWp.z) / 625.0);
+            vMapUv = qsUv;
+            vNormalMapUv = qsUv;`
+        );
+    };
+    mat.userData.sharedMaps = true;
+    mat.customProgramCacheKey = () => 'vh-quicksand';
+    return mat;
+}
+
 
 /** A soft round darkening under each solid where it meets the ground (the shadow map alone left feet lit). */
 function contactShadowTexture() {
@@ -580,7 +612,7 @@ function cutAway(mat) {
             // a dim fill of the prop's own colour: the cursor light alone left every face turned from it
             // pitch black (read as holes and missing chunks); far under the bloom threshold, and capped so
             // snow far from the light stays dim (in full it read as glowing paper)
-            totalEmissiveRadiance += min(diffuseColor.rgb, vec3(0.25)) * 0.16;`
+            totalEmissiveRadiance += diffuseColor.rgb * min(1.0, 0.25 / max(max(diffuseColor.r, diffuseColor.g), max(diffuseColor.b, 1e-3))) * 0.16; // scaled whole: capping each channel turned orange olive`
         );
     };
     mat.customProgramCacheKey = () => 'vh-obstacle-cut';
@@ -607,11 +639,11 @@ function kinds(biomeId) {
         out.cactus = { geos: [cactusGeo()], mat: rough(), solid: true, place: s => [s.h, s.h, s.h] }; // trunk radius 0.1 of its height: 7-12 inside the 16 it blocks
         out.bones = { geos: [bonesGeo()], mat: plain(), place: d => [22 * d.s, 22 * d.s, 22 * d.s] };
         out.pebble = { geos: [pebbleGeo(0x9b7a55)], mat: plain(), place: d => [7 * d.s, 7 * d.s, 7 * d.s] };
-        out.quicksand = { geos: [pitGeo(5)], mat: plain({ flatShading: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), zone: true, spin: 1.5 / 60 }; // a quarter turn a minute
+        out.quicksand = { geos: [pitGeo(5)], mat: quicksandMaterial(TextureGenerator.generateGroundMaps('desert')), zone: true };
     } else {
         const mossy = { a: grey.a, b: grey.b, cap: new THREE.Color(0x45582f), capShare: 0.45, capNy: 0.86 };
         out.boulder = { geos: [rockGeo(31, 0.72, mossy), rockGeo(32, 0.58, mossy)], mat: rough(), solid: true, place: s => [s.r * 1.08, s.r, s.r * 1.08] };
-        out.pillar = { geos: [pillarGeo(false), pillarGeo(true)], mat: rough(), solid: true, pick: s => (s.h < 70 ? 1 : 0), place: s => [s.r, s.h, s.r] };
+        out.tree = { geos: [treeGeo(41), stumpGeo()], mat: rough(), solid: true, pick: s => (s.h < 60 ? 1 : 0), place: s => (s.h < 60 ? [s.r, s.h, s.r] : [s.h, s.h, s.h]) }; // trunk radius 0.13 of its height: 12-18 inside the 20-26 it blocks
         out.tuft = { geos: [tuftGeo()], mat: plain(), place: d => [16 * d.s, 18 * d.s, 16 * d.s] };
         out.pebble = { geos: [pebbleGeo(0x7d786f)], mat: plain(), place: d => [7 * d.s, 7 * d.s, 7 * d.s] };
     }
@@ -630,7 +662,6 @@ export class ObstacleView {
     /** Builds the meshes for a layout (replacing any earlier ones). */
     build(biomeId, layout) {
         this.clear();
-        this.spinning = [];
         const defs = kinds(biomeId);
         const m = new THREE.Matrix4();
         const q = new THREE.Quaternion();
@@ -661,7 +692,6 @@ export class ObstacleView {
                 mesh.receiveShadow = true;
                 mesh.frustumCulled = false; // spans the field; per-instance culling isn't worth it at these counts
                 mesh.userData = { kind: def.kind, items: mine }; // the lab's look checks find a prop's instance here
-                if (def.spin) this.spinning.push({ mesh, items: mine, rate: def.spin });
                 this.group.add(mesh);
             });
         };
@@ -695,17 +725,7 @@ export class ObstacleView {
     }
 
     /** Keeps the cut-away circle on the local players (call per drawn frame). */
-    update(players, seconds = 0) {
-        for (const sp of this.spinning || []) {
-            sp.items.forEach((it, i) => {
-                spinQ.setFromAxisAngle(SPIN_UP, (it.rot || 0) + seconds * sp.rate);
-                spinP.set(it.x, 0.6, it.y);
-                spinS.set(it.r, 1, it.r);
-                spinM.compose(spinP, spinQ, spinS);
-                sp.mesh.setMatrixAt(i, spinM);
-            });
-            sp.mesh.instanceMatrix.needsUpdate = true;
-        }
+    update(players) {
         let n = 0;
         for (const pl of players || []) {
             if (n >= 2) break;
@@ -720,7 +740,7 @@ export class ObstacleView {
             this.group.remove(child);
             child.geometry.dispose();
             if (child.material) {
-                if (child.material.map) child.material.map.dispose();
+                if (child.material.map && !child.material.userData.sharedMaps) child.material.map.dispose(); // the quicksand's are the ground's
                 child.material.dispose();
             }
             if (child.dispose) child.dispose();

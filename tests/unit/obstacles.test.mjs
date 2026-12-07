@@ -16,7 +16,7 @@ test('same seed gives the same layout; another seed differs', () => {
 
 test('each biome has its own props and zones', () => {
     const kinds = b => new Set(generateLayout(b, 42).solids.map(s => s.kind));
-    assert.deepEqual([...kinds('neutral')].sort(), ['boulder', 'pillar']);
+    assert.deepEqual([...kinds('neutral')].sort(), ['boulder', 'tree']);
     assert.deepEqual([...kinds('snow')].sort(), ['boulder', 'pine']);
     assert.deepEqual([...kinds('desert')].sort(), ['cactus', 'mesa', 'rock']);
     assert.equal(generateLayout('neutral', 42).zones.length, 0);

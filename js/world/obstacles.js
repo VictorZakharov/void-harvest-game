@@ -1,5 +1,5 @@
 /**
- * Biome obstacles: a seeded layout of solid props (boulders, ruins, trees,
+ * Biome obstacles: a seeded layout of solid props (boulders, trees, crags,
  * mesas, cacti), ground zones (ice, quicksand) and look-only decor, plus the
  * collision field every mover asks. Pure logic, no three.js: the same seed
  * gives the same layout on every peer, and tests run it under Node.
@@ -141,19 +141,17 @@ export function generateLayout(biomeId, seed) {
         scatter(38, () => ({ ...point(), r: 16, kind: 'cactus', h: between(70, 115), rot: rand() * 6.283 }));
         sprinkle(160, ['bones', 'pebble']);
     } else {
-        // Plains: boulders and rings of ruined pillars.
+        // Plains: boulders and groves of broad-leaf trees, some felled to stumps (marble columns had no
+        // reason to stand in open grassland)
         scatter(28, () => ({ ...point(), r: between(45, 85), kind: 'boulder', h: 0, rot: rand() * 6.283 }));
-        for (let rI = 0; rI < 6; rI++) {
+        for (let gI = 0; gI < 7; gI++) {
             const c = point();
-            const ring = between(170, 220);
-            const n = 5 + Math.floor(rand() * 4);
-            const start = rand() * 6.283;
+            const n = 4 + Math.floor(rand() * 5);
             group++;
             for (let k = 0; k < n; k++) {
-                if (rand() < 0.2) continue; // a fallen pillar leaves a gap
-                const a = start + (k / n) * 6.283;
-                const broken = rand() < 0.35;
-                tryPlace({ x: c.x + Math.cos(a) * ring, y: c.y + Math.sin(a) * ring, r: between(22, 28), kind: 'pillar', h: broken ? between(32, 58) : between(78, 108), rot: a, group }, MIN_GAP);
+                const a = rand() * 6.283, d = between(30, 200);
+                const stump = rand() < 0.3;
+                tryPlace({ x: c.x + Math.cos(a) * d, y: c.y + Math.sin(a) * d, r: between(20, 26), kind: 'tree', h: stump ? between(18, 30) : between(95, 135), rot: rand() * 6.283, group }, MIN_GAP);
             }
         }
         sprinkle(260, ['tuft', 'pebble']);
