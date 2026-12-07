@@ -11,8 +11,14 @@ export class GameInputSystem {
     }
 
     update(dt) {
-        // Level-up / card-pick animations own the screen: swallow pause/freeze toggles
+        // A level-up owns the screen from its first animation until the last
+        // pick of the queue: swallow pause/freeze toggles. The pick screen
+        // holds the game at state 'paused' — Esc read that as an ordinary
+        // pause and resumed play behind the open choice — and between two
+        // players' turns (local co-op) no animation is playing at all, so
+        // the queue's own flag covers those gaps too
         const levelUpAnimating =
+            (this.ui && this.ui.isLevelUpActive) ||
             (this.game.levelUpEffect && this.game.levelUpEffect.isPlaying()) ||
             (this.game.skillCardEffect && this.game.skillCardEffect.isPlaying()) ||
             (this.game.downedLevelUpDust && this.game.downedLevelUpDust.isPlaying());
