@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { groundH } from './world/terrain.js';
 
 /** Share of the way a teammate's light moves toward their latest report each tick (144 a second). */
 const TEAMMATE_LIGHT_EASE = 0.12;
@@ -44,7 +45,15 @@ export class LightingManager {
         this.cursorLight.shadow.mapSize.width = 2048;
         this.cursorLight.shadow.mapSize.height = 2048;
         this.cursorLight.shadow.bias = -0.0005;
-        this.cursorLight.shadow.normalBias = 0.02;
+        this.cursorLight.shadow.normalBias = 1; // world units: at 0.02 rock faces turned from the light showed acne (a stipple of dark hatching)
+        // The shadow camera's near plane sets how far its depth bias reaches: at three's default 0.5 (far
+        // 3000) the bias above came to about 76 world units 400 out, so a prop's lower part cast nothing and
+        // its shadow began well away from its foot. Nothing is within 30 of the light (it hangs 300 up).
+        this.cursorLight.shadow.camera.near = 30;
+        // Soft-edged props' shadows: three's PCF blurs over `radius` texels (1 drew them hard-edged), and a
+        // little light still reaches into them (at full strength they were solid black)
+        this.cursorLight.shadow.radius = 5;
+        this.cursorLight.shadow.intensity = 0.85;
         this.scene.add(this.cursorLight);
         this.cursorLight.target.position.set(0, 0, 0);
         this.scene.add(this.cursorLight.target);
@@ -63,7 +72,11 @@ export class LightingManager {
         this.p2Light.castShadow = true;
         this.p2Light.shadow.mapSize.width = 1024; // Lower res for secondary light
         this.p2Light.shadow.mapSize.height = 1024;
+        this.p2Light.shadow.radius = 3; // half the map's texels: about the cursor light's softness
+        this.p2Light.shadow.intensity = 0.85;
         this.p2Light.shadow.bias = -0.0005;
+        this.p2Light.shadow.normalBias = 1;
+        this.p2Light.shadow.camera.near = 30; // as the cursor light's: a bias that reaches tens of units at 0.5
         this.p2Light.visible = false; // Initially hidden
         this.scene.add(this.p2Light);
         this.p2Light.target.position.set(0, 0, 0);
@@ -78,10 +91,12 @@ export class LightingManager {
             opacity: 0.8,
             side: THREE.DoubleSide,
             blending: THREE.NormalBlending,
-            depthTest: true,
+            // drawn over everything: aimed at a rock or a tree, the ring on the ground behind it was hidden
+            depthTest: false,
             depthWrite: false
         });
         this.reticleShadow = new THREE.Mesh(reticleShadowGeo, reticleShadowMat);
+        this.reticleShadow.renderOrder = 998;
         this.reticleShadow.rotation.x = -Math.PI / 2;
         this.scene.add(this.reticleShadow);
 
@@ -93,11 +108,12 @@ export class LightingManager {
             opacity: 1.0,
             side: THREE.DoubleSide,
             blending: THREE.AdditiveBlending,
-            depthTest: true,
+            depthTest: false,
             depthWrite: false,
             toneMapped: false // Stays HDR-bright so the bloom pass gives it a neon halo
         });
         this.reticle = new THREE.Mesh(reticleGeo, reticleMat);
+        this.reticle.renderOrder = 999;
         this.reticle.rotation.x = -Math.PI / 2;
         this.reticle.position.y = 0.5;
         this.scene.add(this.reticle);
@@ -114,7 +130,9 @@ export class LightingManager {
         // Directional Light
         this.dirLight = new THREE.DirectionalLight(0xaaccff, 0.05);
         this.dirLight.position.set(500, 1000, 500);
-        this.dirLight.castShadow = true;
+        // no shadow map: at 0.05 its shadow didn't show, and its box (2000 wide round the world's origin) lay
+        // off the field's middle where play starts; it cost 5-9 draws a frame
+        this.dirLight.castShadow = false;
         this.dirLight.shadow.bias = -0.0005;
         this.dirLight.shadow.mapSize.width = 2048;
         this.dirLight.shadow.mapSize.height = 2048;
@@ -141,17 +159,18 @@ export class LightingManager {
     update(target, p1, p2) {
         // Update cursor light and glow (P1 Control)
         if (target) {
+            const gy = groundH(target.x, target.z); // the ground at the cursor: on the plains' swells
             const radiusMultiplier = p1 ? (1 + p1.lightRadiusBonus) : 1;
             const lightHeight = 300 * radiusMultiplier;
 
             if (this.cursorLight) {
                 this.cursorLight.position.set(target.x, lightHeight, target.z);
-                this.cursorLight.target.position.set(target.x, 0, target.z);
+                this.cursorLight.target.position.set(target.x, gy, target.z);
                 this.cursorLight.intensity = 800 * radiusMultiplier;
                 this.cursorLight.distance = 3000 * radiusMultiplier;
             }
             if (this.cursorGlow) {
-                this.cursorGlow.position.set(target.x, 20, target.z);
+                this.cursorGlow.position.set(target.x, 20 + gy, target.z);
             }
 
             // Update P2 Personal Light
@@ -172,7 +191,7 @@ export class LightingManager {
 
             // Update reticle (P1)
             if (this.reticle && p1) {
-                this.reticle.position.set(target.x, 2, target.z);
+                this.reticle.position.set(target.x, 2 + gy, target.z);
                 const dx = target.x - (p1.x + p1.width / 2);
                 const dz = target.z - (p1.y + p1.height / 2);
                 const dist = Math.sqrt(dx * dx + dz * dz);

@@ -45,7 +45,7 @@ import { GameInputSystem } from './systems/GameInputSystem.js';
 import { LevelUpEffectSystem } from './systems/LevelUpEffectSystem.js';
 import { SkillCardEffectSystem } from './systems/SkillCardEffectSystem.js';
 import { DownedLevelUpDustSystem } from './systems/DownedLevelUpDustSystem.js';
-import { GameSessionManager } from './GameSessionManager.js';
+import { GameSessionManager, clearObstacles } from './GameSessionManager.js';
 import { RunLoading } from './ui/RunLoading.js';
 import { warmStatusMessage } from './ShaderWarmup.js';
 import { GpuTimer } from './ui/GpuTimer.js';
@@ -53,6 +53,7 @@ import { TouchControls } from './ui/TouchControls.js';
 import { ScreenFit } from './ui/ScreenFit.js';
 import { EnemyManager } from './entities/EnemyManager.js';
 import { audio } from './audio/index.js';
+import { groundH } from './world/terrain.js';
 
 export class Game {
   constructor() {
@@ -124,9 +125,27 @@ export class Game {
     this.sessionManager.prepareRunAssets();
   }
 
+  /** Shapes the ground mesh to this run's swells (flat off the plains). */
+  applyTerrain() {
+    const g = this.groundMesh && this.groundMesh.geometry;
+    if (!g) return;
+    const pos = g.attributes.position;
+    // the plane lies flat by a turn of -90 degrees round x: its local (x, y, z) is the world's (x, -z, y)
+    for (let i = 0; i < pos.count; i++) pos.setZ(i, groundH(pos.getX(i), -pos.getY(i)));
+    pos.needsUpdate = true;
+    g.computeVertexNormals();
+    g.computeBoundingSphere();
+  }
+
+  /** The ground's height at field point (x, y): the plains' swells, 0 elsewhere (the lab's look checks read it). */
+  groundHeight(x, y) {
+    return groundH(x, y);
+  }
+
   init3D() {
     // Create Ground
-    const groundGeometry = new THREE.PlaneGeometry(10000, 10000);
+    // (segments so the plains' swells can shape it: js/world/terrain.js, applyTerrain)
+    const groundGeometry = new THREE.PlaneGeometry(10000, 10000, 320, 320); // ~31 units a cell: the drawn ground stays within a unit of groundH
     this.groundMaterial = new THREE.MeshStandardMaterial({
       color: 0x224422,
       roughness: 0.8,
@@ -136,6 +155,7 @@ export class Game {
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     this.scene.add(ground);
+    this.groundMesh = ground;
 
     // Initialize Weather System
     this.weatherSystem = new WeatherSystem(this.scene);
@@ -144,17 +164,7 @@ export class Game {
     // Cassette's boards, trophies, events, sections and bug-report state (none outside Cassette)
     this.cassette = new CassetteProgress(this);
 
-    // Field Boundaries
-    const boundaryGeo = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(0, 2, 0),
-      new THREE.Vector3(CANVAS_WIDTH, 2, 0),
-      new THREE.Vector3(CANVAS_WIDTH, 2, CANVAS_HEIGHT),
-      new THREE.Vector3(0, 2, CANVAS_HEIGHT),
-      new THREE.Vector3(0, 2, 0)
-    ]);
-    const boundaryMat = new THREE.LineBasicMaterial({ color: 0x00ffff, linewidth: 2, toneMapped: false });
-    const boundaryLine = new THREE.Line(boundaryGeo, boundaryMat);
-    this.scene.add(boundaryLine);
+    // (The field's edge is a natural one per run: a lake, a forest, a canyon's cliffs: ObstacleView)
 
     // Initialize lists
     this.enemies = [];
@@ -224,6 +234,7 @@ export class Game {
 
   reset(commitHistory = false) {
     // Clear existing objects
+    clearObstacles(this);
     if (this.levelUpEffect) this.levelUpEffect.cancel();
     if (this.skillCardEffect) this.skillCardEffect.cancel();
     if (this.downedLevelUpDust) this.downedLevelUpDust.cancel();
@@ -440,9 +451,7 @@ export class Game {
       // over at every render() call, and post-processing makes several)
       if (gl) { gl.info.autoReset = false; gl.info.reset(); }
       if (this.ui && !this.ui.gpuTimer && gl && this.ui.fpsCounter) this.ui.gpuTimer = new GpuTimer(gl.getContext());
-      if (this.ui && this.ui.gpuTimer) this.ui.gpuTimer.begin();
       this.render3D(dt);
-      if (this.ui && this.ui.gpuTimer) this.ui.gpuTimer.end();
       t3 = performance.now();
       if (gl) this.frameDraws = { calls: gl.info.render.calls, tris: gl.info.render.triangles };
     }
@@ -745,6 +754,11 @@ export class Game {
 
     const target = this.lighting.getCursorTarget();
 
+    // Cut props away between the camera and the players this screen steers
+    if (this.obstacleView) this.obstacleView.update(this.net ? [this.player] : this.players, this.rendering.camera3D);
+    // Real grass round the players, as far as their light reaches (the plains)
+    if (this.grassField) this.grassField.update(this.net ? [this.player] : this.players);
+
     // Calculate animation delta (0 if paused/frozen)
     const animDelta = (this.state === 'playing' ? this.timeScale * this.timeDilation : 0) * dt;
     // Update mesh for ALL players
@@ -791,7 +805,13 @@ export class Game {
     // on them: the loading bar shows instead
     this.runLoading.update(this);
     if (this.warmingShaders) return;
+    // the FPS overlay's GPU row times the drawing alone: WebGL's timer counts the GPU waiting on the CPU, so
+    // around all of render3D it read the CPU's work placing foes and grass as GPU time (Last Stand's figure is
+    // its passes' own timestamps)
+    const timer = this.ui && this.ui.gpuTimer;
+    if (timer) timer.begin();
     this.rendering.render();
+    if (timer) timer.end();
   }
 
   onEnemyDeath(enemy) {

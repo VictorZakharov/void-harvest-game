@@ -7,6 +7,17 @@ import { META_UPGRADES, SKILLS } from './skills.js';
 import { audio } from './audio/index.js';
 import { warmUpShaders, prepareWarmupSamples } from './ShaderWarmup.js';
 import { canvasRect } from './ui/canvasRect.js';
+import { generateLayout, ObstacleField, setActiveField, newSeed } from './world/obstacles.js';
+import { ObstacleView } from './world/ObstacleView.js';
+import { GrassField } from './world/GrassField.js';
+import { setTerrain } from './world/terrain.js';
+
+/** Removes the run's obstacles (both reset paths call this). */
+export function clearObstacles(game) {
+    setActiveField(null);
+    game.obstacleField = null;
+    if (game.obstacleView) game.obstacleView.clear();
+}
 
 export class GameSessionManager {
     constructor(game) {
@@ -55,6 +66,7 @@ export class GameSessionManager {
         );
 
         this.applyBiomeVisuals();
+        this.buildObstacles();
         // The loading screen's backdrop: this biome's ground, its name, a tip
         if (game.runLoading && game.currentBiome) {
             const maps = TextureGenerator.generateGroundMaps(game.currentBiome.id);
@@ -131,6 +143,7 @@ export class GameSessionManager {
 
     reset(commitHistory = false) {
         const game = this.game;
+        clearObstacles(game);
 
         // 1. Standard Cleanup via References
         if (game.players) {
@@ -284,6 +297,29 @@ export class GameSessionManager {
                 game.trainingMode = true;
             }
         }
+    }
+
+    /**
+     * Lays out this run's biome props from a seed (online: the host's, so
+     * every peer walks the same field) and builds their meshes before the
+     * shader warm-up compiles them.
+     */
+    buildObstacles() {
+        const game = this.game;
+        if (!game.currentBiome || !game.scene) return;
+        // online: the host's; game.obstacleSeed: a fixed field for the lab's pictures (tools/lab)
+        const seed = (game.net && Number.isInteger(game.net.runSeed)) ? game.net.runSeed
+            : Number.isInteger(game.obstacleSeed) ? game.obstacleSeed : newSeed();
+        game.runSeed = seed;
+        const layout = generateLayout(game.currentBiome.id, seed);
+        game.obstacleField = new ObstacleField(layout);
+        setActiveField(game.obstacleField);
+        if (!game.obstacleView) game.obstacleView = new ObstacleView(game.scene);
+        setTerrain(game.currentBiome.id, seed, layout.boundary); // before the props, which stand on it
+        if (game.applyTerrain) game.applyTerrain();
+        game.obstacleView.build(game.currentBiome.id, layout);
+        if (!game.grassField) game.grassField = new GrassField(game.scene);
+        game.grassField.build(game.currentBiome.id, game.obstacleField);
     }
 
     applyBiomeVisuals() {

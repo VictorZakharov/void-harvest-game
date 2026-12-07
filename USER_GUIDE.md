@@ -185,6 +185,20 @@ Pressing **SPACE** toggles a tactical "frozen" state overlay:
 | 20-24 | 20 frames (min) | Heavy composition | 4.0-4.5x |
 | 25+ | 20 frames | Extreme difficulty | 5.0x+ |
 
+### Terrain
+Each run's world is laid out fresh for its biome (in online co-op everyone gets the host's layout). The middle, where you start, is always open.
+
+| Biome | Obstacles | Ground |
+|-------|-----------|--------|
+| Plains | Boulders and rings of ruined pillars | - |
+| Tundra | Snow-capped boulders and groves of snowy pines | **Ice**: you keep sliding after you let go, and turn slowly |
+| Wasteland | Mesas, rocks and cacti | **Quicksand**: you and enemies wade at about half speed |
+
+- Obstacles block movement for you and for enemies; enemies walk round them to reach you.
+- They stop shots, yours and the enemies': step behind a rock to break a shooter's line.
+- A prop between the camera and you is cut away so you can always see yourself.
+- The minimap shows obstacles as grey stones, ice as pale blue pools and quicksand as brown ones.
+
 ### Status Effects
 
 #### Ice Slow (Cumulative)

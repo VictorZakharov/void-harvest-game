@@ -41,6 +41,8 @@ export const LOADING_TIPS = [
     { text: 'XP orbs are pulled in when you get close: lead enemies through them to collect safely.' },
     { text: 'Health pickups are wasted at full health. Leave them for later.' },
     { text: 'Souls from your runs buy permanent upgrades between runs.' },
+    { text: 'Rocks, trees and ruins stop shots both ways: duck behind one when shooters take aim.' },
+    { text: 'Ice keeps you sliding after you let go; quicksand slows you and enemies alike.' },
     { text: 'Hold E (local P2: Right Ctrl) beside a downed teammate to revive them, before they bleed out.', coop: true },
     { text: 'XP is shared: the whole team levels up together.', coop: true }
 ];

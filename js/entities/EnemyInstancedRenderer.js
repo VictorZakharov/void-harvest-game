@@ -4,6 +4,7 @@ import { ENEMY_SPRITE_COLORS } from '../constants.js';
 
 import { EnemyInstancedGeometry } from './EnemyInstancedGeometry.js';
 import { EnemyInstancedAnimation } from './EnemyInstancedAnimation.js';
+import { groundH } from '../world/terrain.js';
 
 export class EnemyInstancedRenderer {
     constructor(scene, maxEnemies = 2500) {
@@ -92,9 +93,10 @@ export class EnemyInstancedRenderer {
         // M = T(pivot) * R(axis, angle) * T(-pivot), pivot slightly above
         // ground so the lying body rests on the surface
         this._toppleMatrix.makeRotationAxis(this._toppleAxis, fallAngle);
-        this._toppleTemp.makeTranslation(-px, -4, -pz);
+        const py = 4 + groundH(px, pz); // the ground under it (the plains' swells)
+        this._toppleTemp.makeTranslation(-px, -py, -pz);
         this._toppleMatrix.multiply(this._toppleTemp);
-        this._toppleTemp.makeTranslation(px, 4, pz);
+        this._toppleTemp.makeTranslation(px, py, pz);
         this._toppleMatrix.premultiply(this._toppleTemp);
         return this._toppleMatrix;
     }

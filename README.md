@@ -39,6 +39,7 @@ A twin-stick shooter roguelite built with vanilla JavaScript and Three.js, featu
 - Procedurally generated pixel art sprites
 - HIGH-PERFORMANCE INSTANCED RENDERING (2500+ Enemies)
 - AUTOSHOOT SYSTEM with manual override (Toggle 'Q')
+- BIOME TERRAIN: a fresh layout each run of boulders, ruins, pines, mesas and cacti that block movement and shots, with sliding ice and slowing quicksand
 - SYNTHESIZED SOUND: adaptive generative music (per-biome melodies, song sections) and SFX, no audio files; separate Sound FX / Music volume (Mute 'M')
 
 ## Controls

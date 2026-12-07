@@ -3,6 +3,7 @@ import {
     LEVELUP_ANIM_SURGE_MS, LEVELUP_ANIM_BURST_MS, LEVELUP_ANIM_SWEEP_HEIGHT
 } from '../constants.js';
 import { audio } from '../audio/index.js';
+import { groundH } from '../world/terrain.js';
 import { warmBadgePop, warmDustCanvas, endDustWarm } from '../ShaderWarmup.js';
 import { canvasRect as readCanvasRect } from '../ui/canvasRect.js';
 
@@ -459,6 +460,11 @@ export class LevelUpEffectSystem {
             this.light.position.set(cx, LEVELUP_ANIM_SWEEP_HEIGHT, cz);
             this.light.intensity = 6.5 * (1 - burstT);
         }
+
+        // All of it stands on the ground under the player: on the plains' swells, lifted with him
+        const gy = groundH(cx, cz);
+        for (const o of [this.groundPulse, this.ring, this.echoRing, this.helix, this.pillarGroup, this.light, ...this.dashRings.map(r => r.line)]) o.position.y += gy;
+        for (const sys of this._sparkSystems) sys.points.position.y = gy;
 
         // --- Mote fountains: particles endlessly rise and spiral up the body,
         // capped by the sweep line; on burst they eject outward from the head ---

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Enemy } from './Enemy.js';
+import { activeField, insideBoundary } from '../world/obstacles.js';
 import {
     CANVAS_WIDTH, CANVAS_HEIGHT,
     WAVE_UNLOCK_FAST, WAVE_UNLOCK_SHOOTER, WAVE_UNLOCK_TANK, WAVE_UNLOCK_ICE,
@@ -100,6 +101,27 @@ export class EnemySpawner {
 
         let x = originX + Math.cos(angle) * R;
         let y = originY + Math.sin(angle) * R;
+        // Never past the arena's edge (out on the lake, in the forest, up the cliffs): try other angles
+        // on the ring; failing those the push back below brings it in
+        const field = activeField();
+        if (field && field.boundary && !insideBoundary(field.boundary, x + 20, y + 20, 20)) {
+            for (let t = 0; t < 24; t++) {
+                let pick2 = Math.random() * totalLen, a2 = 0;
+                for (const g of good) {
+                    const len = g.e - g.s;
+                    if (pick2 <= len) { a2 = g.s + pick2; break; }
+                    pick2 -= len;
+                }
+                const x2 = originX + Math.cos(a2) * R, y2 = originY + Math.sin(a2) * R;
+                if (insideBoundary(field.boundary, x2 + 20, y2 + 20, 20)) { x = x2; y = y2; break; }
+            }
+        }
+        // Never inside a rock: step out to its edge (x, y is the enemy's corner)
+        if (field) {
+            const c = field.clearPoint(x + 20, y + 20, 24);
+            x = c.x - 20;
+            y = c.y - 20;
+        }
 
         const type = this.getEnemyType(wave, customEnemies);
         this.createEnemy(x, y, type, wave);

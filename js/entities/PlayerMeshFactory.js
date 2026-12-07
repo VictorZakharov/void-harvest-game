@@ -147,16 +147,19 @@ export class PlayerMeshFactory {
             opacity: 0.9
         });
 
+        // one instanced mesh, a draw for all the shards (a mesh each was 400 draws a frame once unlocked)
+        const shards = new THREE.InstancedMesh(particleGeo, particleMat, particleCount);
+        shards.visible = false;
+        shards.frustumCulled = false; // its instances move every frame round the player
+        shards.name = 'stasisShards';
+        vortexMesh.add(shards);
+        stasisParticles.shards = shards;
         for (let i = 0; i < particleCount; i++) {
-            const mesh = new THREE.Mesh(particleGeo, particleMat);
-            mesh.visible = false;
             const lenScale = 0.8 + Math.random() * 1.5;
-            mesh.scale.set(1, 1, lenScale);
-
             const innerR = POLAR_VORTEX_RADIUS * POLAR_VORTEX_INNER_RADIUS_RATIO;
-            vortexMesh.add(mesh);
             stasisParticles.push({
-                mesh: mesh,
+                index: i,
+                lenScale,
                 angle: Math.random() * Math.PI * 2,
                 radius: innerR + Math.random() * (POLAR_VORTEX_RADIUS - innerR),
                 radiusDrift: (Math.random() - 0.5) * 0.25,

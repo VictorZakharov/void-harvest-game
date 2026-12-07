@@ -152,7 +152,7 @@ export function prepareWarmupSamples(canRun) {
 }
 
 /**
- * Compiles the post-processing chain's programs (bloom, vignette, output),
+ * Compiles the post-processing chain's programs (bloom, the final pass),
  * once per page, in the background while the menu shows: they don't depend
  * on the run, and would otherwise be compiled on the run's first frame.
  */
@@ -164,7 +164,7 @@ export function warmPostProcessing(rendering) {
     const plane = new THREE.PlaneGeometry(2, 2);
     const jobs = [];
     composer.passes.forEach((pass, i) => {
-        if ('_outputColorSpace' in pass) setOutputPassDefines(pass, renderer);
+        if (pass.setDefines) pass.setDefines(renderer); // the final pass's tone mapping, as its render() sets it
         const mats = new Set();
         const add = (m) => { if (m && m.isMaterial) mats.add(m); };
         Object.values(pass).forEach(v => (Array.isArray(v) ? v.forEach(add) : add(v)));
@@ -185,32 +185,6 @@ export function warmPostProcessing(rendering) {
         }
     });
     return Promise.all(jobs);
-}
-
-/**
- * Gives three's OutputPass the defines its first render() would give it
- * (colour space, tone mapping), as that render() does, so the program
- * compiled here is the one it uses: otherwise the run's first frame
- * compiled another (measured on the first drawn frame).
- */
-function setOutputPassDefines(pass, renderer) {
-    if (pass._outputColorSpace === renderer.outputColorSpace && pass._toneMapping === renderer.toneMapping) return;
-    pass._outputColorSpace = renderer.outputColorSpace;
-    pass._toneMapping = renderer.toneMapping;
-    const defines = {};
-    if (THREE.ColorManagement.getTransfer(pass._outputColorSpace) === THREE.SRGBTransfer) defines.SRGB_TRANSFER = '';
-    const tone = {
-        [THREE.LinearToneMapping]: 'LINEAR_TONE_MAPPING',
-        [THREE.ReinhardToneMapping]: 'REINHARD_TONE_MAPPING',
-        [THREE.CineonToneMapping]: 'CINEON_TONE_MAPPING',
-        [THREE.ACESFilmicToneMapping]: 'ACES_FILMIC_TONE_MAPPING',
-        [THREE.AgXToneMapping]: 'AGX_TONE_MAPPING',
-        [THREE.NeutralToneMapping]: 'NEUTRAL_TONE_MAPPING',
-        [THREE.CustomToneMapping]: 'CUSTOM_TONE_MAPPING'
-    }[pass._toneMapping];
-    if (tone) defines[tone] = '';
-    pass.material.defines = defines;
-    pass.material.needsUpdate = true;
 }
 
 /** How much slower than the real pop the warm-up plays it. */

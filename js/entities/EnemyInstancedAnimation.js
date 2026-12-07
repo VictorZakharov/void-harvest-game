@@ -3,6 +3,7 @@ import {
     ENEMY_DEATH_HOLD_FRAMES,
     ENEMY_DEATH_FADE_FRAMES
 } from '../constants.js';
+import { groundH } from '../world/terrain.js';
 
 export class EnemyInstancedAnimation {
     /**
@@ -45,7 +46,7 @@ export class EnemyInstancedAnimation {
         return {
             isMoving: false,
             time: enemy._animTime || 0,
-            torsoY: 0,
+            torsoY: groundH(enemy.x + enemy.width / 2, enemy.y + enemy.height / 2), // on the plains' swells
             limbs: {
                 lLegRot: (0.15 + splay) * relax,
                 rLegRot: (-0.25 + splay) * relax,
@@ -81,6 +82,7 @@ export class EnemyInstancedAnimation {
         let torsoY = 0;
         if (isMoving) torsoY = Math.abs(Math.sin(time)) * 2;
         else if (enemy.isKneeling) torsoY = -20; // Drop down
+        torsoY += groundH(enemy.x + enemy.width / 2, enemy.y + enemy.height / 2); // on the plains' swells (0 elsewhere)
 
         // --- Limb Rotations ---
         let lLegRot = 0, rLegRot = 0, lArmRot = 0, rArmRot = 0;

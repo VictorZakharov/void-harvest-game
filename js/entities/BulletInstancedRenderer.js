@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Bullet } from './Bullet.js';
 import { SEAT_COLORS } from '../net/util.js';
+import { groundH } from '../world/terrain.js';
 
 /** Shots each pool holds at first; a pool doubles when there are more */
 const AT_FIRST = 256;
@@ -95,7 +96,8 @@ export class BulletInstancedRenderer {
             const at = filled.get(b.look) || [0, 0];
             filled.set(b.look, at);
             // The tracer faces its way (the canvas's y runs down, so the turn is -angle)
-            _pos.set(b.x + b.width / 2, b.yHeight, b.y + b.height / 2);
+            const bx = b.x + b.width / 2, bz = b.y + b.height / 2;
+            _pos.set(bx, b.yHeight + groundH(bx, bz), bz); // its height is over the ground, on the plains' swells too
             _quat.setFromAxisAngle(_up, -b.angle);
             p.tracer.setMatrixAt(at[0]++, _matrix.compose(_pos, _quat, _one));
             if (b.isPlayer && p.glow) {

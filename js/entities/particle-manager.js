@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Particle } from '../particles.js';
 import { ExplosionRing } from './ExplosionRing.js';
+import { groundH } from '../world/terrain.js';
 
 /** Sparks the pool holds at first; it doubles when a burst needs more */
 const SPARKS_AT_FIRST = 1024;
@@ -148,7 +149,7 @@ export class ParticleManager {
         let i = 0;
         for (const p of this.particles) {
             if (!p.isRing) continue;
-            _pos.set(p.x, 6, p.y); // slightly higher than the sparks
+            _pos.set(p.x, 6 + groundH(p.x, p.y), p.y); // slightly higher than the sparks (over the plains' swells)
             const s = p.radius * 2;
             mesh.setMatrixAt(i, _matrix.compose(_pos, _flat, _scale.set(s, s, 1)));
             mesh.setColorAt(i, _color.copy(colorOf(p.color)).multiplyScalar(Math.max(0, p.opacity)));
@@ -165,7 +166,7 @@ export class ParticleManager {
         for (const p of this.particles) {
             if (!p.isSpark) continue;
             // hovers a little above the ground, flickering in height as it always did
-            _pos.set(p.x, 5 + Math.random() * 2, p.y);
+            _pos.set(p.x, 5 + Math.random() * 2 + groundH(p.x, p.y), p.y);
             _quat.setFromEuler(_euler.set(p.spin, p.spin, 0));
             const s = p.scale;
             _matrix.compose(_pos, _quat, _scale.set(s, s, s));
