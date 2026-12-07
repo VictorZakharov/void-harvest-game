@@ -563,9 +563,9 @@ export class TextureGenerator {
                 }
             };
             const sign = () => (Math.random() < 0.5 ? -1 : 1);
-            for (let i = 0; i < 18; i++) bump(height, Math.random() * size, Math.random() * size, 50 + Math.random() * 55, sign() * (3 + Math.random() * 4));
+            for (let i = 0; i < 18; i++) bump(height, Math.random() * size, Math.random() * size, 50 + Math.random() * 55, sign() * (4.5 + Math.random() * 4.5)); // (3-7 shaded too gently to see a lit side; 6-13 dug holes)
             yield;
-            for (let i = 0; i < 72; i++) bump(height, Math.random() * size, Math.random() * size, 20 + Math.random() * 22, sign() * (0.8 + Math.random() * 1.8));
+            for (let i = 0; i < 72; i++) bump(height, Math.random() * size, Math.random() * size, 20 + Math.random() * 22, sign() * (1.6 + Math.random() * 2.4));
             yield;
             // the broad shape alone, for the colour, before the tufts go on
             let lo = Infinity, hi = -Infinity;
@@ -603,9 +603,11 @@ export class TextureGenerator {
             for (let i = 0, k = 0; i < height.length; i++, k += 4) {
                 if (i % eighth === 0 && i > 0) yield;
                 const t = broad[i];
-                // cool green [46,74,36] in the hollows to olive [92,108,50] on the rises: gentle, the light does the rest
-                let r = 46 + 46 * t, g = 74 + 34 * t, bl = 36 + 14 * t;
-                const bare = 1 - ss(0.15, 0.9, cover[i]); // where the tufts thin out, muted earth and dead grass
+                // a slight shift from cool green in the hollows to olive on the rises: the light does the shading
+                // (a hollow painted darker read as a dark blotch with no lit side beside it)
+                let r = 64 + 16 * t, g = 92 + 10 * t, bl = 42 + 4 * t;
+                const x = i & M, y = i >> 9;
+                const bare = (1 - ss(0.15, 0.9, cover[i])) * ss(0.2, 0.6, thin(x, y)); // earth only in the few thin patches (gaps everywhere read as polka dots)
                 r += (88 - r) * bare * 0.5; g += (82 - g) * bare * 0.5; bl += (56 - bl) * bare * 0.5;
                 d[k] = r; d[k + 1] = g; d[k + 2] = bl; d[k + 3] = 255;
             }
@@ -615,7 +617,7 @@ export class TextureGenerator {
             canvas.lumGrain = 0;
             yield;
             // the blades: per tuft, 3-7 short curved strokes fanned round one lean, in a few greens and some straw
-            const greens = ['rgba(64,98,40,0.6)', 'rgba(92,124,52,0.55)', 'rgba(40,68,30,0.6)', 'rgba(120,130,66,0.45)'];
+            const greens = ['rgba(62,92,40,0.6)', 'rgba(86,112,52,0.55)', 'rgba(42,66,32,0.6)', 'rgba(112,120,68,0.45)']; // (brighter leant lime under the light)
             let paths = greens.map(() => new Path2D());
             const blade = (p, x, y, a, len, bend) => {
                 for (const ox of [-size, 0, size]) for (const oy of [-size, 0, size]) {
