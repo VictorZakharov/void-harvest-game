@@ -57,7 +57,7 @@ export async function runOnce(page, opts) {
     const out = {};
     for (const biome of opts.biomes) {
         const run = await page.evaluate(({ biome, seed }) => window.__lab.startRun(biome, seed), { biome, seed: opts.seed });
-        out[biome] = { solids: run.solids };
+        out[biome] = { solids: run.solids, props: run.props };
         for (const name of opts.phases) out[biome][name] = summarize(await phase(page, name, opts));
     }
     return out;
@@ -81,6 +81,9 @@ export function report(sides, results, opts, log) {
     const problems = [];
     for (const biome of opts.biomes) {
         log(`\n${biome}${results[0][biome] ? ` (${results[0][biome].solids} solids on ${sides[0].name})` : ''}`);
+        // each prop kind's triangles, heaviest first: where a scene's count comes from
+        const props = results[0][biome] && results[0][biome].props;
+        if (props && props.length) log(`  props on ${sides[0].name}: ${props.map(p => `${p.kind} ${(p.tris / 1000).toFixed(1)}k (${p.n}×${p.each})`).join(', ')}`);
         for (const name of opts.phases) {
             sides.forEach((s, i) => log(`  ${name.padEnd(9)} ${s.name.padEnd(12)} ${line(results[i][biome][name])}`));
             if (sides.length > 1) log(`  ${''.padEnd(9)} ${'this/main'.padEnd(12)} ${versus(results[0][biome][name], results[1][biome][name])}`);
@@ -101,7 +104,7 @@ export function mergeAll(rounds, sideCount, opts) {
     for (let i = 0; i < sideCount; i++) {
         const side = {};
         for (const biome of opts.biomes) {
-            side[biome] = { solids: rounds[0][i][biome].solids };
+            side[biome] = { solids: rounds[0][i][biome].solids, props: rounds[0][i][biome].props };
             for (const name of opts.phases) side[biome][name] = mergeRounds(rounds.map(r => r[i][biome][name]));
         }
         out.push(side);

@@ -12,6 +12,71 @@ const groundMapSteps = new Map();
 /** Rows of the 512-px normal/roughness pass per idle slice (~1-2 ms). */
 const GROUND_ROWS_PER_STEP = 64;
 
+/**
+ * Smooth value noise over a `size`-px tile, `cells` lattice cells across, wrapping at its edges so the tile
+ * repeats without a seam: the whole field at once, its weights per column and row worked out once (a call
+ * per pixel through closures cost tens of ms a tile). @returns {Float32Array} size*size values, 0..1
+ */
+function tileField(size, cells) {
+    const g = new Float32Array(cells * cells);
+    for (let i = 0; i < g.length; i++) g[i] = Math.random();
+    const i0 = new Int32Array(size), i1 = new Int32Array(size), w = new Float32Array(size);
+    for (let x = 0; x < size; x++) {
+        const f = (x / size) * cells, i = Math.floor(f), t = f - i;
+        i0[x] = i % cells; i1[x] = (i + 1) % cells; w[x] = t * t * (3 - 2 * t);
+    }
+    const out = new Float32Array(size * size);
+    for (let y = 0; y < size; y++) {
+        const r0 = i0[y] * cells, r1 = i1[y] * cells, ty = w[y];
+        for (let x = 0; x < size; x++) {
+            const a = g[r0 + i0[x]], b = g[r0 + i1[x]], c = g[r1 + i0[x]], d = g[r1 + i1[x]], tx = w[x];
+            const top = a + (b - a) * tx, bot = c + (d - c) * tx;
+            out[y * size + x] = top + (bot - top) * ty;
+        }
+    }
+    return out;
+}
+
+/** Fills the tile between colours `low` and `high` ([r, g, b], 0..255) by `t` per pixel (0..1). */
+function fillBetween(ctx, size, low, high, t) {
+    const img = ctx.getImageData(0, 0, size, size), d = img.data;
+    const dr = high[0] - low[0], dg = high[1] - low[1], db = high[2] - low[2];
+    for (let i = 0, k = 0; i < t.length; i++, k += 4) {
+        const v = t[i] < 0 ? 0 : t[i] > 1 ? 1 : t[i];
+        d[k] = low[0] + dr * v; d[k + 1] = low[1] + dg * v; d[k + 2] = low[2] + db * v; d[k + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+}
+
+/**
+ * Strokes `count` short lines, drawn by `line()` -> [x, y, dx, dy], in `styles` (each a {color, width}),
+ * one path a style (a stroke a line cost tens of ms), each line again across any tile edge it crosses so
+ * the tile repeats without a seam. A generator: it yields after every `STROKES_PER_STEP` lines, so idle
+ * slices can share the work.
+ */
+const STROKES_PER_STEP = 700;
+function* strokes(ctx, size, count, styles, line) {
+    ctx.lineCap = 'round';
+    for (let start = 0; start < count; start += STROKES_PER_STEP) {
+        const paths = styles.map(() => new Path2D());
+        for (let i = start; i < Math.min(count, start + STROKES_PER_STEP); i++) {
+            const [x, y, dx, dy] = line();
+            const p = paths[i % styles.length];
+            for (const ox of [-size, 0, size]) {
+                for (const oy of [-size, 0, size]) {
+                    const ax = x + ox, ay = y + oy, bx = ax + dx, by = ay + dy;
+                    if (Math.max(ax, bx) < 0 || Math.min(ax, bx) > size || Math.max(ay, by) < 0 || Math.min(ay, by) > size) continue;
+                    p.moveTo(ax, ay);
+                    p.lineTo(bx, by);
+                }
+            }
+        }
+        styles.forEach((st, i) => { ctx.strokeStyle = st.color; ctx.lineWidth = st.width; ctx.stroke(paths[i]); });
+        ctx.getImageData(0, 0, 1, 1); // draw this batch now: canvas defers strokes to the next read, which then held them all
+        yield;
+    }
+}
+
 export class TextureGenerator {
     static generateDust() {
         const canvas = document.createElement('canvas');
@@ -134,7 +199,7 @@ export class TextureGenerator {
     }
 
     static *_buildGroundMaps(biomeType) {
-        const canvas = this.generateGroundCanvas(biomeType);
+        const canvas = yield* this.paintGround(biomeType);
         yield;
         const size = canvas.width;
         const ctx = canvas.getContext('2d', CPU_CANVAS);
@@ -207,7 +272,19 @@ export class TextureGenerator {
         return this.generateGroundMaps(biomeType).map;
     }
 
+    /** A biome's ground tile, painted at once (paintGround's steps run to the end). */
     static generateGroundCanvas(biomeType) {
+        const steps = this.paintGround(biomeType);
+        let r = steps.next();
+        while (!r.done) r = steps.next();
+        return r.value;
+    }
+
+    /**
+     * A biome's ground tile, painted in steps (a generator: it yields between them and returns the canvas),
+     * so the menu's idle slices share the work (in one go it held the page for up to ~25 ms).
+     */
+    static *paintGround(biomeType) {
         const size = 512;
         const canvas = document.createElement('canvas');
         canvas.width = size;
@@ -283,7 +360,9 @@ export class TextureGenerator {
             const duneData = [];
             for (let i = 0; i < numRidges; i++) {
                 duneData.push({
-                    noise1: createSeamlessNoise(size, 4, 30, 70), // Increased amplitude (was 10-30) for wavy non-linear look
+                    noise1: createSeamlessNoise(size, 3, 10, 110), // broad meanders, so the ridges bunch, part and cross
+                    shift: (Math.random() - 0.5) * 30, // each ridge off the even spacing (even bands read as painted stripes)
+                    // (was 30-70) // Increased amplitude (was 10-30) for wavy non-linear look
                     noise2: createSeamlessNoise(size, 12, 10, 25), // Increased detail
                     noise3: createSeamlessNoise(size, 32, -2, 2),
                     thickMap: createSeamlessNoise(size, 6, 15, 40)
@@ -294,7 +373,8 @@ export class TextureGenerator {
             const drawIndices = [-1];
             for (let i = 0; i < numRidges; i++) drawIndices.push(i);
 
-            drawIndices.forEach(gridIndex => {
+            for (const gridIndex of drawIndices) {
+                yield; // a dune a step
                 let i = gridIndex;
                 let yOffset = 0;
 
@@ -305,172 +385,123 @@ export class TextureGenerator {
                 }
 
                 const data = duneData[i];
-                const yBase = (size / numRidges) * i + yOffset;
+                const yBase = (size / numRidges) * i + data.shift + yOffset;
 
                 const noise1 = data.noise1;
                 const noise2 = data.noise2;
                 const noise3 = data.noise3;
                 const thickMap = data.thickMap;
 
-                // 1. Shadow Side (Deep Brown)
-                ctx.fillStyle = '#664422';
-                ctx.globalAlpha = 1.0; // Solid opacity to prevent transparency blending artifacts
-                ctx.beginPath();
-
+                const ridge = (x) => {
+                    const seed = Math.floor(x % size);
+                    return yBase + noise1(x) + noise2(x) + noise3(x) + (Math.sin(seed * 999) - 0.5) * 3;
+                };
                 const startX = -50;
                 const endX = size + 50;
+                // the band below `ridge` shifted down by `drop`, to the skirt far below
+                const band = (drop) => {
+                    ctx.beginPath();
+                    for (let x = startX; x <= endX; x += 4) {
+                        if (x === startX) ctx.moveTo(x, ridge(x) + drop);
+                        else ctx.lineTo(x, ridge(x) + drop);
+                    }
+                    ctx.lineTo(endX, yBase + 400);
+                    ctx.lineTo(startX, yBase + 400);
+                    ctx.fill();
+                };
 
-                for (let x = startX; x <= endX; x += 4) {
-                    const noise = noise1(x) + noise2(x) + noise3(x);
-                    const seed = Math.floor(x % size);
-                    const jitter = (Math.sin(seed * 999) - 0.5) * 3;
-                    const y = yBase + noise + jitter;
+                // 1. The lee side: darkest just under the crest, lightening down to the next ridge in soft
+                // steps (one flat brown fill a band read as zebra stripes)
+                ctx.globalAlpha = 1.0;
+                const lee = ['#664422', '#6e4a26', '#77502a', '#80562e', '#895c32', '#926236', '#9b693a', '#a4703e'];
+                lee.forEach((color, k) => { ctx.fillStyle = color; band(k * 7); });
 
-                    if (x === startX) ctx.moveTo(x, y);
-                    else ctx.lineTo(x, y);
+                // 2. The crest's glow: a sharp top edge fading down the slope (layers of the glow, each
+                // shallower, stacked)
+                ctx.fillStyle = '#ffcc66';
+                for (const share of [1, 0.75, 0.5, 0.3]) {
+                    ctx.globalAlpha = 0.28;
+                    ctx.beginPath();
+                    for (let x = startX; x <= endX; x += 4) {
+                        if (x === startX) ctx.moveTo(x, ridge(x) - 2);
+                        else ctx.lineTo(x, ridge(x) - 2);
+                    }
+                    for (let x = endX; x >= startX; x -= 4) ctx.lineTo(x, ridge(x) + thickMap(x) * share);
+                    ctx.fill();
                 }
-
-                // EXTENDED SKIRT: Draw way down to cover any gaps
-                ctx.lineTo(endX, yBase + 400);
-                ctx.lineTo(startX, yBase + 400);
-                ctx.fill();
-
-                // 2. Highlight Crest (Warm Sand Glow - No more snow look!)
-                ctx.fillStyle = '#ffcc66'; // Warm orange/sand
-                ctx.globalAlpha = 0.8; // High visibility but semi-blended
-                ctx.beginPath();
-
-                // Top Edge
-                for (let x = startX; x <= endX; x += 4) {
-                    const noise = noise1(x) + noise2(x) + noise3(x);
-                    const seed = Math.floor(x % size);
-                    const jitter = (Math.sin(seed * 999) - 0.5) * 3;
-                    const yTop = yBase + noise + jitter - 2;
-
-                    if (x === startX) ctx.moveTo(x, yTop);
-                    else ctx.lineTo(x, yTop);
-                }
-
-                // Bottom Edge of Highlight
-                for (let x = endX; x >= startX; x -= 4) {
-                    const noise = noise1(x) + noise2(x) + noise3(x);
-                    const thickness = thickMap(x);
-                    const seed = Math.floor(x % size);
-                    const jitter = (Math.sin(seed * 999) - 0.5) * 3;
-
-                    const yBot = yBase + noise + thickness + jitter;
-                    ctx.lineTo(x, yBot);
-                }
-                ctx.fill();
-            });
+                ctx.getImageData(0, 0, 1, 1); // drawn in this step, not at the next read
+            }
 
             ctx.globalAlpha = 1.0;
             ctx.filter = 'none';
 
+            // Soft mottling across the bands and fine wind ripples along them (flat bands read as painted
+            // stripes)
+            yield;
+            const mottle = tileField(size, 8);
+            yield;
+            const img = ctx.getImageData(0, 0, size, size), d = img.data;
+            for (let i = 0, k = 0; i < mottle.length; i++, k += 4) {
+                const m = 0.88 + mottle[i] * 0.22;
+                d[k] = Math.min(255, d[k] * m); d[k + 1] = Math.min(255, d[k + 1] * m); d[k + 2] = Math.min(255, d[k + 2] * m);
+            }
+            ctx.putImageData(img, 0, 0);
+            yield;
+            yield* strokes(ctx, size, 1800, [{ color: 'rgba(255,230,190,0.12)', width: 1.4 }, { color: 'rgba(120,80,40,0.12)', width: 1.4 }], () => {
+                const a = (Math.random() - 0.5) * 0.25, len = 8 + Math.random() * 16;
+                return [Math.random() * size, Math.random() * size, Math.cos(a) * len, Math.sin(a) * len];
+            });
+
         } else if (biomeType === 'snow') {
-            // Draw Irregular Ice Puddles
-            // Ice should be DISTINCT blue/grey to stand out against white snow
-            const iceColor = '#b0d0ff'; // Stronger light blue
-
-            ctx.fillStyle = iceColor;
-            // No blur, keep ice edges somewhat defined but maybe slight soften
-            // detailed ice puddles with sharp edges.
-
-            for (let i = 0; i < 40; i++) {
-                // Random polygon shape
-                const cx = Math.random() * size;
-                const cy = Math.random() * size;
-                const radius = 20 + Math.random() * 30;
-
-                ctx.beginPath();
-                const sides = 5 + Math.floor(Math.random() * 4); // 5-8 sides
-                for (let j = 0; j < sides; j++) {
-                    const angle = (j / sides) * Math.PI * 2;
-                    // Vary radius per vertex for irregularity
-                    const r = radius * (0.6 + Math.random() * 0.4);
-                    const px = cx + Math.cos(angle) * r;
-                    const py = cy + Math.sin(angle) * r;
-                    if (j === 0) ctx.moveTo(px, py);
-                    else ctx.lineTo(px, py);
-                }
-                ctx.closePath();
-                ctx.fill();
-
-                // Add a "specular highlight" hint roughly in center?
-                // Or just keep it flat.
-            }
-
-            // Add subtle snow drift noise (small white dots/drifts)
-            ctx.fillStyle = '#ffffff';
-            ctx.globalAlpha = 0.3;
-            for (let k = 0; k < 100; k++) {
-                const x = Math.random() * size;
-                const y = Math.random() * size;
-                const w = Math.random() * 10 + 2;
-                ctx.fillRect(x, y, w, 2);
-            }
-            ctx.globalAlpha = 1.0;
+            // Soft drifts of snow, lighter where it has piled, and fine wind-blown streaks all one way
+            // (pale polygons read as hard-edged plates, and were taken for the ice zones)
+            const drift = tileField(size, 5);
+            yield;
+            const grain = tileField(size, 32);
+            yield;
+            const t = new Float32Array(drift.length);
+            for (let i = 0; i < t.length; i++) t[i] = drift[i] * 0.8 + grain[i] * 0.35 - 0.15;
+            fillBetween(ctx, size, [92, 94, 124], [138, 142, 172], t);
+            yield;
+            const wind = -0.35;
+            yield* strokes(ctx, size, 2500, [{ color: 'rgba(190,196,224,0.18)', width: 1.7 }, { color: 'rgba(70,72,100,0.16)', width: 1.7 }], () => {
+                const a = wind + (Math.random() - 0.5) * 0.4, len = 6 + Math.random() * 18;
+                return [Math.random() * size, Math.random() * size, Math.cos(a) * len, Math.sin(a) * len];
+            });
 
         } else {
             // Grass (Neutral): soft patches of lighter and darker turf, then short blades at every angle
             // (stamped rectangles read as blocky squares). Both wrap at the tile's edges, so it repeats
             // without a seam.
-            const lattice = (cells) => {
-                const g = new Float32Array(cells * cells);
-                for (let i = 0; i < g.length; i++) g[i] = Math.random();
-                return (x, y) => {
-                    const fx = (x / size) * cells, fy = (y / size) * cells;
-                    const ix = Math.floor(fx), iy = Math.floor(fy);
-                    const sx = fx - ix, sy = fy - iy;
-                    const tx = sx * sx * (3 - 2 * sx), ty = sy * sy * (3 - 2 * sy);
-                    const at = (a, b) => g[((b % cells) + cells) % cells * cells + ((a % cells) + cells) % cells];
-                    const top = at(ix, iy) + (at(ix + 1, iy) - at(ix, iy)) * tx;
-                    const bot = at(ix, iy + 1) + (at(ix + 1, iy + 1) - at(ix, iy + 1)) * tx;
-                    return top + (bot - top) * ty;
-                };
-            };
-            const broad = lattice(6), fine = lattice(24);
-            const turf = ctx.getImageData(0, 0, size, size);
-            const dark = [22, 44, 22], light = [40, 74, 34];
-            for (let y = 0; y < size; y++) {
-                for (let x = 0; x < size; x++) {
-                    const t = Math.min(1, Math.max(0, broad(x, y) * 0.75 + fine(x, y) * 0.45 - 0.2));
-                    const k = (y * size + x) * 4;
-                    for (let c = 0; c < 3; c++) turf.data[k + c] = dark[c] + (light[c] - dark[c]) * t;
-                }
-            }
-            ctx.putImageData(turf, 0, 0);
+            const broad = tileField(size, 6);
+            yield;
+            const fine = tileField(size, 24);
+            yield;
+            const t = new Float32Array(broad.length);
+            for (let i = 0; i < t.length; i++) t[i] = broad[i] * 0.75 + fine[i] * 0.45 - 0.2;
+            fillBetween(ctx, size, [22, 44, 22], [40, 74, 34], t);
+            yield;
             const blades = ['rgba(52,92,40,0.55)', 'rgba(30,58,26,0.6)', 'rgba(66,104,46,0.45)', 'rgba(18,36,18,0.5)'];
-            ctx.lineCap = 'round';
-            for (let i = 0; i < 9000; i++) {
-                const x = Math.random() * size, y = Math.random() * size;
+            yield* strokes(ctx, size, 9000, blades.flatMap(color => [{ color, width: 0.9 }, { color, width: 1.4 }]), () => {
                 const a = Math.random() * Math.PI * 2, len = 3 + Math.random() * 6;
-                const dx = Math.cos(a) * len, dy = Math.sin(a) * len;
-                ctx.strokeStyle = blades[i & 3];
-                ctx.lineWidth = 0.8 + Math.random() * 0.8;
-                // drawn again across any edge it crosses, so the tile repeats without a seam
-                for (const ox of [-size, 0, size]) {
-                    for (const oy of [-size, 0, size]) {
-                        if ((ox && Math.min(x, x + dx) > len && Math.max(x, x + dx) < size - len) || (oy && Math.min(y, y + dy) > len && Math.max(y, y + dy) < size - len)) continue;
-                        ctx.beginPath();
-                        ctx.moveTo(x + ox, y + oy);
-                        ctx.lineTo(x + dx + ox, y + dy + oy);
-                        ctx.stroke();
-                    }
-                }
-            }
+                return [Math.random() * size, Math.random() * size, Math.cos(a) * len, Math.sin(a) * len];
+            });
         }
 
-        // Add Noise
-        const imageData = ctx.getImageData(0, 0, size, size);
-        const data = imageData.data;
-        for (let i = 0; i < data.length; i += 4) {
-            const noise = (Math.random() - 0.5) * noiseAmount;
-            data[i] = Math.max(0, Math.min(255, data[i] + noise));     // R
-            data[i + 1] = Math.max(0, Math.min(255, data[i + 1] + noise)); // G
-            data[i + 2] = Math.max(0, Math.min(255, data[i + 2] + noise)); // B
+        // Add Noise, a strip a step
+        const strip = size / 4;
+        for (let y0 = 0; y0 < size; y0 += strip) {
+            yield;
+            const imageData = ctx.getImageData(0, y0, size, strip);
+            const data = imageData.data;
+            for (let i = 0; i < data.length; i += 4) {
+                const noise = (Math.random() - 0.5) * noiseAmount;
+                data[i] = Math.max(0, Math.min(255, data[i] + noise));     // R
+                data[i + 1] = Math.max(0, Math.min(255, data[i + 1] + noise)); // G
+                data[i + 2] = Math.max(0, Math.min(255, data[i + 2] + noise)); // B
+            }
+            ctx.putImageData(imageData, 0, y0);
         }
-        ctx.putImageData(imageData, 0, 0);
 
         return canvas;
     }

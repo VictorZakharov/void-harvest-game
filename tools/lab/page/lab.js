@@ -82,7 +82,15 @@
             lab.hold();
             lab.clearEnemies();
             g.autoshootEnabled = true;
-            return { biome: g.currentBiome.id, solids: g.obstacleField ? g.obstacleField.solids.length : 0 };
+            // each prop kind's triangles (its mesh's count times its geometry's), heaviest first
+            const props = [];
+            for (const m of (g.obstacleView ? g.obstacleView.group.children : [])) {
+                const geo = m.geometry, n = m.count ?? 1;
+                const tris = (geo.index ? geo.index.count : geo.attributes.position.count) / 3;
+                props.push({ kind: (m.userData && m.userData.kind) || m.name || '?', tris: Math.round(tris * n), each: Math.round(tris), n });
+            }
+            props.sort((a, b) => b.tris - a.tris);
+            return { biome: g.currentBiome.id, solids: g.obstacleField ? g.obstacleField.solids.length : 0, props };
         },
 
         /** Keeps the run measurable: called before every lab frame. */

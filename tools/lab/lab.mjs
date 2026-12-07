@@ -7,8 +7,9 @@ import { launch, openGame, parseScreen, lowerPriority } from './node/browser.mjs
 import { buildTree, buildMain, serve, OUT } from './node/sides.mjs';
 import * as perf from './node/commands/perf.mjs';
 import * as look from './node/commands/look.mjs';
+import * as ground from './node/commands/ground.mjs';
 
-const COMMANDS = { perf, look };
+const COMMANDS = { perf, look, ground };
 const log = (s) => console.log(s);
 
 const { values, positionals } = parseArgs({
@@ -52,6 +53,14 @@ const opts = {
 opts.phases = ['stand', 'walk', ...opts.hordes.map(n => `horde${n}`)].concat(opts.canary ? ['canary'] : []);
 
 const t0 = Date.now();
+if (name === 'ground') {
+    // no game to boot: a page of its own paints the textures (node/commands/ground.mjs)
+    const problems = await ground.run(opts, log);
+    log(`\nground took ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+    problems.forEach(p => log(`  FAILED: ${p}`));
+    log(problems.length ? `\nPROBLEMS (${problems.length})` : 'no problems');
+    process.exit(problems.length ? 1 : 0);
+}
 const sides = [];
 const servers = [];
 let browser;
