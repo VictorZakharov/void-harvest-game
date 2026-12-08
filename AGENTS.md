@@ -6,6 +6,8 @@ This file serves as a **Speed Supplement** covering recent refactors, critical s
 
 **Publishing a game to Cassette** (this one or another): [docs/cassette-publishing.md](docs/cassette-publishing.md).
 
+**Keep every AGENTS.md under 60,000 characters** (each agent's session loads it whole): a PR that changes one runs the `AGENTS.md size` check (`.github/workflows/agents-md-size.yml`), the only check a markdown-only PR runs. Move what doesn't fit into a note under `docs/` and link it in a line.
+
 ## 🛠️ Recent Architecture Changes (Dec 2025)
 
 ### 1. Pause Screen Refactor
