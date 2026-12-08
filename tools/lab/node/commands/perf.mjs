@@ -3,7 +3,7 @@ import { summarize, mergeRounds, line, versus } from '../stats.mjs';
 
 export const summary = 'frame time by phase (standing, walking past props, a horde of enemies) per biome: CPU, GPU, draws, triangles, late compiles';
 
-export const help = `lab perf [--biome neutral,snow,desert] [--enemies 150,300,600] [--wave 35] [--frames 600] [--rounds 2] [--seed 4242] [--canary] [--ab] [--screen 1920x1080@1]
+export const help = `lab perf [--biome neutral,snow,desert] [--enemies 150,300,600] [--wave 35] [--skills id:level,...] [--frames 600] [--rounds 2] [--seed 4242] [--canary] [--ab] [--screen 1920x1080@1]
 
 Phases per biome, each frame stepped by the lab (1/144 s of game time) and timed whole, the GPU waited out:
   stand  the player still at the centre, no enemies
@@ -12,6 +12,8 @@ Phases per biome, each frame stepped by the lab (1/144 s of game time) and timed
          player coming in, autoshoot firing; the game is 40 waves long, so 35 is its last minutes
 --canary  a further phase of the largest horde with the scene drawn twice and 2 ms added to the update: the lab must
           see both (update +1.6 ms or more, GPU ×1.3 or more), or its timings can't be trusted
+--skills  the player's skills, as Custom Game sets them (firerate:3,multishot:3,piercing:3,explosive:3): what
+          the hordes cost with a build's shots and splashes
 --ab      the same on origin/main, rounds interleaved in one browser`;
 
 const WALK = ['d', 's', 'a', 'w'];
@@ -56,7 +58,7 @@ async function phase(page, name, opts) {
 export async function runOnce(page, opts) {
     const out = {};
     for (const biome of opts.biomes) {
-        const run = await page.evaluate(({ biome, seed }) => window.__lab.startRun(biome, seed), { biome, seed: opts.seed });
+        const run = await page.evaluate(({ biome, seed, skills }) => window.__lab.startRun(biome, seed, skills), { biome, seed: opts.seed, skills: opts.skills });
         out[biome] = { solids: run.solids, props: run.props };
         for (const name of opts.phases) out[biome][name] = summarize(await phase(page, name, opts));
     }

@@ -4,7 +4,7 @@ Headless measurements and pictures of the game on this machine's real GPU, so fr
 judged without anyone's browser. Modelled on Last Stand's `tools/lab`.
 
 ```
-npm run lab -- perf [--biome neutral,snow,desert] [--enemies 150,300,600] [--wave 35] [--frames 600] [--rounds 2] [--canary] [--ab] [--screen 1920x1080@1]
+npm run lab -- perf [--biome neutral,snow,desert] [--enemies 150,300,600] [--wave 35] [--frames 600] [--rounds 2] [--canary] [--ab] [--screen 1920x1080@1] [--skills firerate:3,multishot:3]
 npm run lab -- look [--biome ...] [--only overview,props,edge,cut,shadow,slopes] [--canary]
 npm run lab -- parts [--biome neutral] [--scene stand,walk,horde600] [--rounds 3] [--parts a,b] [--canary] [--list] [--debug]
 npm run lab -- --help
@@ -35,7 +35,9 @@ command exits 1.
 Per biome: `stand` (the player still at the centre), `walk` (a square on WASD past the props), `hordeN`
 (N enemies of `--wave`'s own mix and strength, from the game's `getEnemyType`, in a ring coming in, autoshoot
 on). The game is 40 waves of 15 s, so the default wave 35 is its last minutes. The player is held
-(armour 999, no level-ups) and the natural spawner stubbed out.
+(takes no damage, no level-ups) and the natural spawner stubbed out. `--skills id:level,...` starts the run
+with those skills (Custom Game's `customSkills`), on both sides of an A/B: the heaviest shots are
+`firerate:3,multishot:3,piercing:3,explosive:3` (unlimited pierce and 50% splash).
 
 ## What `parts` does
 **Read the frame's breakdown before choosing what to optimise.** For each scene and part, one timing leaves

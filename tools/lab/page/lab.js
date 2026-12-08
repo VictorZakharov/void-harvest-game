@@ -68,7 +68,7 @@
          * its warm-up, then holds it still for measuring: no spawning but the lab's, no level-ups, the
          * player unhurt (armour, not faked health), autoshoot on, enemies cleared.
          */
-        async startRun(biome, seed) {
+        async startRun(biome, seed, skills = null) {
             // the run's randomness from a fixed start: three draws Math.random for every material's and texture's id,
             // so a change that made one more or one less (a post pass) painted another ground before this
             lab.reseed();
@@ -78,6 +78,7 @@
             g.customBiome = biome;
             g.isMultiplayer = false;
             g.obstacleSeed = Number.isInteger(seed) ? seed : null;
+            g.customSkills = skills || {}; // applied at the run's start, as Custom Game's starting skills are
             g.start();
             await lab.until(() => g.state === 'playing' && !g.warmingShaders, 'the run to start and warm up');
             await sleep(400);
@@ -99,7 +100,8 @@
         /** Keeps the run measurable: called before every lab frame. */
         hold() {
             const p = window.game.player;
-            p.armor = 1; // takes no damage
+            // takes no damage, whatever armor means on the side measured (a flat amount on older builds)
+            if (!p.labUnhurt) { p.takeDamage = () => false; p.labUnhurt = true; }
             p.health = p.maxHealth;
             p.xp = 0;
             p.xpToLevel = 1e12; // a level-up round would pause the run mid-measure
