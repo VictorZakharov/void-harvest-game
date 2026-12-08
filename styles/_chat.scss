@@ -15,6 +15,7 @@
 $chat-text: #f4f1ea;
 $chat-muted: rgba(v.$color-white, 0.45);
 $chat-show-time: 0.25s;
+$chat-slide-time: 0.35s;
 $chat-backdrop: rgba(5, 10, 17, 0.72);
 $chat-fade-time: 1.2s;
 
@@ -205,6 +206,8 @@ $chat-fade-time: 1.2s;
     width: min(380px, 44vw);
     zoom: var(--hud, 1);
     pointer-events: none;
+    // a new place (the skills row grew, the cards came over the HUD) slides there; the first one is set before it shows
+    transition: bottom $chat-slide-time ease-out;
 
     .chat-head,
     .chat-form {

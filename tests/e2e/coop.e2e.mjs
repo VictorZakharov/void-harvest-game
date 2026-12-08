@@ -441,23 +441,43 @@ test('chat: open at a level-up round (Enter, send, Esc); hidden, shut and refuse
         await H.step(2);
         out.boEsc = { open: chatEl(H.W[2]).classList.contains('open'), pause: H.visible(H.W[2], 'pause-modal'), state: H.W[2].game.state };
         out.shownLines = H.W.map(w => [...w.document.querySelectorAll('#chat .chat-line')].filter(l => getComputedStyle(l).display !== 'none').length);
-        // Above the HUD: the lines' foot over the player's vitals and skills, on every screen
+        // Above the HUD (the lines' foot over the player's vitals and skills) where the HUD shows; where the
+        // cards cover it (a phone held sideways), at the screen's foot. The host's screen 1280x720, Ann's 844x390
         const clear = (w) => {
             const c = chatEl(w).querySelector('.chat-log').getBoundingClientRect();
             const p = w.document.getElementById('p1-panel').getBoundingClientRect();
             return c.height > 0 && p.height > 0 && Math.round(c.bottom) <= Math.round(p.top);
         };
-        out.clear = H.W.map(clear);
+        const where = (w) => {
+            const c = chatEl(w).querySelector('.chat-log').getBoundingClientRect();
+            const p = w.document.getElementById('p1-panel').getBoundingClientRect();
+            const m = w.document.querySelector('#levelup-modal .modal-content').getBoundingClientRect();
+            return { covered: p.top < m.bottom && p.left < m.right, above: clear(w), foot: Math.round(w.innerHeight - c.bottom) };
+        };
+        const slid = (w) => chatEl(w).getAnimations().some(a => a.transitionProperty === 'bottom');
+        const moved = (w) => Promise.all(chatEl(w).getAnimations().map(a => a.finished));
+        H.frames[0].style.width = '1280px';
+        H.frames[0].style.height = '720px';
+        H.frames[1].style.width = '844px';
+        H.frames[1].style.height = '390px';
+        [0, 1].forEach(i => H.W[i].game.screenFit.fitAll()); // (ScreenFit waits on requestAnimationFrame, the fake clock's)
+        await H.step(3);
+        out.slides = [0, 1].map(i => slid(H.W[i]));
+        await Promise.all([0, 1].map(i => moved(H.W[i])));
+        out.wide = where(H.W[0]);
+        out.short = where(H.W[1]);
         // canary: the chat back at the screen's foot (its old place) lands on the vitals
         const panel0 = H.W[0].game.ui.online.chatPanel;
         const place = panel0._place;
         panel0._place = () => {};
+        chatEl(H.W[0]).style.transition = 'none'; // (read where it is put, not mid-slide)
         chatEl(H.W[0]).style.bottom = '16px';
         out.clearCanary = clear(H.W[0]);
         panel0._place = place;
         panel0._bottom = null;
         await H.step(1);
         out.clearBack = clear(H.W[0]);
+        chatEl(H.W[0]).style.transition = '';
         // Many lines: only the newest four show
         for (let k = 0; k < 3; k++) [0, 1, 2].forEach(i => H.W[i].game.ui.online.session.say(`line ${i}.${k}`));
         await H.stepUntil(() => H.W.every(w => lines(w).includes('Bo: line 2.2')), 'the lines everywhere', 120);
@@ -512,7 +532,11 @@ test('chat: open at a level-up round (Enter, send, Esc); hidden, shut and refuse
     assert.equal(r.annW, false, 'W typed in it never reaches the game');
     assert.equal(r.annShutAfterSend, false, 'sending shuts the box');
     assert.deepEqual(r.boEsc, { open: false, pause: false, state: 'paused' }, 'Esc shuts the box, pausing nothing');
-    assert.deepEqual(r.clear, [true, true, true], 'the lines sit above the HUD (vitals and skills)');
+    assert.deepEqual(r.slides, [true, true], 'a new place slides');
+    assert.equal(r.wide.covered, false);
+    assert.equal(r.wide.above, true, 'the lines sit above the HUD (vitals and skills) where it shows');
+    assert.equal(r.short.covered, true, 'at 844x390 the cards cover the HUD');
+    assert.ok(r.short.foot >= 0 && r.short.foot <= 16, `there the lines go to the screen's foot (${r.short.foot} px)`);
     assert.equal(r.clearCanary, false, 'canary: at the screen\'s foot they cover the vitals');
     assert.equal(r.clearBack, true);
     for (const n of r.newest) {

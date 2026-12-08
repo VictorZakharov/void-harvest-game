@@ -208,14 +208,17 @@ export class ChatPanel {
     /**
      * Sits the chat's foot above the local player's HUD panel (vitals, status
      * effects, skills), from the panel's box as drawn: its height changes
-     * with the skills picked, and --hud / --hud-top zoom it.
+     * with the skills picked, and --hud / --hud-top zoom it. Where the
+     * level-up cards cover that panel anyway (a phone held sideways), the
+     * foot of the screen is free: the chat goes there. A change of place
+     * slides (_chat.scss).
      */
     _place() {
         let foot = EDGE;
         const panel = document.getElementById('p1-panel');
         if (panel && !panel.classList.contains('hidden')) {
             const r = panel.getBoundingClientRect();
-            if (r.height > 0) foot = Math.max(foot, window.innerHeight - r.top + HUD_GAP);
+            if (r.height > 0 && !this._covered(r)) foot = Math.max(foot, window.innerHeight - r.top + HUD_GAP);
         }
         // #chat is zoomed by --hud, its `bottom` with it: undo that so the foot lands where measured
         const zoom = parseFloat(getComputedStyle(this.root).zoom) || 1;
@@ -224,6 +227,22 @@ export class ChatPanel {
             this._bottom = bottom;
             this.root.style.bottom = `${bottom}px`;
         }
+    }
+
+    /** Whether the level-up cards' panel lies over the box `r` (the HUD under it, out of sight). */
+    _covered(r) {
+        const modal = document.getElementById('levelup-modal');
+        if (!modal || modal.classList.contains('hidden')) return false;
+        const c = modal.querySelector('.modal-content');
+        if (!c) return false;
+        const m = c.getBoundingClientRect();
+        if (!(m.width > 0) || !c.offsetHeight) return false;
+        // where it settles: without its rise (hud-modal-rise, 14 px), which would read as covering for a moment
+        const t = getComputedStyle(c).transform;
+        const rise = t && t !== 'none' ? new DOMMatrixReadOnly(t).m42 * (m.height / c.offsetHeight) : 0;
+        const top = m.top - rise;
+        const bottom = m.bottom - rise;
+        return r.left < m.right && r.right > m.left && r.top < bottom && r.bottom > top;
     }
 
     _classes() {
