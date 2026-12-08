@@ -69,8 +69,9 @@ export class OnlineUI {
             e.stopPropagation(); // typing a name must not mute (M) or pause
             if (e.key === 'Enter') e.target.blur();
         };
-        // Saved for this session as you type; the room hears it when you stop
+        // Your card shows it as you type; the room hears it when you stop
         nameInput.oninput = () => {
+            this._ensureSession().setNickname(nameInput.value, false);
             clearTimeout(this._nameTimer);
             this._nameTimer = setTimeout(() => this.setName(nameInput.value), 400);
         };

@@ -66,13 +66,22 @@ export class NetSession {
         return chosen || p.username || `Player ${p.seat + 1}`;
     }
 
-    /** Sets our nickname for this session and tells the room (before a run only). */
-    setNickname(name) {
+    /**
+     * Sets our nickname for this session and tells the room (before a run
+     * only). With `tell` false (each key as it's typed) only this screen
+     * shows it; the room hears it on the next call that tells.
+     */
+    setNickname(name, tell = true) {
         const clean = saveNickname(name);
-        if (clean === this.nickname) return clean;
+        const changed = clean !== this.nickname;
         this.nickname = clean;
-        if (this.room && !this.inRun) this._hello();
-        this._changed();
+        if (!tell) {
+            if (changed && this.onChange) this.onChange();
+            return clean;
+        }
+        const untold = !!this.room && !this.inRun && clean !== this._toldName;
+        if (untold) this._hello();
+        if (changed || untold) this._changed();
         return clean;
     }
 
@@ -242,6 +251,7 @@ export class NetSession {
         if (this.ready) hi.ready = true;
         if (this.nickname) hi.name = this.nickname;
         if (this.color) hi.color = this.color;
+        this._toldName = this.nickname;
         this.send(hi);
     }
 
