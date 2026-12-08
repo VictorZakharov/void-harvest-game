@@ -66,7 +66,7 @@ export class NetSession {
         return chosen || p.username || `Player ${p.seat + 1}`;
     }
 
-    /** Sets our nickname for this session and tells the room (before a run only). */
+    /** Sets our nickname for this session and tells the room (before a run only), each key as it's typed. */
     setNickname(name) {
         const clean = saveNickname(name);
         if (clean === this.nickname) return clean;

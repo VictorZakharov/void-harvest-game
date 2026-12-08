@@ -21,7 +21,7 @@ test('lobby: four players fill the room; only the host can start; a bad code is 
             rosters: H.W.map(w => H.text(w, '#online-roster')),
             start: H.W.map(w => H.visible(w, 'online-start-btn')),
             startEnabled: !H.W[0].document.getElementById('online-start-btn').disabled,
-            wait: H.W.map(w => H.visible(w, 'online-wait')),
+            wait: H.W.map(w => !w.document.getElementById('online-wait').classList.contains('blank')), // (a blank line keeps its height)
             codeShown: H.W.map(w => H.text(w, '#online-code'))
         };
         // A fifth player with a wrong code
@@ -213,6 +213,84 @@ test('chat: the lobby talks; lines are text, cleaned, cut to 200 and held to 5 i
     await noErrors();
 });
 
+test('lobby: a name typed, a colour picked, Ready, a notice and chat lines redraw no other card and move nothing', T, async () => {
+    const r = await run(async () => {
+        await H.open(['Host', 'Ann']);
+        await H.lobby();
+        const [host, ann] = H.W;
+        const online = host.game.ui.online;
+        const doc = host.document;
+        const roster = () => [...doc.getElementById('online-roster').children];
+        const box = (sel) => { const b = doc.querySelector(sel).getBoundingClientRect(); return [Math.round(b.top), Math.round(b.height)]; };
+        const layout = () => ({ modal: box('#online-modal .modal-content'), actions: box('.online-room-actions'), chat: box('#chat') });
+        // (the lobby's rise and the cards' entrance done: what runs after is a redraw's)
+        const settle = () => Promise.all(doc.getAnimations().filter(a => a.effect.getComputedTiming().endTime !== Infinity).map(a => a.finished));
+        await settle();
+        const before = { cards: roster(), layout: layout() };
+        // Judges: which seats were redrawn, and whether a redrawn card replays its entrance
+        const redrawn = () => roster().map((c, i) => c !== before.cards[i]);
+        const entering = () => roster().filter(c => c.getAnimations().some(a => a.animationName === 'online-card-in')).length;
+        const out = {};
+        // The host renames: only the host's card is redrawn, without the entrance
+        online.setName('Hosty');
+        await H.wait(() => /Hosty/.test(H.text(host, '#online-roster') || ''), 'the new name', 5000);
+        out.rename = { redrawn: redrawn(), entering: entering(), name: H.text(host, '#online-roster .online-card') };
+        // Typed in the box: the host's own card follows each key at once, and the room's with the next message
+        const nameInput = doc.getElementById('online-name-input');
+        nameInput.value = 'Hosty2';
+        nameInput.dispatchEvent(new host.Event('input'));
+        out.typed = { own: H.text(host, '#online-roster .online-card'), entering: entering() };
+        const t0 = performance.now();
+        await H.wait(() => /Hosty2/.test(H.text(ann, '#online-roster') || ''), 'Ann to hear the typed name', 5000);
+        out.typed.annMs = performance.now() - t0;
+        // Ann's Ready off and on, a colour picked, a notice: the other cards stay the same nodes
+        ann.document.getElementById('online-ready-btn').click();
+        ann.document.getElementById('online-ready-btn').click();
+        const color = doc.getElementById('online-color-input');
+        color.value = '#ff8800';
+        color.dispatchEvent(new host.Event('change'));
+        await H.wait(() => ann.game.ui.online.session.lobbyPlayers.length === 2 && !!online.session.canStart(), 'Ann ready again', 5000);
+        await new Promise(res => setTimeout(res, 100));
+        out.changes = { entering: entering(), annSame: roster()[1] === before.cards[1] || roster()[1].classList.contains('settled') };
+        online.notice = 'Room code copied.';
+        online.render();
+        out.noticeLayout = layout();
+        online.notice = '';
+        online.render();
+        // Ten chat lines: the log scrolls, the lobby doesn't grow
+        for (let i = 0; i < 5; i++) { online.session.say(`h${i}`); ann.game.ui.online.session.say(`a${i}`); }
+        await H.wait(() => /Ann: a4/.test(H.text(host, '#chat .chat-log') || ''), 'the lines at the host', 5000);
+        out.chatLayout = layout();
+        out.before = before.layout;
+        // canary: the old render (the whole roster rewritten) replays every card's entrance
+        const el = doc.getElementById('online-roster');
+        el.innerHTML = el.innerHTML.replace(/ settled/g, '');
+        out.canaryEntering = entering();
+        // canary: a notice line that takes no room when blank moves the buttons
+        const status = doc.getElementById('online-status');
+        status.style.display = 'none';
+        out.canaryLayout = layout();
+        status.style.display = '';
+        // (the colour picked is saved, in storage every game here shares: later tests start without it)
+        delete host.game.metaProgress.onlineColor;
+        host.game.saveMetaProgress();
+        return out;
+    });
+    assert.deepEqual(r.rename.redrawn, [true, false, false, false], 'renaming redraws the host\'s own card alone');
+    assert.equal(r.rename.entering, 0, 'and with no entrance');
+    assert.match(r.rename.name, /Hosty/);
+    assert.match(r.typed.own, /Hosty2/, 'a typed name shows on your own card as you type');
+    assert.ok(r.typed.annMs < 300, `the room sees it with the next message, no waiting for a pause (${Math.round(r.typed.annMs)} ms)`);
+    assert.equal(r.typed.entering, 0, 'with no entrance replayed');
+    assert.equal(r.changes.entering, 0, 'Ready and a colour replay no entrance');
+    assert.equal(r.changes.annSame, true);
+    assert.deepEqual(r.noticeLayout, r.before, 'a notice moves nothing');
+    assert.deepEqual(r.chatLayout, r.before, 'chat lines grow nothing');
+    assert.ok(r.canaryEntering >= 2, 'canary: rewriting the roster replays the entrance');
+    assert.notDeepEqual(r.canaryLayout, r.before, 'canary: a blank line taking no room moves the buttons');
+    await noErrors();
+});
+
 test('chat: on Cassette rooms the game uses Cassette\'s own chat (room.chat), a second apart', T, async () => {
     const r = await run(async () => {
         await H.open(['Host', 'Ann']);
@@ -303,6 +381,73 @@ test('chat: open at a level-up round (Enter, send, Esc); hidden, shut and refuse
         await H.step(2);
         out.boEsc = { open: chatEl(H.W[2]).classList.contains('open'), pause: H.visible(H.W[2], 'pause-modal'), state: H.W[2].game.state };
         out.shownLines = H.W.map(w => [...w.document.querySelectorAll('#chat .chat-line')].filter(l => getComputedStyle(l).display !== 'none').length);
+        // Above the HUD (the lines' foot over the player's vitals and skills) where the HUD shows; where the
+        // cards cover it (a phone held sideways), at the screen's foot. The host's screen 1280x720, Ann's 844x390
+        const clear = (w) => {
+            const c = chatEl(w).querySelector('.chat-log').getBoundingClientRect();
+            const p = w.document.getElementById('p1-panel').getBoundingClientRect();
+            return c.height > 0 && p.height > 0 && Math.round(c.bottom) <= Math.round(p.top);
+        };
+        const where = (w) => {
+            const c = chatEl(w).querySelector('.chat-log').getBoundingClientRect();
+            const p = w.document.getElementById('p1-panel').getBoundingClientRect();
+            const m = w.document.querySelector('#levelup-modal .modal-content').getBoundingClientRect();
+            return { covered: p.top < m.bottom && p.left < m.right, above: clear(w), foot: Math.round(w.innerHeight - c.bottom) };
+        };
+        const slid = (w) => chatEl(w).getAnimations().some(a => a.transitionProperty === 'bottom');
+        const moved = (w) => Promise.all(chatEl(w).getAnimations().map(a => a.finished));
+        H.frames[0].style.width = '1280px';
+        H.frames[0].style.height = '720px';
+        H.frames[1].style.width = '844px';
+        H.frames[1].style.height = '390px';
+        [0, 1].forEach(i => H.W[i].game.screenFit.fitAll()); // (ScreenFit waits on requestAnimationFrame, the fake clock's)
+        await H.step(3);
+        out.slides = [0, 1].map(i => slid(H.W[i]));
+        await Promise.all([0, 1].map(i => moved(H.W[i])));
+        out.wide = where(H.W[0]);
+        out.short = where(H.W[1]);
+        // canary: the chat back at the screen's foot (its old place) lands on the vitals
+        const panel0 = H.W[0].game.ui.online.chatPanel;
+        const place = panel0._place;
+        panel0._place = () => {};
+        chatEl(H.W[0]).style.transition = 'none'; // (read where it is put, not mid-slide)
+        chatEl(H.W[0]).style.bottom = '16px';
+        out.clearCanary = clear(H.W[0]);
+        panel0._place = place;
+        panel0._bottom = null;
+        await H.step(1);
+        out.clearBack = clear(H.W[0]);
+        chatEl(H.W[0]).style.transition = '';
+        // Many lines: only the newest four show
+        for (let k = 0; k < 3; k++) [0, 1, 2].forEach(i => H.W[i].game.ui.online.session.say(`line ${i}.${k}`));
+        await H.stepUntil(() => H.W.every(w => lines(w).includes('Bo: line 2.2')), 'the lines everywhere', 120);
+        const shown = (w) => [...w.document.querySelectorAll('#chat .chat-line')]
+            .filter(l => getComputedStyle(l).display !== 'none').map(l => l.textContent.replace(/\s+/g, ' ').trim());
+        out.newest = H.W.map(w => ({ shown: shown(w), last4: lines(w).slice(-4), all: lines(w).length }));
+        // Quiet: the lines fade 7 s after the last one, not before; the next one brings them back
+        const idle = (w) => chatEl(w).classList.contains('idle');
+        const opacity = (w) => {
+            const l = chatEl(w).querySelector('.chat-log');
+            l.style.transition = 'none'; // (the value the fade ends at)
+            const o = Number(getComputedStyle(l).opacity);
+            l.style.transition = '';
+            return o;
+        };
+        await H.step(6 * 60);
+        out.at6s = H.W.map(w => ({ idle: idle(w), opacity: opacity(w) }));
+        await H.step(90);
+        out.at7s = H.W.map(w => ({ idle: idle(w), opacity: opacity(w) }));
+        H.W[1].game.ui.online.session.say('back');
+        await H.stepUntil(() => H.W.every(w => lines(w).includes('Ann: back')), 'Ann\'s line', 120);
+        out.back = H.W.map(w => ({ idle: idle(w), opacity: opacity(w) }));
+        // Faded again, Enter shows the lines while typing; Esc shuts the box
+        await H.step(8 * 60);
+        out.fadedAgain = idle(H.W[0]);
+        enter(H.W[0]);
+        out.typing = { open: chatEl(H.W[0]).classList.contains('open'), idle: idle(H.W[0]), opacity: opacity(H.W[0]) };
+        chatEl(H.W[0]).querySelector('.chat-input').dispatchEvent(new H.W[0].KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
+        await H.step(2);
+        out.afterEsc = { open: chatEl(H.W[0]).classList.contains('open'), idle: idle(H.W[0]) };
         // Picks made: the fight resumes, and the chat goes
         H.W.forEach(w => w.document.querySelectorAll('.skill-option')[0].click());
         enter(H.W[0]); // the host had the box open as the round ended
@@ -327,6 +472,23 @@ test('chat: open at a level-up round (Enter, send, Esc); hidden, shut and refuse
     assert.equal(r.annW, false, 'W typed in it never reaches the game');
     assert.equal(r.annShutAfterSend, false, 'sending shuts the box');
     assert.deepEqual(r.boEsc, { open: false, pause: false, state: 'paused' }, 'Esc shuts the box, pausing nothing');
+    assert.deepEqual(r.slides, [true, true], 'a new place slides');
+    assert.equal(r.wide.covered, false);
+    assert.equal(r.wide.above, true, 'the lines sit above the HUD (vitals and skills) where it shows');
+    assert.equal(r.short.covered, true, 'at 844x390 the cards cover the HUD');
+    assert.ok(r.short.foot >= 0 && r.short.foot <= 16, `there the lines go to the screen's foot (${r.short.foot} px)`);
+    assert.equal(r.clearCanary, false, 'canary: at the screen\'s foot they cover the vitals');
+    assert.equal(r.clearBack, true);
+    for (const n of r.newest) {
+        assert.ok(n.all > 9, 'the log keeps more');
+        assert.deepEqual(n.shown, n.last4, 'only the newest four show');
+    }
+    for (const g of r.at6s) assert.deepEqual(g, { idle: false, opacity: 1 }, 'shown 6 s after the last line');
+    for (const g of r.at7s) assert.deepEqual(g, { idle: true, opacity: 0 }, 'faded 7.5 s after it');
+    for (const g of r.back) assert.deepEqual(g, { idle: false, opacity: 1 }, 'a new line shows them again');
+    assert.equal(r.fadedAgain, true);
+    assert.deepEqual(r.typing, { open: true, idle: false, opacity: 1 }, 'Enter shows the lines while typing');
+    assert.deepEqual(r.afterEsc, { open: false, idle: false }, 'shut, they stay a moment before fading');
     r.shownLines.forEach(n => assert.ok(n >= 1 && n <= 4, `shut, the newest few lines show (${n})`));
     for (const g of r.after) assert.deepEqual(g, { hidden: true, open: false, focused: false }, 'back in the fight: hidden, shut, unfocused');
     assert.deepEqual(r.afterSay, ['closed', 'closed', 'closed']);

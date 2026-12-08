@@ -69,15 +69,9 @@ export class OnlineUI {
             e.stopPropagation(); // typing a name must not mute (M) or pause
             if (e.key === 'Enter') e.target.blur();
         };
-        // Saved for this session as you type; the room hears it when you stop
-        nameInput.oninput = () => {
-            clearTimeout(this._nameTimer);
-            this._nameTimer = setTimeout(() => this.setName(nameInput.value), 400);
-        };
-        nameInput.onchange = () => {
-            clearTimeout(this._nameTimer);
-            this.setName(nameInput.value);
-        };
+        // Every key: your card and the room's show it as you type (a few small messages a second at most)
+        nameInput.oninput = () => this.setName(nameInput.value);
+        nameInput.onchange = () => this.setName(nameInput.value);
         // Your colour: kept with the permanent upgrades; the room hears it when you let go
         const colorInput = this.el('online-color-input');
         colorInput.value = cleanColor(this.game.metaProgress.onlineColor) || SEAT_COLORS[0];
@@ -284,14 +278,14 @@ export class OnlineUI {
             for (let i = 0; i < seats; i++) {
                 const p = players[i];
                 if (!p) {
-                    cards.push(`
+                    cards.push({ key: `open${i}`, html: `
                     <div class="online-card empty">
                         <span class="online-card-seat">P${i + 1}</span>
                         <span class="online-card-id">
                             <span class="online-card-name">Open slot</span>
                             <span class="online-card-sub">Share the code to fill it</span>
                         </span>
-                    </div>`);
+                    </div>` });
                     continue;
                 }
                 const color = s.colorOf(p);
@@ -306,7 +300,7 @@ export class OnlineUI {
                 else state = '<span class="online-card-state waiting">Not ready</span>';
                 const cls = ['online-card', you ? 'you' : '', p.host ? 'host' : '', ready ? 'ready' : '', p.away ? 'away' : '']
                     .filter(Boolean).join(' ');
-                cards.push(`
+                cards.push({ key: p.id, html: `
                     <div class="${cls}" style="--seat-color:${color}">
                         <span class="online-card-seat">P${i + 1}</span>
                         <span class="online-card-id">
@@ -314,9 +308,9 @@ export class OnlineUI {
                             <span class="online-card-tags">${tags.join('')}</span>
                         </span>
                         ${state}
-                    </div>`);
+                    </div>` });
             }
-            this.el('online-roster').innerHTML = cards.join('');
+            this._renderRoster(cards);
             const me = players.find(p => p.id === room.self.id);
             const colorInput = this.el('online-color-input');
             if (me && colorInput && document.activeElement !== colorInput) colorInput.value = s.colorOf(me);
@@ -337,14 +331,41 @@ export class OnlineUI {
             } else {
                 wait = s.ready ? 'Waiting for the host to start…' : 'Press Ready when you are set.';
             }
+            // (an empty line keeps its height: the buttons above never jump)
             const waitEl = this.el('online-wait');
-            waitEl.textContent = wait;
-            waitEl.classList.toggle('hidden', !wait);
+            waitEl.textContent = wait || ' ';
+            waitEl.classList.remove('hidden');
+            waitEl.classList.toggle('blank', !wait);
         }
         if (this.chatPanel) this.chatPanel.tick();
 
         const status = this.el('online-status');
-        status.textContent = this.notice || '';
-        status.classList.toggle('hidden', !this.notice);
+        status.textContent = this.notice || ' ';
+        status.classList.remove('hidden');
+        status.classList.toggle('blank', !this.notice);
+    }
+
+    /**
+     * The roster's cards, each seat touched only when it changed: rewriting
+     * them all on every render (a name typed, a colour picked, a teammate's
+     * ready) replayed every card's entrance and dropped a text selection.
+     * A seat whose player stays is redrawn without the entrance.
+     * @param {{ key: string, html: string }[]} cards
+     */
+    _renderRoster(cards) {
+        const roster = this.el('online-roster');
+        while (roster.childElementCount > cards.length) roster.lastElementChild.remove();
+        cards.forEach((card, i) => {
+            const old = roster.children[i];
+            if (old && old._html === card.html) return;
+            const tpl = document.createElement('template');
+            tpl.innerHTML = card.html.trim();
+            const el = tpl.content.firstElementChild;
+            el._html = card.html;
+            el.dataset.key = card.key;
+            if (old && old.dataset.key === card.key) el.classList.add('settled');
+            if (old) old.replaceWith(el);
+            else roster.appendChild(el);
+        });
     }
 }

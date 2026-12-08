@@ -14,6 +14,10 @@
 
 $chat-text: #f4f1ea;
 $chat-muted: rgba(v.$color-white, 0.45);
+$chat-show-time: 0.25s;
+$chat-slide-time: 0.35s;
+$chat-backdrop: rgba(5, 10, 17, 0.72);
+$chat-fade-time: 1.2s;
 
 #chat {
     display: flex;
@@ -184,15 +188,16 @@ $chat-muted: rgba(v.$color-white, 0.45);
     min-width: 0;
     padding: 12px 14px;
 
+    // the log fills the column the roster sets and scrolls: lines coming in never grow it (that shifted the lobby)
     .chat-log {
-        flex: 1;
+        flex: 1 1 0;
         min-height: 120px;
-        max-height: 260px;
         padding-right: 4px;
     }
 }
 
-// ---- at a level-up round: the corner over the cards ----
+// ---- at a level-up round: the corner over the cards, above the HUD ----
+// (`bottom` is set by ChatPanel._place from the HUD panel's box; 16px until then)
 #chat.levelup {
     position: fixed;
     left: 16px;
@@ -201,16 +206,37 @@ $chat-muted: rgba(v.$color-white, 0.45);
     width: min(380px, 44vw);
     zoom: var(--hud, 1);
     pointer-events: none;
+    // a new place (the skills row grew, the cards came over the HUD) slides there; the first one is set before it shows
+    transition: bottom $chat-slide-time ease-out;
 
     .chat-head,
     .chat-form {
         display: none;
     }
 
-    // shut: the newest few lines, over the scene, and the Chat button
+    // shut: the newest few lines on a dark see-through backdrop (over the scene or the cards, they read the
+    // same), hugging the lines, and the Chat button
     .chat-log {
+        align-self: flex-start;
+        max-width: 100%;
+        box-sizing: border-box;
+        padding: 6px 10px;
         overflow: hidden;
         pointer-events: none;
+        background: $chat-backdrop;
+        border: 1px solid rgba(v.$color-primary, 0.18);
+        border-radius: v.$border-radius-md;
+        transition: opacity $chat-show-time ease-out;
+
+        &:empty {
+            display: none;
+        }
+    }
+
+    // quiet for a while (ChatPanel.FADE_AFTER_MS): the lines fade out, slowly; the next line brings them back
+    &.idle .chat-log {
+        opacity: 0;
+        transition: opacity $chat-fade-time ease-in;
     }
 
     .chat-line:not(:nth-last-child(-n + 4)) {
@@ -231,10 +257,15 @@ $chat-muted: rgba(v.$color-white, 0.45);
             display: flex;
         }
 
+        // (the open box is the backdrop)
         .chat-log {
+            align-self: stretch;
             max-height: 200px;
+            padding: 0;
             overflow-y: auto;
             pointer-events: auto;
+            background: none;
+            border: none;
         }
 
         .chat-line {
