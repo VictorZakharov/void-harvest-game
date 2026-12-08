@@ -119,8 +119,6 @@ Dokci (`.dokci/project.yaml`) builds `server/Dockerfile` and runs `server/compos
 
 To run the same container locally: `docker build -f server/Dockerfile -t void-harvest .`, then `docker run -p 8788:8080 void-harvest`, and open http://localhost:8788/.
 
-The game's old address, https://vhgame.netlify.app/, only redirects to https://vh.wellscoped.dev/ (every path and query, so old invite links still work): `netlify.toml` tells Netlify to publish just `netlify-redirect/`, and to build only when that changes.
-
 ### File Structure
 
 For a complete and up-to-date file map with detailed descriptions, please refer to **[ARCHITECTURE.md](ARCHITECTURE.md)**.
