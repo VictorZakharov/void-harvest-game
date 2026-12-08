@@ -41,6 +41,14 @@ self.addEventListener('activate', (event) => {
         .then(() => self.clients.claim()));
 });
 
+// A page asks whether its bundle is this build's (js/ui/Pwa.js): only then is it the version this worker keeps
+self.addEventListener('message', (event) => {
+    const d = event.data;
+    if (!d || d.t !== 'has' || !event.ports[0]) return;
+    const scope = self.registration.scope;
+    event.ports[0].postMessage(FILES.some((f) => new URL(f, scope).href === String(d.url).split('?')[0]));
+});
+
 self.addEventListener('fetch', (event) => {
     const req = event.request;
     if (req.method !== 'GET') return;
