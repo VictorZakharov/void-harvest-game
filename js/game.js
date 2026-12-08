@@ -164,6 +164,21 @@ export class Game {
     g.computeBoundingSphere();
   }
 
+  /**
+   * One of the run's look steps left from its start (GameSessionManager.buildObstacles), or all of them with
+   * `all`. True while one was made.
+   */
+  finishRunLook(all = false) {
+    const steps = this.runLookSteps;
+    let made = false;
+    while (steps && steps.length) {
+      steps.shift()();
+      made = true;
+      if (!all) break;
+    }
+    return made;
+  }
+
   /** The ground's height at field point (x, y): the plains' swells, 0 elsewhere (the lab's look checks read it). */
   groundHeight(x, y) {
     return groundH(x, y);
@@ -785,6 +800,8 @@ export class Game {
    * Renders the 3D scene, updating fog, camera, and all visible meshes.
    */
   render3D(dt = 16) {
+    // drawn before the warm-up made them (it makes them a frame at a time; this runs in its frames too)
+    if (!this.warmingShaders && this.runLookSteps && this.runLookSteps.length) this.finishRunLook(true);
     this.rendering.updateFog(this.baseFogDensity, 800, DEFAULT_FOG_DENSITY);
 
 

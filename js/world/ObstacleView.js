@@ -1818,7 +1818,8 @@ export class ObstacleView {
             this.group.add(mesh);
         }
 
-        if (layout.boundary) for (const e of edgeMeshes(biomeId, layout.boundary)) this.group.add(e);
+        // the edge is made later, in a frame of its own (finishEdge), and takes this place among the meshes
+        this.pendingEdge = layout.boundary ? { biomeId, boundary: layout.boundary, at: this.group.children.length } : null;
 
         const by = (list, kind) => list.filter(o => o.kind === kind);
         for (const [kind, def] of Object.entries(defs)) {
@@ -1827,6 +1828,22 @@ export class ObstacleView {
             else if (def.solid) add(def, by(layout.solids, kind), false);
             else add(def, by(layout.decor, kind), false);
         }
+    }
+
+    /**
+     * Makes the edge build() left for later (the lake's shore, water and reeds, the cliffs, the forest): most of
+     * the field's per-run cost, so not in the Start click's frame. False when there was none to make.
+     */
+    finishEdge() {
+        const p = this.pendingEdge;
+        if (!p) return false;
+        this.pendingEdge = null;
+        const made = edgeMeshes(p.biomeId, p.boundary);
+        for (const e of made) this.group.add(e);
+        // in build()'s order: after the contact shadows, before the props
+        this.group.children.splice(this.group.children.length - made.length, made.length);
+        this.group.children.splice(p.at, 0, ...made);
+        return true;
     }
 
     /** Keeps the cut-away circle on the local players (call per drawn frame). */
@@ -1853,6 +1870,7 @@ export class ObstacleView {
     }
 
     clear() {
+        this.pendingEdge = null;
         for (const child of [...this.group.children]) {
             this.group.remove(child);
             if (child.userData.cached) { child.dispose(); continue; } // the biome's kept geometry and material (kindCache)
