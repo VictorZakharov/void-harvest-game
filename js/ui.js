@@ -298,7 +298,7 @@ export class UIManager {
       this.game.customMaxEnemies = null;
       this.game.playerColors = null; // Lobby colors are a co-op choice
       this.game.isMultiplayer = false; // Reset to single player
-      this.game.start();
+      this.game.startSoon();
     };
 
     this.dom.metaBtn.onclick = () => {
@@ -373,7 +373,7 @@ export class UIManager {
         this.game.metaProgress.lobbyColors = [p1Color, p2Color];
         this.game.saveMetaProgress();
 
-        this.game.start();
+        this.game.startSoon();
       };
     }
 
@@ -406,7 +406,7 @@ export class UIManager {
       const maxVal = parseInt(this.dom.customMaxEnemiesInput.value);
       this.game.customMaxEnemies = isNaN(maxVal) ? null : maxVal;
 
-      this.game.start();
+      this.game.startSoon();
     };
 
     // Toggle Friendly Fire based on 2P check
@@ -498,7 +498,7 @@ export class UIManager {
         this.dom.show(this.dom.customModal);
       } else {
         this.game.reset();
-        this.game.start();
+        this.game.startSoon();
       }
     };
 
