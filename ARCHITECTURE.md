@@ -20,8 +20,8 @@ js/
 │   ├── EnemyInstancedAnimation.js - CPU-side animation state calculator
 │   ├── EnemyInstancedGeometry.js  - Shared geometry definitions for instancing
 │   ├── EnemyInstancedRenderer.js  - High-perf InstancedMesh renderer (2500+ entities)
-├── EnemyManager.js            - Logic manager for enemy updates/behavior
-│   ├── EnemyMeshFactory.js        - Visual asset generation for enemies
+│   ├── EnemyManager.js            - Logic manager for enemy updates/behavior
+│   ├── EnemyMeshFactory.js        - Unused: nothing imports it (the instanced renderer builds enemies)
 │   ├── Entity.js                  - Base class for all physical game objects
 │   ├── ExplosionRing.js           - Explosion ring state (drawn by particle-manager's ring pool)
 │   ├── item-manager.js            - Spawning and collection of XP/Health packs
@@ -31,6 +31,10 @@ js/
 │   ├── Player.js                  - Player movement, logic, and skill application
 │   ├── PlayerMeshFactory.js       - Procedural mesh generation for player
 │   └── PlayerVisuals.js           - Three.js rendering component for the player
+├── cassette/
+│   ├── CassetteProgress.js        - Cassette's leaderboards, achievements, analytics events, frame-rate sections, bug-report state
+│   ├── progress.json              - The boards and trophies (also copied into cassette.json by webpack.config.js)
+│   └── results.js                 - What a run earned on the boards and trophies, from its end state; unit-tested
 ├── net/                       - Online co-op (Cassette and production builds; see CASSETTE.md)
 │   ├── rooms.js                   - Picks the rooms service: Cassette, RelayRooms (online), LocalRooms (dev) or none
 │   ├── LocalRooms.js              - Dev stand-in for Cassette rooms (BroadcastChannel, ?ping=&jitter=)
@@ -49,12 +53,26 @@ js/
 │   └── util.js                    - escapeHtml, seat colours
 ├── systems/
 │   ├── CameraSystem.js            - Camera follow, smoothing, and shake logic
+│   ├── DownedLevelUpDustSystem.js - A downed player's level-up: a consolation dust effect (2P shares XP)
 │   ├── GameInputSystem.js         - Global state toggles (Pause, Freeze, Training)
+│   ├── LevelUpEffectSystem.js     - The level-up sequence: time freezes, an energy ring, motes
 │   ├── PhysicsSystem.js           - Centralized collision detection & resolution
 │   ├── ResurrectionSystem.js      - Multiplayer revive mechanics and input handling
+│   ├── SkillCardEffectSystem.js   - The skill-card pick: the other cards fade, the chosen one glides to the centre
 │   ├── SpatialHash.js             - O(1) spatial partitioning for collision optimization
 │   └── TargetingSystem.js         - Centralized enemy detection logic for autoshoot/AI
 ├── ui/
+│   ├── AutoFullScreen.js    - Full screen at the first gesture, with a Back to window prompt (after Last Stand's)
+│   ├── ChatPanel.js         - Online co-op chat on the page (its lines: net/chat.js)
+│   ├── ColorPicker.js       - Player colour picker: preset swatches plus a custom colour
+│   ├── FpsCounter.js        - The frame-rate overlay (Off / Mini / Full, set in the pause menu)
+│   ├── GpuTimer.js          - The GPU's time a frame for the FPS overlay (WebGL timer query; n/a where missing)
+│   ├── MinimapSystem.js     - The minimap: the biome's painted ground, players, enemies
+│   ├── PlayerOverheadUI.js  - Name and bars over each player, drawn into textures
+│   ├── Pwa.js               - The installable app: service worker, Install offer, new-version toast (site build only)
+│   ├── ScreenFit.js         - Fits menus and the HUD to any screen (--hud scale)
+│   ├── SegmentedControl.js  - A row of buttons, one lit (.seg-control)
+│   ├── TouchControls.js     - Phone and tablet controls, driving the same InputHandler as keyboard and mouse
 │   ├── UISkillDetail.js     - Logic for skill bonus/scaling calculations
 │   ├── UIStatItem.js        - Component for interactive stat rows/tooltips
 │   ├── UIUtils.js           - Shared UI formatting and helper functions
@@ -64,14 +82,16 @@ js/
 │   ├── RunLoading.js        - The loading screen while a run gets ready: the biome's ground in the dark with a light wandering over it (drawn once, moved by transform), its name, a tip, and a bar that glides over the warm-up's time-weighted progress (speed-capped, no CSS animation) and the stage with its count; warmed in the menu so its first showing builds no GPU programs
 │   └── canvasRect.js        - The game canvas's page rect, cached until resize/scroll (reading it each frame forced a layout)
 ├── world/
+│   ├── GrassField.js            - Real grass blades on the plains, in a disc round the players' light
 │   ├── obstacles.js             - Biome obstacles: seeded layout (boulders and ruins, snowy pines and ice, mesas, rocks, cacti and quicksand) and the ObstacleField every mover asks (push-out, enemy steering, shots, ground zones); pure, unit-tested
-│   └── ObstacleView.js          - Draws a layout: one instanced low-poly mesh per prop kind, vertex-coloured, shadowed; props between the camera and a player are cut away in a fixed dither
+│   ├── ObstacleView.js          - Draws a layout: one instanced low-poly mesh per prop kind, vertex-coloured, shadowed; props between the camera and a player are cut away in a fixed dither
+│   └── terrain.js               - The plains' gentle swells, seeded per run, for the look only (movement stays flat)
+├── automation.js            - Whether a script drives the page (navigator.webdriver); unit-tested
 ├── biomes.js                - Environment configuration (fog, ground, weather)
 ├── ShaderWarmup.js          - Readies a run before its first drawn frame, a slice (2 ms) a frame: compiles its shader programs, uploads its textures, reads each program's uniforms and draws each object once offscreen (no first-enemy/pickup stalls, a 5 ms first frame); in the menu it makes the warm-up's samples in idle time and plays the level badge's pop and the level-up dust unseen (no first level-up stall: the browser compiles its own GPU programs for CSS filters and 2D canvases on first draw); reports its stage, counts and time-weighted progress (WARMUP_STAGES, game.warmupStatus/warmupProgress/warmupTimings) for the loading screen; in the online lobby compiles the run's programs for its teammates' lights (prewarmTeammates)
 ├── visibility.js            - Fog of war: where enemies show (cursor light + teammates' lights)
+├── DOMCache.js              - Every UI element looked up once and cached
 ├── constants.js             - Global game constants and balancing parameters
-├── entities.js              - Centralized export point for entity classes
-
 ├── game.js                  - Main Orchestrator; manages the core loop
 ├── GameSessionManager.js    - Handles game lifecycle (start, reset, end)
 ├── icons.js                 - Consolidated SVG asset repository
@@ -80,15 +100,16 @@ js/
 ├── main.js                  - Entry point; initializes the Game instance
 ├── particles.js             - Individual particle logic and visuals
 ├── PersistenceManager.js    - Clean interface for save/load operations
+├── PostChain.js             - The post chain: bloom levels, then one pass that adds them, vignettes, tone maps
 ├── RenderingManager.js      - Encapsulates Three.js scene/camera setup
 ├── skills.js                - Skill definitions, descriptions, and effects
 ├── sprites.js               - 2D Canvas sprite generation for UI/FX
 ├── stats.js                 - Lower-level statistics persistence logic
 ├── texture-generator.js     - Procedural ground and noise texture generation
 ├── ui.js                    - Main UI entry point and event delegation
-├── ui-custom.js             - Custom HUD and character sheet logic
+├── ui-custom.js             - Custom game setup: enemies, starting skills, biome, spawn rate, 2P
 ├── ui-gameover.js           - Game Over screen and results summary
-├── ui-hud.js                - In-game overlay (health, XP bar, mini-map)
+├── ui-hud.js                - In-game overlay (health, XP, wave, status effects, active skills)
 ├── ui-levelup.js            - Level-up choice modal logic
 ├── ui-meta.js               - Meta-progression and upgrade menu logic
 ├── ui-online.js             - Online lobby modal (create/join/quick match; the room: code, player cards with ready/host, chat column, Ready/Start/Leave)
@@ -151,14 +172,14 @@ Collision detection is cached via a **Spatial Hash Grid** (`SpatialHash.js`).
 
 ### 9. Factory Pattern for Visuals
 Mesh generation complexity is extracted into Factories:
-- **`PlayerMeshFactory`** & **`EnemyMeshFactory`**: Isolate the procedural geometry construction code.
+- **`PlayerMeshFactory`**: isolates the player's procedural geometry. Enemies are built by the instanced renderer (`EnemyInstancedGeometry`, `EnemyInstancedRenderer`).
 - This separates the "recipe" for a 3D model from the class that controls it.
 
 ---
 
 ## Technical Gotchas & Development Tips
 
-- **Compounding Math**: Most offensive skills (Damage, Fire Rate, Range) use **multiplicative** scaling (e.g., `dmg *= 1.2`). This is critical because enemy HP/count scales exponentially. Additive scaling will cause the player to fall behind drastically after Wave 15.
+- **Skill scaling**: each skill's values are in `js/skills.js`. Increased Damage is +50% a level, additive within itself, applied as a ratio so it composes with the other damage multipliers (see AGENTS.md).
 - **2D Logic, 3D World**: Game coordinates are strictly `(X, Y)`. When translating to Three.js, these map to `(X, 0, Y)`. Always check the `Y` (height) value in 3D if objects aren't visible—they might be under the ground plane.
 - **GPU Memory Management**: When removing an entity (Player or Enemy), you **must** call `entity.dispose(scene)`. Removing the mesh from the scene is not enough; Three.js geometries and materials must be explicitly disposed to prevent memory leaks during long runs.
 - **No Static Assets**: You will not find `.png` or `.jpg` files for textures. All world textures and UI sprites are generated at runtime via `texture-generator.js` and `sprites.js`. To change the "look" of the game, you must modify the canvas drawing logic.
@@ -167,75 +188,120 @@ Mesh generation complexity is extracted into Factories:
 ---
 
 ## Project Size Analysis
-- **Generated At**: 2025-12-29
-- **Total JS Files**: 55
-- **Total Project Size**: 392.0 KB
-- **Total Raw LOC**: 10409
-- **Total Logical LOC**: 6982
+- **Generated At**: 2026-12-08
+- **Total JS Files**: 102
+- **Total Project Size**: 1.1 MB
+- **Total Raw LOC**: 26475
+- **Total Logical LOC**: 19182
 
 - **Generating:** `node scripts/analyze-project-size.js` will recurse through the directory, count LOC, and generate the markdown table below.
-- **Why?** Keeping track of file bloat helps identify candidates for refactoring (like `game.js`, which was recently split).
+- **Why?** Keeping track of file bloat helps identify candidates for refactoring (like `js/world/ObstacleView.js`, the largest by far).
 
 ### Full File List (Sorted by Logic LOC)
 | File | Size | Raw LOC | Logic LOC ▼ |
 |---|---|---|---|
-| `js/game.js` | 23.0 KB | 679 | 420 |
-| `js/ui.js` | 16.7 KB | 560 | 417 |
-| `js/entities/PlayerVisuals.js` | 21.0 KB | 594 | 356 |
+| `js/world/ObstacleView.js` | 100.2 KB | 1894 | 1556 |
+| `js/ui.js` | 35.0 KB | 1003 | 743 |
+| `js/audio/MusicDirector.js` | 28.8 KB | 712 | 561 |
+| `js/net/NetClient.js` | 26.7 KB | 636 | 515 |
+| `js/texture-generator.js` | 32.9 KB | 667 | 500 |
+| `js/systems/LevelUpEffectSystem.js` | 28.0 KB | 653 | 479 |
+| `js/game.js` | 32.7 KB | 807 | 474 |
+| `js/net/NetSession.js` | 23.0 KB | 584 | 465 |
+| `js/ui/MinimapSystem.js` | 26.4 KB | 572 | 434 |
+| `js/net/NetHost.js` | 20.3 KB | 493 | 407 |
+| `js/entities/PlayerVisuals.js` | 25.1 KB | 671 | 398 |
+| `js/ShaderWarmup.js` | 28.6 KB | 605 | 396 |
+| `js/systems/SkillCardEffectSystem.js` | 17.8 KB | 491 | 380 |
+| `js/GameSessionManager.js` | 19.9 KB | 475 | 351 |
 | `js/skills.js` | 11.7 KB | 360 | 336 |
-| `js/entities/bullet-manager.js` | 22.0 KB | 456 | 281 |
-| `js/entities/Player.js` | 11.0 KB | 400 | 249 |
-| `js/weather-system.js` | 13.3 KB | 371 | 242 |
-| `js/GameSessionManager.js` | 10.8 KB | 298 | 225 |
+| `js/world/obstacles.js` | 19.2 KB | 453 | 333 |
+| `js/audio/Sfx.js` | 16.7 KB | 399 | 332 |
+| `js/entities/bullet-manager.js` | 21.2 KB | 495 | 320 |
+| `js/entities/Player.js` | 14.3 KB | 479 | 303 |
+| `js/net/LocalRooms.js` | 13.6 KB | 363 | 292 |
+| `js/ui-online.js` | 15.0 KB | 351 | 292 |
+| `js/ui/FpsCounter.js` | 17.5 KB | 351 | 290 |
+| `js/ui-gameover.js` | 17.5 KB | 354 | 289 |
+| `js/entities/Enemy.js` | 13.8 KB | 402 | 269 |
+| `js/ui/TouchControls.js` | 17.3 KB | 341 | 267 |
+| `js/weather-system.js` | 14.2 KB | 398 | 260 |
+| `js/net/protocol.js` | 12.6 KB | 320 | 249 |
+| `js/audio/AudioEngine.js` | 12.8 KB | 325 | 244 |
+| `js/net/NetLevelUp.js` | 10.2 KB | 282 | 230 |
+| `js/ui/RunLoading.js` | 14.4 KB | 318 | 228 |
+| `js/ui-templates.js` | 13.7 KB | 252 | 228 |
 | `js/entities/EnemyMeshFactory.js` | 13.5 KB | 336 | 221 |
-| `js/entities/Enemy.js` | 11.2 KB | 332 | 216 |
-| `js/ui-templates.js` | 13.4 KB | 242 | 211 |
-| `js/texture-generator.js` | 11.1 KB | 293 | 209 |
-| `js/entities/enemy-spawner.js` | 10.6 KB | 290 | 188 |
-| `js/ui-levelup.js` | 11.7 KB | 279 | 186 |
-| `js/entities/EnemyInstancedRenderer.js` | 11.8 KB | 290 | 185 |
-| `js/ui-custom.js` | 9.0 KB | 252 | 179 |
-| `js/LightingManager.js` | 9.4 KB | 246 | 166 |
-| `js/ui-pause.js` | 10.9 KB | 227 | 165 |
-| `js/ui-hud.js` | 9.7 KB | 232 | 164 |
-| `js/sprites.js` | 6.6 KB | 169 | 134 |
-| `js/entities/PlayerMeshFactory.js` | 6.6 KB | 174 | 129 |
-| `js/ui/HealthBarSystem.js` | 8.0 KB | 225 | 124 |
-| `js/DOMCache.js` | 9.2 KB | 204 | 123 |
-| `js/systems/GameInputSystem.js` | 4.7 KB | 142 | 115 |
-| `js/entities/EnemyInstancedAnimation.js` | 7.5 KB | 218 | 101 |
-| `js/ui/UISkillDetail.js` | 5.3 KB | 115 | 101 |
-| `js/ui/PlayerOverheadUI.js` | 5.1 KB | 156 | 99 |
-| `js/entities/Bullet.js` | 4.9 KB | 137 | 97 |
-| `js/WeatherManager.js` | 5.6 KB | 155 | 97 |
-| `js/RenderingManager.js` | 5.7 KB | 158 | 93 |
-| `js/ui/UI3DRenderer.js` | 4.9 KB | 132 | 91 |
-| `js/entities/item-manager.js` | 5.5 KB | 155 | 90 |
+| `js/LightingManager.js` | 13.6 KB | 315 | 214 |
+| `js/cassette/CassetteProgress.js` | 11.5 KB | 263 | 212 |
+| `js/entities/Item.js` | 11.5 KB | 303 | 211 |
+| `js/entities/enemy-spawner.js` | 11.4 KB | 312 | 206 |
+| `js/entities/EnemyInstancedRenderer.js` | 13.6 KB | 329 | 205 |
+| `js/net/timeline.js` | 11.3 KB | 290 | 200 |
+| `js/net/RelayRooms.js` | 10.2 KB | 256 | 193 |
+| `js/ui-levelup.js` | 12.3 KB | 292 | 192 |
+| `js/systems/DownedLevelUpDustSystem.js` | 10.7 KB | 259 | 186 |
+| `js/ui-pause.js` | 11.8 KB | 241 | 175 |
+| `js/ui-custom.js` | 8.5 KB | 243 | 169 |
+| `js/ui/ChatPanel.js` | 9.1 KB | 208 | 165 |
+| `js/entities/ItemInstancedRenderer.js` | 8.4 KB | 200 | 163 |
+| `js/PostChain.js` | 9.4 KB | 206 | 163 |
+| `js/ui-hud.js` | 9.8 KB | 223 | 157 |
+| `js/entities/EnemyInstancedAnimation.js` | 10.0 KB | 282 | 143 |
+| `js/DOMCache.js` | 10.8 KB | 237 | 140 |
+| `js/RenderingManager.js` | 9.3 KB | 230 | 139 |
+| `js/systems/GameInputSystem.js` | 6.4 KB | 174 | 136 |
+| `js/sprites.js` | 7.0 KB | 174 | 135 |
+| `js/entities/PlayerMeshFactory.js` | 6.8 KB | 177 | 132 |
+| `js/entities/particle-manager.js` | 7.2 KB | 189 | 126 |
+| `js/ui/AutoFullScreen.js` | 7.0 KB | 182 | 124 |
+| `js/ui/PlayerOverheadUI.js` | 7.1 KB | 197 | 118 |
+| `js/world/GrassField.js` | 6.9 KB | 144 | 117 |
+| `js/ui/ScreenFit.js` | 5.6 KB | 144 | 107 |
+| `js/entities/item-manager.js` | 6.9 KB | 184 | 106 |
+| `js/audio/index.js` | 4.8 KB | 135 | 102 |
+| `js/input.js` | 6.1 KB | 153 | 99 |
+| `js/ui/UI3DRenderer.js` | 6.0 KB | 148 | 97 |
+| `js/WeatherManager.js` | 5.9 KB | 159 | 97 |
+| `js/entities/BulletInstancedRenderer.js` | 5.1 KB | 125 | 92 |
+| `js/ui/HealthBarSystem.js` | 6.2 KB | 146 | 88 |
 | `js/ui/UIStatItem.js` | 5.0 KB | 118 | 86 |
-| `js/ui-gameover.js` | 5.3 KB | 96 | 79 |
-| `js/ui-meta.js` | 3.8 KB | 112 | 77 |
-| `js/input.js` | 4.0 KB | 115 | 76 |
-| `js/constants.js` | 5.2 KB | 157 | 73 |
-| `js/entities/Item.js` | 4.1 KB | 107 | 70 |
-| `js/systems/ResurrectionSystem.js` | 5.1 KB | 115 | 69 |
+| `js/constants.js` | 6.6 KB | 181 | 85 |
+| `js/ui/UISkillDetail.js` | 4.5 KB | 99 | 85 |
+| `js/entities/Bullet.js` | 4.4 KB | 109 | 82 |
+| `js/ui/GameoverWorldView.js` | 4.8 KB | 106 | 80 |
+| `js/ui/Pwa.js` | 4.1 KB | 95 | 77 |
+| `js/ui-meta.js` | 3.9 KB | 112 | 77 |
+| `js/systems/ResurrectionSystem.js` | 5.2 KB | 119 | 71 |
+| `js/ui/ColorPicker.js` | 3.9 KB | 93 | 69 |
+| `js/entities/EnemyManager.js` | 4.1 KB | 99 | 61 |
 | `js/stats.js` | 2.0 KB | 68 | 59 |
 | `js/entities/EnemyInstancedGeometry.js` | 3.4 KB | 110 | 57 |
-| `js/systems/PhysicsSystem.js` | 2.5 KB | 76 | 56 |
+| `js/world/terrain.js` | 3.6 KB | 78 | 55 |
+| `js/systems/PhysicsSystem.js` | 2.7 KB | 77 | 54 |
+| `js/net/chat.js` | 3.3 KB | 83 | 49 |
 | `js/systems/CameraSystem.js` | 2.1 KB | 70 | 46 |
 | `js/systems/SpatialHash.js` | 2.6 KB | 78 | 45 |
-| `js/entities/EnemyManager.js` | 2.6 KB | 67 | 43 |
-| `js/entities/particle-manager.js` | 2.1 KB | 73 | 38 |
+| `js/ui/GpuTimer.js` | 2.0 KB | 55 | 41 |
+| `js/ui-modals.js` | 2.3 KB | 56 | 39 |
 | `js/biomes.js` | 1.2 KB | 39 | 36 |
 | `js/entities/Entity.js` | 1.2 KB | 45 | 36 |
-| `js/particles.js` | 1.3 KB | 46 | 34 |
-| `js/entities/ExplosionRing.js` | 1.4 KB | 45 | 31 |
-| `js/systems/TargetingSystem.js` | 1.8 KB | 53 | 31 |
+| `js/systems/TargetingSystem.js` | 3.4 KB | 80 | 36 |
+| `js/visibility.js` | 2.8 KB | 65 | 35 |
+| `js/particles.js` | 1.2 KB | 48 | 33 |
+| `js/net/steadySteps.js` | 2.0 KB | 52 | 31 |
+| `js/cassette/results.js` | 2.7 KB | 53 | 29 |
+| `js/entities/ExplosionRing.js` | 972 B | 32 | 23 |
 | `js/PersistenceManager.js` | 1.5 KB | 54 | 23 |
-| `js/icons.js` | 7.8 KB | 27 | 22 |
-| `js/ui-modals.js` | 498 B | 20 | 9 |
+| `js/icons.js` | 7.7 KB | 26 | 21 |
+| `js/net/nickname.js` | 1.4 KB | 34 | 21 |
+| `js/ui/SegmentedControl.js` | 1.2 KB | 32 | 21 |
+| `js/ui/canvasRect.js` | 1.2 KB | 30 | 19 |
+| `js/main.js` | 1.9 KB | 45 | 18 |
+| `js/net/util.js` | 754 B | 20 | 12 |
+| `js/net/rooms.js` | 988 B | 22 | 9 |
 | `js/ui/UIUtils.js` | 443 B | 18 | 7 |
-| `js/main.js` | 207 B | 8 | 3 |
-| `js/entities.js` | 234 B | 6 | 0 |
+| `js/automation.js` | 482 B | 12 | 3 |
 
 ### How to Update This Report
 Run the following command to regenerate the project size analysis:

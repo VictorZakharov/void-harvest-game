@@ -1,8 +1,10 @@
-# Gemini Agent Onboarding & Context
+# Void Harvest: agent guide
+
+A browser twin-stick roguelite: plain ES modules bundled by webpack 5, the world drawn in 3D with Three.js, the UI in HTML and SCSS, solo, local 2P or online co-op. Hosted at https://vh.wellscoped.dev (Dokci, every merge to main ships) and on Cassette. `CLAUDE.md` only imports this file.
 
 ## 🚀 Quick Start
-**Read `CLAUDE.md` first.** It contains the complete architectural map, file responsibilities, and style guides.
-This file serves as a **Speed Supplement** covering recent refactors, critical specific logic, and "gotchas".
+- **File map and design:** [ARCHITECTURE.md](ARCHITECTURE.md). Player-facing rules: [USER_GUIDE.md](USER_GUIDE.md).
+- **Commands:** `npm run dev` (http://localhost:3000, hot reload), `npm run build` (the site, `dist/`), `npm run build:cassette` (`dist-cassette/`), `npm test` (unit), `npm run test:build`, `npm run test:e2e` (browser), `npm run test:ci` (what CI runs), `npm run lab` (perf and looks, [tools/lab/AGENTS.md](tools/lab/AGENTS.md)).
 
 **Publishing a game to Cassette** (this one or another): [docs/cassette-publishing.md](docs/cassette-publishing.md).
 
@@ -12,49 +14,40 @@ This file serves as a **Speed Supplement** covering recent refactors, critical s
 
 **CI logic lives in scripts, never in workflow YAML.** A check is a script under `scripts/` that exports its functions and runs as `node scripts/<name>.mjs`, with a unit test in `tests/unit/` (so `npm test` covers it) that includes a canary: an input the check must fail. The workflow only checks out, sets up Node, runs the test, then the script; its `paths` include the script and its test, so a change to the check runs it. Example: `scripts/check-agents-md.mjs` and `tests/unit/checkAgentsMd.test.mjs`.
 
-## 🛠️ Recent Architecture Changes (Dec 2025)
+## 🧭 Conventions
+- **Balance numbers live in `js/constants.js`** (skills' own values in `js/skills.js`); don't hardcode them in `game.js`.
+- **Styles are SCSS partials** in `styles/`, imported by `styles/main.scss`; colours and sizes come from `_variables.scss`, and the menus' look from the mixins in `_hud-theme.scss`.
+- **Gameplay logic runs only in `update()`**, never in `render3D()`: `update()` scales each frame's time to a 144-ticks-a-second baseline (`dtFactor`), so speeds and timers in game units hold at any frame rate, and logic in the render path would run at the frame rate instead.
+- **A change players notice updates [USER_GUIDE.md](USER_GUIDE.md)** in the same PR.
+- **A dying enemy stays in `game.enemies`** with `isDying` set until its corpse is gone: every new loop over enemies must skip those.
+- **Saved data** (`js/stats.js`): `arpg_meta_progress` (souls and upgrades) and `arpg_previous_run` in localStorage, plus Cassette's pending results (`vh_cassette_pending`). Keep old saves loading when their shape changes.
+- **One `reset()`**: `GameSessionManager.reset()`, for the menu, restarts and run starts alike (`game.reset()` calls it).
+- Remove from arrays by iterating backwards.
 
-### 1. Pause Screen Refactor
-The Pause Screen logic has been extracted from the generic modals file to improve maintainability.
-- **Logic**: `js/ui-pause.js` (Exports `showPauseScreen`, `resumeGame`)
-- **Styles**: `styles/_pause.scss` (Imports into `main.scss`)
-- **Entry**: `js/ui.js` imports these functions directly.
-
-**Key Feature**: "Fancy Tooltips" in the pause screen calculate *exact* current stats (Base + Bonus) dynamically.
-
-### 2. File Map Updates
+## 🗺️ UI files
 | Feature | Logic File | Style File | Notes |
 | :--- | :--- | :--- | :--- |
 | **HUD** | `js/ui-hud.js` | `styles/_hud.scss` | Real-time bars, active skills |
-| **Pause** | `js/ui-pause.js` | `styles/_pause.scss` | *New!* Grid stats, fancy tooltips |
+| **Pause** | `js/ui-pause.js` | `styles/_pause.scss` | Grid of stats; its tooltips compute the current values (base + bonus) |
 | **Level Up** | `js/ui-levelup.js` | `styles/_skills.scss` | Skill selection cards |
 | **Game Over** | `js/ui-gameover.js` | `styles/_modals.scss` | End stats |
 | **Settings** | `js/ui-custom.js` | `styles/_custom-game.scss` | Custom run config |
 | **Input** | `js/input.js` | N/A | Tracks manual freeze keys |
 
-### 3. Smart Spawning & Pause Logic
-- **Spawning**: `game.js` uses **geometric interval subtraction** (not retries) to guarantee valid spawn points.
-  - Subtracts "dark" or "off-map" angles from the full circle.
-  - GUARANTEES 100% valid spawns with O(1) cost.
+## ⏸️ Spawning and quick freeze
+- **Spawning** (`js/entities/enemy-spawner.js`): enemies appear on a circle at 1.5x the player's light radius. The angles that would land outside the arena are subtracted from the circle first, and one is picked from what's left, so no retries; a point that still falls past the arena's edge (a lake, forest or cliff) tries other angles.
 - **Quick Freeze**: Spacebar triggers `manualFreeze` mode.
   - **Inputs held during freeze** are ignored to prevent accidental unpausing.
   - **New inputs** (pressed after freeze) trigger instant resume.
 
 ## ⚖️ Critical Game Logic (DO NOT BREAK)
 
-### 💀 Damage Scaling (Compounding vs Additive)
-**Rule**: Player damage MUST scale **multiplicatively (compounding)**.
-- **Code**: `player.damage *= 1.2;` (in `js/skills.js`)
-- **Math**:
-    - **Enemy HP**: accelerate linearly (+10% -> +15% -> +25% per wave). Wave 30 ≈ **5.15x Base HP**.
-    - **Additive Dmg**: `1 + (0.2 * 10)` = 3.0x (Player loses).
-    - **Compounding Dmg**: `1.2 ^ 10` = 6.2x (Player keeps up).
-- **Context**: If you change this to additive, the game becomes mathematically impossible past Wave 25.
+### 💀 Damage scaling
+- **Increased Damage** (`js/skills.js`) is additive within itself, +50% a level (x1.5, x2, x2.5), applied as a ratio (`damage / oldMult * newMult`) so it composes with every other damage multiplier, such as the meta upgrade's `1 + 0.1 * level`. Keep that ratio form when changing it: setting `damage` outright would wipe the other bonuses.
 
 ### ❄️ Status Effects (Ice)
-- **Stacking**: Ice slows stack exclusively.
-- **Visuals**: `game.js/draw()` renders a blue vignette that grows with stacks.
-- **Logic**: `player.slowEffects` array.
+- **Logic**: `player.slowEffects`, an array of `{ amount, timer }`; the slows add up.
+- **HUD**: `js/ui-hud.js` shows ❄ with the stack count, the total slow in its tooltip.
 
 ### 📱 Phones, tablets and the installable app
 -   **Touch** (`js/ui/TouchControls.js`): a phone or tablet starts in touch mode (`body.touch`), and the mode follows the last input (a touch on; mouse movement or a key off, but typing in a text box stays touch). The left thumb moves (`input.stick`, analog in `Player.update`), the right thumb drags the light (the virtual mouse, `input.setPointerAt`) from where it is, kept relative to the way the player heads and centred on the player by default, and the game always fires by itself (with no enemy the player faces its heading: `input.touchAim`). Two fingers zoom and turn: on one half, or put down together anywhere. Local 2P is hidden on touch.
@@ -73,13 +66,8 @@ The Pause Screen logic has been extracted from the generic modals file to improv
     -   `apply(player)` function handles the stat change.
 2.  **Mechanics**:
     -   **Simple Stat**: Just modify `player[stat]`.
-    -   **Complex**: Logic often lives in `js/entities.js` (Player class) or `js/game.js` (Bullet creation).
-3.  **Tooltips**:
-    -   Update `getSkillDetail` in `js/ui-pause.js` to show Fancy Stats for the new skill.
-
-### "Adjust Balance"
--   **ALL** constants are in `js/constants.js`.
--   Do not hardcode numbers in `game.js`.
+    -   **Complex**: Logic usually lives in `js/entities/Player.js` or `js/entities/bullet-manager.js` (shots and hits).
+3.  **Pause screen**: give the skill its line in the stats `js/ui-pause.js` computes.
 
 ## 🧪 Testing
 -   **Custom Game Mode**: Use the "Custom Game" button on the start screen to test specific enemy interactions or skill builds immediately without playing 10 minutes.
