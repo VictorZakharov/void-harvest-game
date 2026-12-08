@@ -3,15 +3,14 @@ import { LATE_MS as LATE_FRAME_MS } from './net/steadySteps.js';
 import { lightSources } from './visibility.js';
 import {
   CANVAS_WIDTH, CANVAS_HEIGHT, GAME_DURATION, BASE_CAMERA_HEIGHT,
-  WAVE_DURATION, INITIAL_SPAWN_RATE, MIN_SPAWN_RATE, SPAWN_RATE_DECREASE,
+  WAVE_DURATION, MIN_SPAWN_RATE, SPAWN_RATE_DECREASE,
   PARTICLE_COUNT_HIT, PARTICLE_COUNT_DEATH,
   WEATHER_DURATION, WEATHER_FADE_TIME, WEATHER_WARNING_TIME,
-  WEATHER_INTERVAL_MIN, WEATHER_INTERVAL_MAX, WEATHER_SLOW_AMOUNT,
+  WEATHER_SLOW_AMOUNT,
   HEALTH_DROP_BASE_RATE, HEALTH_RESTORE_AMOUNT,
   POLAR_VORTEX_RADIUS, GAMEOVER_DOWNED_DELAY
 } from './constants.js';
-import { BIOMES, WEATHER_TYPES, DEFAULT_FOG_DENSITY } from './biomes.js';
-import { Player } from './entities/Player.js';
+import { WEATHER_TYPES, DEFAULT_FOG_DENSITY } from './biomes.js';
 import { Enemy } from './entities/Enemy.js';
 import { EnemySpawner } from './entities/enemy-spawner.js';
 import { BulletManager } from './entities/bullet-manager.js';
@@ -45,7 +44,7 @@ import { GameInputSystem } from './systems/GameInputSystem.js';
 import { LevelUpEffectSystem } from './systems/LevelUpEffectSystem.js';
 import { SkillCardEffectSystem } from './systems/SkillCardEffectSystem.js';
 import { DownedLevelUpDustSystem } from './systems/DownedLevelUpDustSystem.js';
-import { GameSessionManager, clearObstacles } from './GameSessionManager.js';
+import { GameSessionManager } from './GameSessionManager.js';
 import { RunLoading } from './ui/RunLoading.js';
 import { warmStatusMessage } from './ShaderWarmup.js';
 import { GpuTimer } from './ui/GpuTimer.js';
@@ -275,160 +274,9 @@ export class Game {
     });
   }
 
+  // One reset for every path (the menu, restarts and run starts): GameSessionManager.reset.
   reset(commitHistory = false) {
-    // Clear existing objects
-    clearObstacles(this);
-    if (this.levelUpEffect) this.levelUpEffect.cancel();
-    if (this.skillCardEffect) this.skillCardEffect.cancel();
-    if (this.downedLevelUpDust) this.downedLevelUpDust.cancel();
-    this.timeDilation = 1.0;
-    this.gameOverPending = false;
-    this.gameOverTimer = 0;
-    if (this.skipDeathWaitListener) {
-      window.removeEventListener('pointerdown', this.skipDeathWaitListener);
-      this.skipDeathWaitListener = null;
-    }
-    if (this.ui && this.ui.hideGameOverBanner) this.ui.hideGameOverBanner();
-
-    // 1. Standard Cleanup via References
-    if (this.players) {
-      this.players.forEach(p => {
-        if (p && p.visuals) p.visuals.dispose();
-      });
-    } else if (this.player && this.player.visuals) {
-      this.player.visuals.dispose();
-    }
-
-    // 2. Robust Safety Sweep (Fixes "Ghost Players" and Texture Warnings)
-    // Find any remaining Player Groups that leaked (e.g. from previous bugs)
-    if (this.scene) {
-      for (let i = this.scene.children.length - 1; i >= 0; i--) {
-        const child = this.scene.children[i];
-        if (child.name === 'PlayerGroup') {
-          this.scene.remove(child);
-        }
-      }
-    }
-
-    if (this.enemies) {
-      this.enemies.forEach(e => this.scene.remove(e.mesh));
-      this.enemies.length = 0;
-    }
-    if (this.bulletManager) this.bulletManager.clear();
-    if (this.itemManager) this.itemManager.clear();
-    if (this.particleManager) this.particleManager.clear();
-    if (this.healthBarSystem) this.healthBarSystem.clear();
-    if (this.overheadUI) this.overheadUI.clear();
-
-    // Reset players array
-    this.players = [];
-
-    // Select Biome
-    if (this.customBiome) {
-      this.currentBiome = BIOMES[this.customBiome.toUpperCase()] || BIOMES.NEUTRAL;
-    } else {
-      let keys = Object.keys(BIOMES);
-      const lastId = this.metaProgress.lastBiomeId;
-      if (lastId) {
-        const filtered = keys.filter(k => BIOMES[k].id !== lastId);
-        if (filtered.length > 0) keys = filtered;
-      }
-      const randomKey = keys[Math.floor(Math.random() * keys.length)];
-      this.currentBiome = BIOMES[randomKey];
-    }
-
-    // Only save history if this is a REAL game start
-    if (commitHistory && !this.customBiome) {
-      this.metaProgress.lastBiomeId = this.currentBiome.id;
-      this.persistence.saveMeta(this.metaProgress);
-    }
-
-    this.applyBiomeVisuals();
-
-    // Weather System
-    if (this.weather) {
-      this.weather.weatherState = 'none';
-      this.weather.weatherTimer = 0;
-      this.weather.nextWeatherTimer = Math.random() * (WEATHER_INTERVAL_MAX - WEATHER_INTERVAL_MIN) + WEATHER_INTERVAL_MIN;
-    }
-    this.baseFogDensity = DEFAULT_FOG_DENSITY;
-
-    if (this.weatherSystem) {
-      this.weatherSystem.stopWeather();
-    }
-
-    // Create players
-    if (this.isMultiplayer) {
-      // P1: Left, P2: Right
-      // P1: Left, P2: Right
-      const c1 = this.playerColors ? this.playerColors[0] : '#00ffff';
-      const c2 = this.playerColors ? this.playerColors[1] : '#0088ff';
-      const p1 = new Player(CANVAS_WIDTH / 2 - 60, CANVAS_HEIGHT / 2, this.scene, 0, c1); // ID 0
-      const p2 = new Player(CANVAS_WIDTH / 2 + 60, CANVAS_HEIGHT / 2, this.scene, 1, c2); // ID 1
-      p1.canBeRevived = true;
-      p2.canBeRevived = true;
-      this.players = [p1, p2];
-    } else {
-      // Single Player (ID 0)
-      const c1 = this.playerColors ? this.playerColors[0] : '#00ffff';
-      const p1 = new Player(CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2, this.scene, 0, c1);
-      this.players = [p1];
-    }
-
-    if (this.overheadUI) {
-      this.overheadUI.clear();
-      this.players.forEach(p => this.overheadUI.register(p));
-    }
-
-    // Legacy support / Primary player ref
-    this.player = this.players[0];
-
-    // Update managers with new player instance(s)
-    // Managers needing single player ref might default to P1
-    if (this.itemManager) this.itemManager.players = this.players; // Update ItemManager to handle array
-
-    // Update managers with new player instance
-    if (this.itemManager) this.itemManager.player = this.player;
-
-    this.applyMetaUpgrades();
-
-    // Reset all game timers and counters
-    this.spawnTimer = 0;
-    this.spawnRate = INITIAL_SPAWN_RATE;
-    this.difficultyTimer = 0;
-    this.gameTime = 0;
-    this.kills = 0;
-    this.frameCount = 0;
-    this.wave = 1;
-
-    // Reset camera
-    if (this.cameraSystem) this.cameraSystem.reset();
-
-    // Sync minimap visibility with current state (hides it on exit to menu)
-    if (this.minimap) this.minimap.update();
-
-    // Reset input state
-    if (this.gameInputSystem) this.gameInputSystem.reset();
-
-    // Initialize stats
-    this.persistence.resetRunStats();
-    this.stats = this.persistence.stats;
-    if (this.bulletManager) this.bulletManager.stats = this.stats;
-
-    // Trigger debug weather
-    if (this.debugWeather && this.weather) {
-      this.weather.triggerWeather(this.currentBiome);
-    }
-
-    // Training Mode Check
-    this.trainingMode = false;
-    if (this.customEnemies) {
-      // Check if any enemy is enabled
-      const anyEnabled = Object.values(this.customEnemies).some(e => e === true);
-      if (!anyEnabled) {
-        this.trainingMode = true;
-      }
-    }
+    this.sessionManager.reset(commitHistory);
   }
 
   applyMetaUpgrades() {
