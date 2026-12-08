@@ -15,7 +15,7 @@
     "build:cassette": "webpack --mode production --env cassette",
     "dev:cassette": "webpack serve --mode development --env cassette",
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"tests/unit/*.test.mjs\" \"server/test/*.test.mjs\"",
-    "test:e2e": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test --test-concurrency=1 \"tests/e2e/*.e2e.mjs\"",
+    "test:e2e": "node tests/e2e/run.mjs",
     "test:build": "node --test \"tests/build/*.test.mjs\"",
     "test:all": "npm test && npm run test:build && npm run test:e2e",
     "test:ci": "npm test && npm run test:build",

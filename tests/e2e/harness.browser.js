@@ -69,12 +69,17 @@
         return H.W.length;
     };
 
-    /** Yields until every local-rooms message posted so far has reached every other game (at most 250 ms). */
+    /**
+     * Yields until every local-rooms message posted so far has reached every other game (at most 2 s).
+     * The counts are exact (a left game keeps its channel open), so the wait ends as soon as the last
+     * message is in; the limit only binds on a machine so busy (test files side by side, tests/e2e/run.mjs)
+     * that delivery lags: 250 ms was too short there, and a frame went on without a message in flight.
+     */
     H.settle = async () => {
         await H.yieldTask();
         await H.yieldTask();
         const t0 = Date.now();
-        while (H.links > 1 && H.arrived < H.posted * (H.links - 1) && Date.now() - t0 < 250) await H.yieldTask();
+        while (H.links > 1 && H.arrived < H.posted * (H.links - 1) && Date.now() - t0 < 2000) await H.yieldTask();
     };
 
     /** Host (frame 0) creates a room; the others join it by code. */
@@ -84,12 +89,26 @@
         await host.game.ui.online.act('create');
         const code = await H.wait(() => host.game.ui.online.session && host.game.ui.online.session.room &&
             host.game.ui.online.session.room.code, 'room code');
-        for (const w of guests) {
-            w.game.ui.online.open();
-            await w.game.ui.online.act('join', code);
+        // A join waits for the host's answer 1.5 s of real time (the clock is the browser's until the run
+        // starts): on a machine busy with test files side by side, a host just booted can miss that. Setting
+        // up the room is all this is for, so the guests wait longer here, then as the game has it again.
+        const waits = guests.map(w => w.game.ui.online.rooms && w.game.ui.online.rooms.joinWaitMs);
+        guests.forEach(w => { if (w.game.ui.online.rooms) w.game.ui.online.rooms.joinWaitMs = 10000; });
+        try {
+            for (const w of guests) {
+                w.game.ui.online.open();
+                await w.game.ui.online.act('join', code);
+            }
+            await H.wait(() => H.W.every(w => w.game.ui.online.session && w.game.ui.online.session.lobbyPlayers.length === H.W.length),
+                'everyone in the lobby');
+        } finally {
+            guests.forEach((w, i) => {
+                const rooms = w.game.ui.online.rooms;
+                if (!rooms) return;
+                if (waits[i] === undefined) delete rooms.joinWaitMs;
+                else rooms.joinWaitMs = waits[i];
+            });
         }
-        await H.wait(() => H.W.every(w => w.game.ui.online.session && w.game.ui.online.session.lobbyPlayers.length === H.W.length),
-            'everyone in the lobby');
         // Every guest presses Ready: the host can start only then
         guests.forEach(w => w.document.getElementById('online-ready-btn').click());
         await H.wait(() => host.game.ui.online.session.canStart(), 'host able to start');
