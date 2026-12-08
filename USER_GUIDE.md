@@ -68,7 +68,7 @@ Welcome to Void Harvest, a fast-paced 3D twin-stick roguelite where you fight wa
 - **Gameplay:**
   - The camera follows the players between them; stay inside the light together. The mouse steers the shared light.
   - P1 moves with WASD and aims with the mouse (or autoshoot). P2 moves with the arrow keys and always fires automatically at the nearest enemy.
-  - **Shared XP:** every XP orb either player picks up counts for both, so you level up together and each picks a skill in turn.
+  - **Shared XP:** every XP orb either player picks up counts for both, so you level up together and each picks a skill in turn. Co-op enemies have more health (+60% a player beyond the first), so each orb gives each player a share that keeps leveling at a solo run's pace: 0.8 of an orb with two players, 0.73 with three, 0.7 with four.
   - **Light skills:** P1 can take Light Radius; P2 gets **Personal Light** instead.
   - **Tougher enemies:** an enemy spawns with **60% more health** for each player standing beyond the first.
   - **Downed, not dead:** at 0 HP a player is downed and a rescue marker shows where (with an edge arrow when off-screen). After **30 seconds** they bleed out and can no longer be revived or level up; the run goes on with one survivor.
@@ -85,7 +85,7 @@ Welcome to Void Harvest, a fast-paced 3D twin-stick roguelite where you fight wa
   - Everyone has their own camera and moves with WASD and the mouse as in single player.
   - **Same skills for everyone:** Light Radius is offered to every player; the local-2P-only Personal Light is not.
   - **Tougher enemies:** an enemy spawns with **60% more health** for each player standing beyond the first (+60% for two, +120% for three, +180% for four). Downed players don't count.
-  - **Level-ups:** XP is shared, so everyone levels together. The world pauses for everyone and all players pick at the same time; once you have picked, a panel shows who is still choosing and what the others took. When the last pick is in, all picks show for 2 seconds, then the game eases back to full speed. A downed player skips the pick.
+  - **Level-ups:** XP is shared, so everyone levels together, at a solo run's pace (see Shared XP above). The world pauses for everyone and all players pick at the same time; once you have picked, a panel shows who is still choosing and what the others took. When the last pick is in, all picks show for 2 seconds, then the game eases back to full speed. A downed player skips the pick.
   - **Pause:** ESC opens the menu for you only; the world keeps running. Quick Freeze (Space) is off online.
   - **Revive:** stand by a downed teammate and hold **E**.
   - **Your hits are yours:** a shot that hits on your screen counts, and an enemy you dodged on your screen never hurts you, whatever the connection.

@@ -1,5 +1,5 @@
 // ==================== ONLINE CO-OP: LEVEL-UP ROUNDS ====================
-// XP is split between players, so they level up together. When anyone
+// Every player takes each orb's XP, so they level up together. When anyone
 // levels, the host opens a round: the world pauses for everyone and every
 // player with a pending level picks their card at the same time. Players
 // who are done (or had nothing to pick) watch a panel of everyone's
@@ -50,7 +50,7 @@ export class NetLevelUp {
     // ---- host ----
 
     /**
-     * XP is split in a loop, so one pickup levels every player one call at
+     * XP is handed out in a loop, so one pickup levels every player one call at
      * a time: wait for the next frame so the round sees all of them.
      */
     hostOnLevelUp() {
