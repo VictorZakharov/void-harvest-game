@@ -92,7 +92,8 @@ export class Player extends Entity {
     this.extraChoice = false;
 
     // Defense
-    this.armor = 0;
+    this.armor = 0; // share of every hit taken off: the Armor skill's 0.15 / 0.30 / 0.45; 1 (tests, the lab) takes none
+    this.iceImmune = false; // Armor level 3: ice shots don't slow or freeze
     this.shieldUnlocked = false;
     this.shieldActive = false;
     this.shieldTimer = 0;
@@ -102,6 +103,7 @@ export class Player extends Entity {
     this.stasisUnlocked = false;
     this.stasisRadius = POLAR_VORTEX_RADIUS;
     this.stasisSlow = 0;
+    this.stasisBulletFreeze = false;
 
     // Deflect
     this.deflectUnlocked = false;
@@ -428,7 +430,7 @@ export class Player extends Entity {
     }
 
     if (this.armor > 0) {
-      amount = Math.max(0, amount - this.armor);
+      amount *= 1 - Math.min(1, this.armor);
     }
 
     this.health -= amount;

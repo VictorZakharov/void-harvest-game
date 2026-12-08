@@ -1,8 +1,9 @@
 import { Item } from './Item.js';
 import { ItemInstancedRenderer } from './ItemInstancedRenderer.js';
-import { HEALTH_DROP_BASE_RATE, HEALTH_RESTORE_AMOUNT } from '../constants.js';
+import { HEALTH_DROP_BASE_RATE, HEALTH_RESTORE_FRACTION } from '../constants.js';
 import { audio } from '../audio/index.js';
 import { xpPerOrb } from '../xp.js';
+import { magnetTarget } from '../balance.js';
 
 /**
  * Manages all collectable items in the game (XP orbs, health packs).
@@ -91,20 +92,12 @@ export class ItemManager {
             }
             const canPickup = candidates.length > 0;
 
-            // Magnetism: closest eligible player attracts. With no eligible
-            // player, fall back to the closest player just to keep toss
+            // Magnetism: the closest eligible player whose magnet reaches it attracts, else the
+            // closest. With no eligible player, fall back to the closest player just to keep toss
             // physics and discovery running (no magnet/pickup).
             const pool = canPickup ? candidates : playerBounds;
-            let closest = null;
-            let minDistSq = Infinity;
-
-            pool.forEach(({ p, bounds }) => {
-                const distSq = (item.x - bounds.centerX) ** 2 + (item.y - bounds.centerY) ** 2;
-                if (distSq < minDistSq) {
-                    minDistSq = distSq;
-                    closest = { p, bounds };
-                }
-            });
+            const closest = magnetTarget(item.x, item.y,
+                pool.map(e => ({ ...e, cx: e.bounds.centerX, cy: e.bounds.centerY })));
 
             if (closest) {
                 // Update item logic (magnetism, movement) towards closest
@@ -156,7 +149,7 @@ export class ItemManager {
                 break;
             case 'health':
                 audio.sfx.pickupHealth();
-                collector.heal(HEALTH_RESTORE_AMOUNT);
+                collector.heal(Math.round(collector.maxHealth * HEALTH_RESTORE_FRACTION));
                 break;
         }
     }

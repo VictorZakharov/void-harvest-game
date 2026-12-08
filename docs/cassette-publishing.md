@@ -73,7 +73,7 @@ zip under `media/`, named by their paths in the metadata.
 
 **Screenshots:** drive the real build with Playwright in headless Edge on the GPU
 (`--enable-gpu --ignore-gpu-blocklist --use-angle=d3d11`) at 1920×1080. Stage a moment rather than wait for one:
-start a run, ring the player with enemies through `window.game`, make the player unkillable (armor, not fake health),
+start a run, ring the player with enemies through `window.game`, make the player unkillable (`armor = 1`: no damage, not fake health),
 fire, then freeze with `game.timeDilation = 0` and capture. Hide only debug overlays (the FPS counter); everything
 else on screen must be the real game. Void Harvest used a 2-player fight, a solo fight and the level-up choice.
 

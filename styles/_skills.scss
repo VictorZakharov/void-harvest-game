@@ -113,6 +113,13 @@
         line-height: 1.4;
     }
 
+    // What the level adds beyond its number
+    p.skill-note {
+        margin-top: 6px;
+        font-size: 13px;
+        color: rgba(v.$color-white, 0.55);
+    }
+
     .skill-icon {
         color: var(--cat);
         border-color: color-mix(in srgb, var(--cat) 55%, transparent);

@@ -1,6 +1,38 @@
-import { MAX_SKILL_LEVEL, EXTRA_CHOICE_MAX_LEVEL, POLAR_VORTEX_RADIUS, POLAR_VORTEX_SLOW_BASE, SKILL_FREEZE_CHANCE_PER_LEVEL } from './constants.js';
+import { MAX_SKILL_LEVEL, EXTRA_CHOICE_MAX_LEVEL, POLAR_VORTEX_RADIUS, POLAR_VORTEX_SLOW_BASE, SKILL_FREEZE_CHANCE_PER_LEVEL, PLAYER_BASE_FIRE_RATE } from './constants.js';
 import { ICONS } from './icons.js';
 export { ICONS };
+
+// What a skill shows at each level comes from skillLevelValues (below): its `levelValues` when its levels don't
+// step evenly, else baseValue × level. The level-up card, the guide, Custom Game and the pause tooltips all read
+// it, and tests/unit/skillValues.test.mjs checks it against what apply() does. `levelNotes` is an extra line the
+// level-up card shows: one text for every level, or one per level (null for none).
+
+/** The value a skill shows at levels 1..maxLevel (a number in its unit, or a word such as 'Unlimited'). */
+export function skillLevelValues(skill) {
+    if (skill.levelValues) return skill.levelValues;
+    return Array.from({ length: skill.maxLevel || 1 }, (_, i) => skill.baseValue * (i + 1));
+}
+
+/** One level's value with its unit: 30% less damage, 2 charges; a word stands alone. */
+export function formatSkillValue(skill, value) {
+    if (typeof value === 'string') return value;
+    const space = skill.unit.startsWith('%') ? '' : ' ';
+    return `${value}${space}${skill.unit}`;
+}
+
+// Rapid Fire: the delay between shots in frames, level by level (rounded down as apply() does)
+const FIRE_DELAYS = [1, 2, 3].reduce((d, _) => [...d, Math.max(1, Math.floor(d[d.length - 1] * 0.85))], [PLAYER_BASE_FIRE_RATE]);
+
+export const ARMOR_REDUCTION_BY_LEVEL = [0.15, 0.30, 0.45]; // Armor: share of every hit's damage taken off
+export const EXPLOSIVE_BY_LEVEL = [
+    { ratio: 0.20, radius: 40 },
+    { ratio: 0.35, radius: 50 },
+    { ratio: 0.50, radius: 60 }
+];
+// Magnet Range: +100%, +300%, then every pickup on the map
+export const MAGNET_BONUS_BY_LEVEL = [1, 3, Infinity];
+export const DEFLECT_CHARGES_PER_LEVEL = 2;
+export const POLAR_VORTEX_SLOW_BY_LEVEL = [1, 2, 3].map(l => POLAR_VORTEX_SLOW_BASE * (l + 1)); // 30%, 45%, 60%
 
 // ==================== SKILLS SYSTEM ====================
 export const SKILLS = [
@@ -27,9 +59,10 @@ export const SKILLS = [
     {
         id: 'firerate',
         name: 'Rapid Fire',
-        description: 'Decreases the time between shots by 15%.',
+        description: 'Shortens the time between shots.',
         baseValue: 15,
-        unit: '%',
+        levelValues: FIRE_DELAYS.slice(1).map(d => Math.round((1 - d / PLAYER_BASE_FIRE_RATE) * 100)), // 17 / 33 / 44%
+        unit: '% less delay',
         maxLevel: MAX_SKILL_LEVEL,
         category: 'offensive',
         icon: ICONS.firerate,
@@ -43,6 +76,7 @@ export const SKILLS = [
         name: 'Movement Speed',
         description: 'Increases your movement speed by 8%.',
         baseValue: 8,
+        levelValues: [1, 2, 3].map(l => Math.round((1.08 ** l - 1) * 100)), // compounding: 8 / 17 / 26%
         unit: '%',
         maxLevel: MAX_SKILL_LEVEL,
         category: 'survival',
@@ -55,15 +89,15 @@ export const SKILLS = [
     {
         id: 'health',
         name: 'Max Health',
-        description: 'Increase your maximum health by 30 points.',
-        baseValue: 30,
+        description: 'Increase your maximum health by 40 points.',
+        baseValue: 40,
         unit: 'HP',
         maxLevel: MAX_SKILL_LEVEL,
         category: 'defensive',
         icon: ICONS.health,
         apply: (player) => {
-            player.maxHealth += 30;
-            player.health += 30;
+            player.maxHealth += 40;
+            player.health += 40;
             player.skills.health = (player.skills.health || 0) + 1;
         }
     },
@@ -84,22 +118,25 @@ export const SKILLS = [
     {
         id: 'piercing',
         name: 'Piercing Shots',
-        description: 'Projectiles pass through one additional enemy.',
+        description: 'Projectiles pass through enemies; at level 3, through every enemy in their path.',
         baseValue: 1,
+        levelValues: [1, 2, 'Unlimited'],
         unit: 'pierce',
         maxLevel: MAX_SKILL_LEVEL,
         category: 'offensive',
         icon: ICONS.piercing,
         apply: (player) => {
-            player.piercing++;
-            player.skills.piercing = (player.skills.piercing || 0) + 1;
+            const lvl = (player.skills.piercing || 0) + 1;
+            player.piercing = lvl >= 3 ? Infinity : player.piercing + 1; // level 3: no limit
+            player.skills.piercing = lvl;
         }
     },
     {
         id: 'explosive',
         name: 'Explosive Rounds',
-        description: 'Bullets emit an explosion on impact, dealing area damage.',
-        baseValue: 10, // For display purposes in UI if needed, though custom logic handles it
+        description: "Hits explode, dealing a share of the hit's damage to enemies nearby.",
+        baseValue: 20,
+        levelValues: EXPLOSIVE_BY_LEVEL.map(l => Math.round(l.ratio * 100)),
         unit: '% Dmg',
         maxLevel: 3,
         category: 'offensive',
@@ -110,46 +147,43 @@ export const SKILLS = [
 
             player.skills.explosive = nextLvl;
 
-            // Level 1: 10% dmg, 40px
-            // Level 2: 20% dmg, 50px
-            // Level 3: 30% dmg, 60px
-            if (nextLvl === 1) {
-                player.splashDamageRatio = 0.10;
-                player.splashRadius = 40;
-            } else if (nextLvl === 2) {
-                player.splashDamageRatio = 0.20;
-                player.splashRadius = 50;
-            } else {
-                player.splashDamageRatio = 0.30;
-                player.splashRadius = 60;
-            }
+            // 20% / 35% / 50% of the hit's damage, in a 40 / 50 / 60 radius
+            const lv = EXPLOSIVE_BY_LEVEL[Math.min(nextLvl, EXPLOSIVE_BY_LEVEL.length) - 1];
+            player.splashDamageRatio = lv.ratio;
+            player.splashRadius = lv.radius;
         }
     },
     {
         id: 'range',
         name: 'Extended Range',
-        description: 'Increases the maximum distance projectiles travel by 50%.',
+        description: 'Projectiles fly further, and your aim tightens to match: the same cone of fire, further out.',
         baseValue: 50,
+        levelValues: [1, 2, 3].map(l => Math.round((1.5 ** l - 1) * 100)), // compounding: 50 / 125 / 238%
+        levelNotes: 'Your aim tightens to match: the same cone of fire, further out',
         unit: '%',
         maxLevel: MAX_SKILL_LEVEL,
         category: 'offensive',
         icon: ICONS.range,
         apply: (player) => {
             player.range *= 1.5;
+            // Same cone of fire, further out: every spread angle shrinks by the range's growth
+            for (const k of ['currentSpread', 'minSpread', 'maxSpread', 'spreadPerShot', 'spreadRecovery']) {
+                player[k] /= 1.5;
+            }
             player.skills.range = (player.skills.range || 0) + 1;
         }
     },
     {
         id: 'regen',
         name: 'Passive Heal',
-        description: 'Restore 1 health point every second.',
-        baseValue: 1,
+        description: 'Restore 2 health points every second.',
+        baseValue: 2,
         unit: 'HP/sec',
         maxLevel: MAX_SKILL_LEVEL,
         category: 'defensive',
         icon: ICONS.regen,
         apply: (player) => {
-            player.healthRegen += 1;
+            player.healthRegen += 2;
             player.skills.regen = (player.skills.regen || 0) + 1;
         }
     },
@@ -184,35 +218,41 @@ export const SKILLS = [
     {
         id: 'armor',
         name: 'Armor',
-        description: 'Flat reduction to damage taken from all sources.',
-        baseValue: 1,
-        unit: 'armor',
+        description: 'Every hit you take does less damage. At level 3, ice shots no longer slow or freeze you.',
+        baseValue: 15,
+        levelValues: ARMOR_REDUCTION_BY_LEVEL.map(r => Math.round(r * 100)),
+        levelNotes: [null, null, 'Ice shots no longer slow or freeze you'],
+        unit: '% less damage',
         maxLevel: MAX_SKILL_LEVEL,
         category: 'defensive',
         icon: ICONS.armor,
         apply: (player) => {
-            player.armor = (player.armor || 0) + 1;
-            player.skills.armor = (player.skills.armor || 0) + 1;
+            const lvl = Math.min((player.skills.armor || 0) + 1, ARMOR_REDUCTION_BY_LEVEL.length);
+            player.armor = ARMOR_REDUCTION_BY_LEVEL[lvl - 1];
+            player.skills.armor = lvl;
+            if (lvl >= ARMOR_REDUCTION_BY_LEVEL.length) player.iceImmune = true;
         }
     },
     {
         id: 'magnet',
         name: 'Magnet Range',
-        description: 'Increases the collection radius for XP orbs and items by 50%.',
-        baseValue: 50,
+        description: 'Pulls XP orbs and pickups in from further away; at level 3, from anywhere on the map.',
+        baseValue: 100,
+        levelValues: [100, 300, 'Whole map'],
         unit: '%',
         maxLevel: MAX_SKILL_LEVEL,
         category: 'survival',
         icon: ICONS.magnet,
         apply: (player) => {
-            player.magnetBonus = (player.magnetBonus || 0) + 0.5;
-            player.skills.magnet = (player.skills.magnet || 0) + 1;
+            const lvl = Math.min((player.skills.magnet || 0) + 1, MAGNET_BONUS_BY_LEVEL.length);
+            player.magnetBonus = MAGNET_BONUS_BY_LEVEL[lvl - 1];
+            player.skills.magnet = lvl;
         }
     },
     {
         id: 'luck',
         name: 'Lucky Drops',
-        description: 'Increases the drop rate of health packs and rare items by 5%.',
+        description: 'Each kill is 5% more likely to drop a health pickup.',
         baseValue: 5,
         unit: '%',
         maxLevel: MAX_SKILL_LEVEL,
@@ -257,18 +297,20 @@ export const SKILLS = [
     {
         id: "stasis",
         name: "Polar Vortex",
-        description: `A freezing storm surrounds you, slowing nearby enemies within ${POLAR_VORTEX_RADIUS} units. At Level 3, it also slows enemy projectiles.`,
-        baseValue: 15,
+        description: `A freezing storm surrounds you, slowing nearby enemies within ${POLAR_VORTEX_RADIUS} units. At Level 3, enemy projectiles freeze in mid-air inside it, fly on once you move away, and fade after 4 seconds held.`,
+        baseValue: 30,
+        levelValues: POLAR_VORTEX_SLOW_BY_LEVEL.map(v => Math.round(v * 100)),
+        levelNotes: [null, null, 'Enemy shots freeze in mid-air inside it, and fade after 4 s'],
         unit: "%",
         maxLevel: 3,
         category: 'defensive',
         icon: ICONS.stasis,
         apply: (player) => {
             player.skills.stasis = (player.skills.stasis || 0) + 1;
-            player.stasisSlow = (player.skills.stasis * POLAR_VORTEX_SLOW_BASE) + POLAR_VORTEX_SLOW_BASE;
+            player.stasisSlow = POLAR_VORTEX_SLOW_BY_LEVEL[Math.min(player.skills.stasis, 3) - 1];
             player.stasisUnlocked = true;
             if (player.skills.stasis >= 3) {
-                player.stasisBulletSlow = true;
+                player.stasisBulletFreeze = true; // enemy shots hang in the storm (js/balance.js vortexHoldsShot)
             }
         }
     },
@@ -289,9 +331,10 @@ export const SKILLS = [
     {
         id: 'deflect',
         name: 'Deflect',
-        description: 'Charges up to 3 energy shields that deflect enemy projectiles.',
-        baseValue: 1, // 1 Hz
-        unit: 'Shields',
+        description: 'Energy shields that turn enemy projectiles from the front back at their shooters, however far away.',
+        baseValue: DEFLECT_CHARGES_PER_LEVEL,
+        unit: 'charges',
+        levelNotes: 'Sends shots back at their shooters, however far away',
         maxLevel: 3,
         category: 'defensive',
         icon: ICONS.shield,
@@ -302,7 +345,7 @@ export const SKILLS = [
             player.skills.deflect = level;
 
             // Charges System
-            player.deflectMaxCharges = level; // Level 1=1, 2=2, 3=3
+            player.deflectMaxCharges = level * DEFLECT_CHARGES_PER_LEVEL; // 2 / 4 / 6
 
             // Recharge Rate: Constant 1.0s (60 frames)
             // Level only helps retaining more charges

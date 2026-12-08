@@ -38,6 +38,14 @@ export const WAVE_UNLOCK_ICE = 8;
 export const WAVE_SCALING_BOOST_1 = 15;
 export const WAVE_SCALING_BOOST_2 = 25;
 
+// Enemies move faster from this wave on, by this much a wave, up to the cap (+60%: reached at wave 27)
+export const ENEMY_SPEED_RAMP_WAVE = 12;
+export const ENEMY_SPEED_PER_WAVE = 0.04;
+export const ENEMY_SPEED_BONUS_MAX = 0.6;
+
+// Co-op: enemy health gains this much for every player standing beyond the first, when the enemy spawns
+export const COOP_ENEMY_HEALTH_PER_PLAYER = 0.6;
+
 // ============================================
 // ENEMY SPRITE COLORS
 // ============================================
@@ -74,7 +82,7 @@ export const SHOOTER_STOP_RANGE = 300;
 // PROGRESSION & XP
 // ============================================
 
-export const XP_LEVEL_MULTIPLIER = 1.5; // XP required increases by this factor per level
+export const XP_LEVEL_MULTIPLIER = 1.25; // XP required increases by this factor per level
 export const INITIAL_XP_REQUIRED = 10; // XP needed for level 2
 
 // ============================================
@@ -105,8 +113,7 @@ export const PLAYER_BASE_LIGHT_RADIUS = 500;
 export const ITEM_MAGNET_BASE_RANGE = 80; // pixels
 export const ITEM_MOVE_SPEED = 4;
 export const HEALTH_DROP_BASE_RATE = 0.05; // 5% base chance
-export const HEALTH_RESTORE_AMOUNT = 20;
-export const XP_ITEM_BASE_VALUE = 5;
+export const HEALTH_RESTORE_FRACTION = 0.2; // a health pickup heals 20% of max HP
 
 // ============================================
 // BULLET SYSTEM
@@ -178,3 +185,4 @@ export const WEATHER_SLOW_AMOUNT = 0.15; // 15% slow
 export const POLAR_VORTEX_RADIUS = 150;
 export const POLAR_VORTEX_INNER_RADIUS_RATIO = 0.2; // 30/150
 export const POLAR_VORTEX_SLOW_BASE = 0.15; // 15% per level
+export const POLAR_VORTEX_HOLD_TIME = 4 * 144; // a shot held in a level-3 vortex fades after 4 s held (real seconds: game time runs 144 a second)

@@ -111,11 +111,16 @@ export class ParticleManager {
      * Updates all active particles and removes dead ones, then places the sparks' instances.
      */
     update() {
-        for (let i = this.particles.length - 1; i >= 0; i--) {
-            const p = this.particles[i];
+        // Dead ones out in one pass: a splice each was quadratic, and an unlimited-pierce splash build
+        // makes thousands of sparks a second
+        const list = this.particles;
+        let keep = 0;
+        for (let i = 0; i < list.length; i++) {
+            const p = list[i];
             p.update();
-            if (p.isDead()) this.particles.splice(i, 1);
+            if (!p.isDead()) list[keep++] = p;
         }
+        list.length = keep;
         this.drawSparks();
         this.drawRings();
     }

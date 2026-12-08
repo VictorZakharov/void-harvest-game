@@ -46,12 +46,11 @@ export class EnemyManager {
 
             let currentSpeedMod = speedMod;
 
-            // Stasis / Polar Vortex Logic (online: every player's vortex counts,
-            // the first one an enemy stands in applies)
-            const vortexPlayers = game.net ? players : [game.player];
-            for (const vp of vortexPlayers) {
+            // Stasis / Polar Vortex Logic (every player's vortex counts, local 2P and
+            // online alike; the first one an enemy stands in applies)
+            for (const vp of players) {
                 if (!vp.stasisUnlocked) continue;
-                if (game.net && (vp.isDowned || vp.health <= 0)) continue;
+                if (vp.isDowned || vp.health <= 0) continue;
                 const dx = (enemy.x + enemy.width / 2) - (vp.x + vp.width / 2);
                 const dy = (enemy.y + enemy.height / 2) - (vp.y + vp.height / 2);
                 const dist = Math.sqrt(dx * dx + dy * dy);

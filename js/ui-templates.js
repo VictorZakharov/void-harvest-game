@@ -1,4 +1,4 @@
-import { SKILLS } from './skills.js';
+import { SKILLS, skillLevelValues, formatSkillValue } from './skills.js';
 
 // The Survivor's Guide (styles/_guide.scss). Each <section class="guide-sec"> becomes an entry in the side rail
 // (js/ui-modals.js builds the rail from the sections' h3s).
@@ -32,7 +32,7 @@ const TIPS = [
     'Keep moving. Circle the arena to bunch enemies up behind you, then turn and unload.',
     'Kill Shooters first. Their bullets pile up fast; the melee swarm can wait.',
     'XP orbs are pulled in from 80 pixels away. Kite enemies through uncollected XP to gather it safely.',
-    'Health pickups restore 20 HP. Leave them on the ground at full health and come back when you\'re hurt.',
+    'Health pickups restore 20% of your max HP. Leave them on the ground at full health and come back when you\'re hurt.',
     'Spend your first Souls on Base Health I. More HP means more room for mistakes while you learn.',
     'Watch the ❄ count by your health bar. At 7 stacks you are frozen solid; speed is your best defence.',
     'Esc opens the pause menu. Space is Quick Freeze: the action stops but the battlefield stays in view.'
@@ -68,8 +68,15 @@ function skillCard(skill) {
     let description;
     if (skill.id === 'luck') {
         description = `+${skill.baseValue}% health drop chance per level`;
+    } else if (skill.levelValues) {
+        // 15 / 30 / 45% less damage; with a word among them each number keeps its unit (100% / 300% / Whole map)
+        const values = skillLevelValues(skill);
+        const hasWord = values.some(v => typeof v === 'string');
+        description = hasWord
+            ? values.map(v => formatSkillValue(skill, v)).join(' / ')
+            : formatSkillValue(skill, values.join(' / '));
     } else {
-        const space = skill.unit === '%' ? '' : ' ';
+        const space = skill.unit.startsWith('%') ? '' : ' ';
         description = `+${skill.baseValue}${space}${skill.unit}${skill.maxLevel > 1 ? ' per level' : ''}`;
     }
     const levels = skill.maxLevel || 3;
@@ -79,6 +86,7 @@ function skillCard(skill) {
             <div class="guide-skill-body">
                 <h4>${skill.name}</h4>
                 <p>${description}</p>
+                <p class="guide-skill-desc">${skill.description}</p>
             </div>
             <div class="guide-skill-max">Max ${levels}</div>
         </div>`;
@@ -155,7 +163,8 @@ export function getGuideHTML() {
             and aims with the mouse; P2 moves with the arrow keys and fires automatically. The mouse steers the shared
             light, so stay inside it together.</p>
             <div class="rule-list">
-                <div class="rule"><span class="k">Shared XP</span><span class="v">Pickups are split evenly, so you level up together.</span></div>
+                <div class="rule"><span class="k">Shared XP</span><span class="v">Every orb either of you picks up counts for both, so you level up together.</span></div>
+                <div class="rule"><span class="k">Tougher enemies</span><span class="v">Enemies spawn with 60% more health while both of you are standing.</span></div>
                 <div class="rule"><span class="k">Level-up heal</span><span class="v">Levelling up restores a standing player to full health.</span></div>
                 <div class="rule"><span class="k">Going down</span><span class="v">At 0 HP a player is downed, not dead, and a rescue marker shows where (with an edge arrow when off-screen). After 30 seconds they bleed out: no more revives or level-ups, and the run goes on with one survivor.</span></div>
                 <div class="rule"><span class="k">Reviving</span><span class="v">Stand by your partner and hold ${keycap('E')} (P1) or ${keycap('R-Ctrl')} (P2) for 2 seconds. They get up with 50% HP.</span></div>
@@ -183,12 +192,13 @@ export function getGuideHTML() {
                 <div class="rule"><span class="k">Each wave</span><span class="v">Enemy stats rise by 10%, and they spawn faster.</span></div>
                 <div class="rule"><span class="k">Wave 15+</span><span class="v">A further 5% per wave.</span></div>
                 <div class="rule"><span class="k">Wave 25+</span><span class="v">A further 10% per wave.</span></div>
+                <div class="rule"><span class="k">Wave 12+</span><span class="v">Enemies move 4% faster per wave, up to 60% faster.</span></div>
             </div>
         </section>
 
         <section class="guide-sec" id="guide-skills">
             <h3>Skills</h3>
-            <p>Each level-up offers 3 random skills; pick one. Stack them to build your loadout.</p>
+            <p>Each level-up offers 3 skills; pick one. The first always levels up a skill you already have, the others are random. Stack them to build your loadout.</p>
             <div class="guide-skills-grid">
                 ${SKILLS.map(skillCard).join('')}
             </div>

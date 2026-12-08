@@ -146,7 +146,7 @@ function fastForward([minutes, level, calm]) {
     const walk = () => {
         const side = SIDES[Math.floor(g.gameTime / 360) % 4];
         for (const k of SIDES) g.input.keys[k] = k === side;
-        g.player.armor = 99999;
+        g.player.armor = 1; // takes no damage
         if (calm && g.weather && g.weather.weatherState === 'none') g.weather.nextWeatherTimer = 1e9;
         // The cursor's light on the nearest foe, as a player keeps the light on what comes at them (autoshoot fires
         // at what is lit), else on the player

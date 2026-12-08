@@ -1,6 +1,7 @@
 // ==================== LEVEL UP SCREEN ====================
-import { SKILLS } from './skills.js';
+import { SKILLS, skillLevelValues, formatSkillValue } from './skills.js';
 import { SKILL_CHOICES_BASE, SKILL_CHOICES_WITH_EXTRA } from './constants.js';
+import { pickSkillOffer } from './skillOffer.js';
 
 /**
  * Whether a skill can be offered to this player at all. Local 2P splits
@@ -43,43 +44,11 @@ export function showLevelUpScreen(game, dom, player, onComplete, opts = {}) {
 
     const isOffered = (skill) => isSkillOffered(skill, player, !!game.net);
 
-    // Helper: Select Skills
-    // excludeIds: Set of skill IDs to exclude (used for reroll)
+    // Slot 1 upgrades a skill the player has; the rest are random (js/skillOffer.js).
+    // excludeIds: the skills shown before a reroll
     const selectSkills = (excludeIds = new Set()) => {
-        // Determine number of choices
         const numChoices = player.extraChoice ? SKILL_CHOICES_WITH_EXTRA : SKILL_CHOICES_BASE;
-
-        // Filter available skills
-        let available = SKILLS.filter(skill => {
-            if (!isOffered(skill)) return false;
-
-            const currentLevel = player.skills[skill.id] || 0;
-            // Check max level
-            if (currentLevel >= (skill.maxLevel || Infinity)) return false;
-            // Check exclusions
-            if (excludeIds.has(skill.id)) return false;
-            return true;
-        });
-
-        // Fallback: If not enough unique choices, try again without exclusions
-        // This ensures the player always gets options even if their pool is small
-        if (available.length < numChoices && excludeIds.size > 0) {
-            available = SKILLS.filter(skill => {
-                if (!isOffered(skill)) return false;
-                const currentLevel = player.skills[skill.id] || 0;
-                return currentLevel < (skill.maxLevel || Infinity);
-            });
-        }
-
-        // Random Selection
-        const choices = [];
-        const tempAvailable = [...available];
-        for (let i = 0; i < numChoices; i++) {
-            if (tempAvailable.length === 0) break;
-            const index = Math.floor(Math.random() * tempAvailable.length);
-            choices.push(tempAvailable.splice(index, 1)[0]);
-        }
-        return choices;
+        return pickSkillOffer(SKILLS.filter(isOffered), player, numChoices, excludeIds);
     };
 
     // [DELETED] Cleanup previous reroll button logic (handled by static HTML now)
@@ -92,27 +61,26 @@ export function showLevelUpScreen(game, dom, player, onComplete, opts = {}) {
             const currentLevel = player.skills[skill.id] || 0;
             const nextLevel = currentLevel + 1;
 
-            // Build description
-            const space = skill.unit === '%' ? '' : ' ';
-            let description = `+${skill.baseValue}${space}${skill.unit}`;
-
+            // The values the levels give (js/skills.js skillLevelValues): +next, or current → next
+            const values = skillLevelValues(skill);
+            const next = values[nextLevel - 1];
+            const hi = text => `<span style="color: #00ff00; font-weight: bold;">${text}</span>`;
+            let description;
             if (skill.unit === 'projectile') {
-                const currentValue = 1 + (currentLevel * skill.baseValue);
-                const nextValue = 1 + (nextLevel * skill.baseValue);
+                // Multi-Shot counts the whole volley: 1 → 2 projectiles
                 description = currentLevel > 0
-                    ? `${currentValue} → <span style="color: #00ff00; font-weight: bold;">${nextValue}</span> ${skill.unit}s`
-                    : `<span style="color: #00ff00; font-weight: bold;">+${skill.baseValue}</span> ${skill.unit}`;
-            } else if (skill.unit === 'pierce') {
-                const currentValue = currentLevel * skill.baseValue;
-                const nextValue = nextLevel * skill.baseValue;
+                    ? `${1 + values[currentLevel - 1]} → ${hi(1 + next)} projectiles`
+                    : `${hi(`+${next}`)} ${skill.unit}`;
+            } else {
+                const plus = typeof next === 'string' ? '' : '+';
                 description = currentLevel > 0
-                    ? `${currentValue} → <span style="color: #00ff00; font-weight: bold;">${nextValue}</span> ${skill.unit}`
-                    : `<span style="color: #00ff00; font-weight: bold;">+${skill.baseValue}</span> ${skill.unit}`;
-            } else if (currentLevel > 0) {
-                const currentValue = currentLevel * skill.baseValue;
-                const nextValue = nextLevel * skill.baseValue;
-                description = `${currentValue}${space}${skill.unit} → <span style="color: #00ff00; font-weight: bold;">${nextValue}${space}${skill.unit}</span>`;
+                    ? `${formatSkillValue(skill, values[currentLevel - 1])} → ${hi(formatSkillValue(skill, next))}`
+                    : hi(`${plus}${formatSkillValue(skill, next)}`);
             }
+
+            // What this level adds beyond the number (Armor 3's ice immunity, Deflect's reach)
+            const notes = skill.levelNotes;
+            const note = typeof notes === 'string' ? notes : (notes && notes[nextLevel - 1]) || '';
 
             const div = document.createElement('div');
             div.className = `skill-option ${skill.category || 'defensive'}`;
@@ -124,6 +92,7 @@ export function showLevelUpScreen(game, dom, player, onComplete, opts = {}) {
                 <div class="skill-info">
                     <h3>${skill.name}</h3>
                     <p>${description}</p>
+                    ${note ? `<p class="skill-note">${note}</p>` : ''}
                 </div>
             `;
 

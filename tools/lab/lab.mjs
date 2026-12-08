@@ -19,6 +19,7 @@ const { values, positionals } = parseArgs({
         biome: { type: 'string', default: 'neutral,snow,desert' },
         enemies: { type: 'string', default: '150,300,600' },
         wave: { type: 'string', default: '35' },
+        skills: { type: 'string' },
         frames: { type: 'string' },
         rounds: { type: 'string' },
         seed: { type: 'string', default: '4242' },
@@ -49,6 +50,8 @@ const opts = {
     biomes: values.biome.split(',').map(s => s.trim()).filter(Boolean),
     hordes: values.enemies.split(',').map(Number).filter(n => n > 0),
     wave: +values.wave,
+    // the player's skills for the run, as Custom Game sets them: firerate:3,piercing:3
+    skills: values.skills ? Object.fromEntries(values.skills.split(',').map(s => s.split(':')).map(([id, l]) => [id.trim(), +(l || 1)])) : null,
     frames: +(values.frames || (name === 'parts' ? 240 : 600)),
     rounds: +(values.rounds || (name === 'perf' ? 2 : name === 'parts' ? 3 : 1)),
     scenes: values.scene.split(',').map(s => s.trim()).filter(Boolean),
