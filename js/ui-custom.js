@@ -1,5 +1,5 @@
 // ==================== CUSTOM GAME MODE ====================
-import { SKILLS } from './skills.js';
+import { SKILLS, skillLevelValues, formatSkillValue } from './skills.js';
 import { BIOMES } from './biomes.js';
 import { UI3DRenderer } from './ui/UI3DRenderer.js';
 
@@ -45,7 +45,7 @@ export class CustomGameUI {
         // (skills with uneven steps list them in levelValues; a word, such as 'Whole map', carries its own meaning,
         // so then each level gets its unit)
         const space = skill.unit.startsWith('%') ? '' : ' ';
-        const values = skill.levelValues || Array.from({ length: skill.maxLevel }, (_, i) => skill.baseValue * (i + 1));
+        const values = skillLevelValues(skill);
         const hasWord = values.some(v => typeof v === 'string');
         let description = hasWord ? '' : '+';
         for (let i = 1; i <= skill.maxLevel; i++) {
@@ -56,7 +56,7 @@ export class CustomGameUI {
           if (i > 1) {
             description += `<span class="${colorClass}">${hasWord ? ' / ' : '/'}</span>`;
           }
-          const text = !hasWord ? value : typeof value === 'string' ? value : `+${value}${space}${skill.unit}`;
+          const text = !hasWord ? value : typeof value === 'string' ? value : `+${formatSkillValue(skill, value)}`;
           description += `<span class="${colorClass}">${text}</span>`;
         }
         if (!hasWord) {

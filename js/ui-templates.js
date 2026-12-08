@@ -1,4 +1,4 @@
-import { SKILLS } from './skills.js';
+import { SKILLS, skillLevelValues, formatSkillValue } from './skills.js';
 
 // The Survivor's Guide (styles/_guide.scss). Each <section class="guide-sec"> becomes an entry in the side rail
 // (js/ui-modals.js builds the rail from the sections' h3s).
@@ -69,12 +69,12 @@ function skillCard(skill) {
     if (skill.id === 'luck') {
         description = `+${skill.baseValue}% health drop chance per level`;
     } else if (skill.levelValues) {
-        const space = skill.unit.startsWith('%') ? '' : ' ';
         // 15 / 30 / 45% less damage; with a word among them each number keeps its unit (100% / 300% / Whole map)
-        const hasWord = skill.levelValues.some(v => typeof v === 'string');
+        const values = skillLevelValues(skill);
+        const hasWord = values.some(v => typeof v === 'string');
         description = hasWord
-            ? skill.levelValues.map(v => typeof v === 'string' ? v : `${v}${space}${skill.unit}`).join(' / ')
-            : `${skill.levelValues.join(' / ')}${space}${skill.unit}`;
+            ? values.map(v => formatSkillValue(skill, v)).join(' / ')
+            : formatSkillValue(skill, values.join(' / '));
     } else {
         const space = skill.unit.startsWith('%') ? '' : ' ';
         description = `+${skill.baseValue}${space}${skill.unit}${skill.maxLevel > 1 ? ' per level' : ''}`;

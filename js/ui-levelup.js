@@ -1,5 +1,5 @@
 // ==================== LEVEL UP SCREEN ====================
-import { SKILLS } from './skills.js';
+import { SKILLS, skillLevelValues, formatSkillValue } from './skills.js';
 import { SKILL_CHOICES_BASE, SKILL_CHOICES_WITH_EXTRA } from './constants.js';
 import { pickSkillOffer } from './skillOffer.js';
 
@@ -61,34 +61,21 @@ export function showLevelUpScreen(game, dom, player, onComplete, opts = {}) {
             const currentLevel = player.skills[skill.id] || 0;
             const nextLevel = currentLevel + 1;
 
-            // Build description
-            const space = skill.unit.startsWith('%') ? '' : ' ';
-            let description = `+${skill.baseValue}${space}${skill.unit}`;
-
-            if (skill.levelValues) {
-                // Uneven steps (Armor, Explosive Rounds, Polar Vortex): the values the levels give
-                // (a word, such as Magnet Range's 'Whole map', stands alone)
-                const fmt = v => typeof v === 'string' ? v : `${v}${space}${skill.unit}`;
-                const nextValue = skill.levelValues[nextLevel - 1];
+            // The values the levels give (js/skills.js skillLevelValues): +next, or current → next
+            const values = skillLevelValues(skill);
+            const next = values[nextLevel - 1];
+            const hi = text => `<span style="color: #00ff00; font-weight: bold;">${text}</span>`;
+            let description;
+            if (skill.unit === 'projectile') {
+                // Multi-Shot counts the whole volley: 1 → 2 projectiles
                 description = currentLevel > 0
-                    ? `${fmt(skill.levelValues[currentLevel - 1])} → <span style="color: #00ff00; font-weight: bold;">${fmt(nextValue)}</span>`
-                    : `<span style="color: #00ff00; font-weight: bold;">${typeof nextValue === 'string' ? '' : '+'}${fmt(nextValue)}</span>`;
-            } else if (skill.unit === 'projectile') {
-                const currentValue = 1 + (currentLevel * skill.baseValue);
-                const nextValue = 1 + (nextLevel * skill.baseValue);
+                    ? `${1 + values[currentLevel - 1]} → ${hi(1 + next)} projectiles`
+                    : `${hi(`+${next}`)} ${skill.unit}`;
+            } else {
+                const plus = typeof next === 'string' ? '' : '+';
                 description = currentLevel > 0
-                    ? `${currentValue} → <span style="color: #00ff00; font-weight: bold;">${nextValue}</span> ${skill.unit}s`
-                    : `<span style="color: #00ff00; font-weight: bold;">+${skill.baseValue}</span> ${skill.unit}`;
-            } else if (skill.unit === 'pierce') {
-                const currentValue = currentLevel * skill.baseValue;
-                const nextValue = nextLevel * skill.baseValue;
-                description = currentLevel > 0
-                    ? `${currentValue} → <span style="color: #00ff00; font-weight: bold;">${nextValue}</span> ${skill.unit}`
-                    : `<span style="color: #00ff00; font-weight: bold;">+${skill.baseValue}</span> ${skill.unit}`;
-            } else if (currentLevel > 0) {
-                const currentValue = currentLevel * skill.baseValue;
-                const nextValue = nextLevel * skill.baseValue;
-                description = `${currentValue}${space}${skill.unit} → <span style="color: #00ff00; font-weight: bold;">${nextValue}${space}${skill.unit}</span>`;
+                    ? `${formatSkillValue(skill, values[currentLevel - 1])} → ${hi(formatSkillValue(skill, next))}`
+                    : hi(`${plus}${formatSkillValue(skill, next)}`);
             }
 
             // What this level adds beyond the number (Armor 3's ice immunity, Deflect's reach)

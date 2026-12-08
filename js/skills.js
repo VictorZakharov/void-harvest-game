@@ -1,10 +1,28 @@
-import { MAX_SKILL_LEVEL, EXTRA_CHOICE_MAX_LEVEL, POLAR_VORTEX_RADIUS, POLAR_VORTEX_SLOW_BASE, SKILL_FREEZE_CHANCE_PER_LEVEL } from './constants.js';
+import { MAX_SKILL_LEVEL, EXTRA_CHOICE_MAX_LEVEL, POLAR_VORTEX_RADIUS, POLAR_VORTEX_SLOW_BASE, SKILL_FREEZE_CHANCE_PER_LEVEL, PLAYER_BASE_FIRE_RATE } from './constants.js';
 import { ICONS } from './icons.js';
 export { ICONS };
 
-// Skills whose levels don't step evenly list `levelValues`: the value at levels 1, 2, 3, which the level-up
-// card, the guide and Custom Game show in place of baseValue × level. `levelNotes` is an extra line the level-up
-// card shows: one text for every level, or one per level (null for none).
+// What a skill shows at each level comes from skillLevelValues (below): its `levelValues` when its levels don't
+// step evenly, else baseValue × level. The level-up card, the guide, Custom Game and the pause tooltips all read
+// it, and tests/unit/skillValues.test.mjs checks it against what apply() does. `levelNotes` is an extra line the
+// level-up card shows: one text for every level, or one per level (null for none).
+
+/** The value a skill shows at levels 1..maxLevel (a number in its unit, or a word such as 'Unlimited'). */
+export function skillLevelValues(skill) {
+    if (skill.levelValues) return skill.levelValues;
+    return Array.from({ length: skill.maxLevel || 1 }, (_, i) => skill.baseValue * (i + 1));
+}
+
+/** One level's value with its unit: 30% less damage, 2 charges; a word stands alone. */
+export function formatSkillValue(skill, value) {
+    if (typeof value === 'string') return value;
+    const space = skill.unit.startsWith('%') ? '' : ' ';
+    return `${value}${space}${skill.unit}`;
+}
+
+// Rapid Fire: the delay between shots in frames, level by level (rounded down as apply() does)
+const FIRE_DELAYS = [1, 2, 3].reduce((d, _) => [...d, Math.max(1, Math.floor(d[d.length - 1] * 0.85))], [PLAYER_BASE_FIRE_RATE]);
+
 export const ARMOR_REDUCTION_BY_LEVEL = [0.15, 0.30, 0.45]; // Armor: share of every hit's damage taken off
 export const EXPLOSIVE_BY_LEVEL = [
     { ratio: 0.20, radius: 40 },
@@ -41,9 +59,10 @@ export const SKILLS = [
     {
         id: 'firerate',
         name: 'Rapid Fire',
-        description: 'Decreases the time between shots by 15%.',
+        description: 'Shortens the time between shots.',
         baseValue: 15,
-        unit: '%',
+        levelValues: FIRE_DELAYS.slice(1).map(d => Math.round((1 - d / PLAYER_BASE_FIRE_RATE) * 100)), // 17 / 33 / 44%
+        unit: '% less delay',
         maxLevel: MAX_SKILL_LEVEL,
         category: 'offensive',
         icon: ICONS.firerate,
