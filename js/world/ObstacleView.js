@@ -15,6 +15,8 @@ import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferG
 import { rng, boundaryRadius } from './obstacles.js';
 import { TextureGenerator } from '../texture-generator.js';
 import { groundH } from './terrain.js';
+import { upLit } from './upLit.js';
+import { EdgeArcs } from './EdgeArcs.js';
 
 // under the bloom threshold where the cursor light is brightest (pure white snow lit up glowed)
 const SNOW = new THREE.Color(0xd6dde8);
@@ -84,7 +86,7 @@ function valueNoise3(x, y, z, salt) {
  * gathering on the faces that look up (clusters, hulls and per-point jitter read as potatoes, gems and snowmen).
  */
 function boulderGeo(seed, look = PLAINS_ROCK) {
-    const g = new THREE.IcosahedronGeometry(1, 2);
+    const g = new THREE.IcosahedronGeometry(1, 1); // 80 faces: flat-shaded, a cut stone (180 drew 11k triangles for the canyon's rubble alone)
     const pos = g.attributes.position, v = new THREE.Vector3();
     for (let i = 0; i < pos.count; i++) {
         v.fromBufferAttribute(pos, i);
@@ -117,7 +119,7 @@ function boulderGeo(seed, look = PLAINS_ROCK) {
  * per vertex (grey stone, darker low down, moss on the tops in soft patches). Weathered field stone, rounded.
  */
 function smoothBoulderGeo(seed, look = PLAINS_ROCK) {
-    let g = new THREE.IcosahedronGeometry(1, 3);
+    let g = new THREE.IcosahedronGeometry(1, 3); // 320 faces (180 showed a polygon's outline and triangles in the snow's cap)
     g.deleteAttribute('normal');
     g.deleteAttribute('uv');
     g = mergeVertices(g);
@@ -253,19 +255,27 @@ function pineTier(r, y, h, segs, seed) {
     return g;
 }
 
-function pineGeo() {
+/**
+ * A pine, height 1. `far` for the forest's back rows: three whorls and no trunk (hidden behind the front rows),
+ * 60 triangles to the near one's 122 (the edge drew 374 pines of 180 a frame, three times with the shadows).
+ */
+function pineGeo(far = false, field = false) {
     const bark = new THREE.Color(0x4a3628);
     const needle = new THREE.Color(0x2f5a3e);
     const needleDark = new THREE.Color(0x203f2d);
     const under = new THREE.Color(0x182e22);
     const parts = [];
-    const trunk = new THREE.CylinderGeometry(0.07, 0.13, 0.4, 6);
-    trunk.translate(0, 0.2, 0);
-    parts.push(paint(trunk, () => bark));
-    // five whorls, each smaller and higher, overlapping so no gap shows the trunk from above
-    const tiers = [[1.0, 0.14, 0.26], [0.84, 0.3, 0.24], [0.67, 0.46, 0.22], [0.5, 0.61, 0.2], [0.32, 0.75, 0.25]];
+    if (!far) {
+        const trunk = new THREE.CylinderGeometry(0.07, 0.13, 0.4, 5, 1, true);
+        trunk.translate(0, 0.2, 0);
+        parts.push(paint(trunk, () => bark));
+    }
+    // whorls, each smaller and higher, overlapping so no gap shows the trunk from above
+    const tiers = far ? [[1.0, 0.14, 0.34], [0.72, 0.4, 0.3], [0.4, 0.66, 0.34]]
+        : [[1.0, 0.14, 0.26], [0.84, 0.3, 0.24], [0.67, 0.46, 0.22], [0.5, 0.61, 0.2], [0.32, 0.75, 0.25]];
+    const segN = far ? [5, 5, 5] : field ? [9, 9, 7, 7, 7] : [6, 6, 6, 5, 5]; // (the field's few pines up close keep every bough)
     tiers.forEach(([r, y, h], ti) => {
-        const segs = ti < 2 ? 9 : 7;
+        const segs = segN[ti];
         parts.push(paint(pineTier(r, y, h, segs, 40 + ti), (x, yy, z, ny) => {
             if (ny < 0) return under;
             // Snow lies on the boughs' tops toward the trunk, in clumps; the tips and the shaded side stay green
@@ -276,6 +286,12 @@ function pineGeo() {
         }));
     });
     return mergeGeometries(parts);
+}
+
+/** A pine's shadow stand-in, height 1: two whorls of five boughs, 40 triangles (drawn into the shadow maps only). */
+function pineShadowGeo() {
+    const dark = new THREE.Color(0x203f2d);
+    return mergeGeometries([pineTier(1.0, 0.14, 0.4, 5, 40), pineTier(0.62, 0.46, 0.5, 5, 41)].map(g => paint(g, () => dark))); // (painted: the attributes its material expects)
 }
 
 /**
@@ -360,17 +376,17 @@ function mesaGeo(seed) {
  * alternate in and out, so the ribs catch the light in stripes.
  */
 function ribbed(radius, y0, y1) {
-    const g = new THREE.CylinderGeometry(radius, radius * 1.05, y1 - y0, 16, 1, true); // one band: the ribs run its height
+    const g = new THREE.CylinderGeometry(radius, radius * 1.05, y1 - y0, 12, 1, true); // one band: the ribs run its height
     const pos = g.attributes.position;
     for (let i = 0; i < pos.count; i++) {
         const a = Math.atan2(pos.getZ(i), pos.getX(i));
-        const k = Math.round((a / (Math.PI * 2)) * 16);
+        const k = Math.round((a / (Math.PI * 2)) * 12);
         const rib = (k & 1) ? 0.76 : 1; // deep grooves: at 0.9 the ribs didn't show
         pos.setX(i, pos.getX(i) * rib);
         pos.setZ(i, pos.getZ(i) * rib);
     }
     g.translate(0, (y0 + y1) / 2, 0);
-    const dome = new THREE.SphereGeometry(radius, 16, 3, 0, Math.PI * 2, 0, Math.PI / 2);
+    const dome = new THREE.SphereGeometry(radius, 12, 2, 0, Math.PI * 2, 0, Math.PI / 2);
     dome.translate(0, y1, 0);
     return mergeGeometries([g.toNonIndexed(), dome.toNonIndexed()]);
 }
@@ -385,7 +401,7 @@ function cactusGeo() {
     const light = new THREE.Color(0x5f9447);
     const groove = new THREE.Color(0x355c2c);
     const ribs = (x, y, z) => {
-        const k = Math.round((Math.atan2(z, x) / (Math.PI * 2)) * 32);
+        const k = Math.round((Math.atan2(z, x) / (Math.PI * 2)) * 24);
         if (k & 1) return groove; // between ribs
         return x > 0 ? light : green;
     };
@@ -393,11 +409,11 @@ function cactusGeo() {
     const plain = () => green;
     // arms reaching well out and rising most of the way up the trunk (short stubs read as a plain post)
     for (const [side, y0, h] of [[1, 0.34, 0.42], [-1, 0.46, 0.32]]) {
-        const out = new THREE.CylinderGeometry(0.066, 0.074, 0.2, 8, 1, true);
+        const out = new THREE.CylinderGeometry(0.066, 0.074, 0.2, 6, 1, true);
         out.rotateZ(side * Math.PI / 2);
         out.translate(side * 0.18, y0, 0);
         parts.push(paint(out, plain));
-        const elbow = new THREE.SphereGeometry(0.068, 8, 4);
+        const elbow = new THREE.SphereGeometry(0.068, 6, 3);
         elbow.translate(side * 0.27, y0, 0);
         parts.push(paint(elbow, plain));
         const up = paint(ribbed(0.068, y0, y0 + h), ribs);
@@ -505,7 +521,7 @@ function bareShrubGeo(seed) {
             for (let k = 0; k < 2; k++) twig(tx, ty, tz, len * (0.55 + rand() * 0.2), r * 0.6, tilt + (k ? 0.5 : -0.5) + (rand() - 0.5) * 0.3, yaw + (rand() - 0.5) * 1.2, depth - 1);
         }
     };
-    for (let i = 0; i < 5; i++) twig((rand() - 0.5) * 0.15, 0, (rand() - 0.5) * 0.15, 0.4 + rand() * 0.2, 0.045, 0.2 + rand() * 0.35, (i / 5) * Math.PI * 2 + rand(), 2);
+    for (let i = 0; i < 4; i++) twig((rand() - 0.5) * 0.15, 0, (rand() - 0.5) * 0.15, 0.4 + rand() * 0.2, 0.045, 0.2 + rand() * 0.35, (i / 4) * Math.PI * 2 + rand(), 2);
     return mergeGeometries(parts);
 }
 
@@ -513,7 +529,7 @@ function bareShrubGeo(seed) {
 function snowLogGeo() {
     const bark = new THREE.Color(0x4a3628), barkDark = new THREE.Color(0x33261c), ring = new THREE.Color(0xa88a66);
     const parts = [];
-    const body = new THREE.CylinderGeometry(0.22, 0.25, 2, 10, 6);
+    const body = new THREE.CylinderGeometry(0.22, 0.25, 2, 8, 2);
     body.rotateZ(Math.PI / 2);
     body.translate(0, 0.1, 0); // sunk: the snow has risen round it
     parts.push(paint(body, (x, y, z, ny) => {
@@ -522,7 +538,7 @@ function snowLogGeo() {
         return ny > 0.45 + lip ? SNOW : (hash3(x * 3, y, z) < 0.4 ? barkDark : bark);
     }));
     for (const side of [-1, 1]) { // drifts banked against it, low and long
-        const drift = new THREE.SphereGeometry(1, 12, 4, 0, Math.PI * 2, 0, Math.PI / 2);
+        const drift = new THREE.SphereGeometry(1, 10, 3, 0, Math.PI * 2, 0, Math.PI / 2);
         drift.scale(0.85, 0.13, 0.3);
         drift.translate(side * 0.06, 0, side * 0.2);
         parts.push(paint(drift, heaped(0.1)));
@@ -565,7 +581,7 @@ function tracksGeo(seed) {
         wob += (rand() - 0.5) * 0.12;
         const x = -1 + i * (2 / 11), z = wob + (i % 2 ? 0.07 : -0.07);
         for (const dz of [-0.018, 0.018]) { // a hare's hind feet land side by side
-            const print = new THREE.CircleGeometry(0.022, 6);
+            const print = new THREE.CircleGeometry(0.022, 4);
             print.rotateX(-Math.PI / 2);
             print.scale(1.6, 1, 1);
             print.translate(x, 0.02, z + dz);
@@ -674,7 +690,7 @@ function reedGeo(seed, heads = 0) {
     const parts = [];
     for (let i = 0; i < 9; i++) {
         const a = (i / 9) * Math.PI * 2 + rand() * 0.6, d = rand() * 0.05, len = 0.5 + rand() * 0.5, w = 0.08 + rand() * 0.05;
-        const tilt = 0.05 + rand() * 0.16, /* a narrow upright fan (wider read as an agave) */ bend = 0.12 + rand() * 0.45, SEG = 6; // stiff straps from a basal fan (drooping blades read as grass)
+        const tilt = 0.05 + rand() * 0.16, /* a narrow upright fan (wider read as an agave) */ bend = 0.12 + rand() * 0.45, SEG = 4; // stiff straps from a basal fan (drooping blades read as grass)
         const pos = [], idx = [];
         let x = 0, y = 0;
         for (let k = 0; k <= SEG; k++) {
@@ -682,7 +698,7 @@ function reedGeo(seed, heads = 0) {
             pos.push(x, y, -half, x, y, half);
             const ang = tilt + bend * t * t * t, step = len / SEG;
             x += Math.sin(ang) * step; y += Math.cos(ang) * step;
-            if (k < SEG) { const b = k * 2; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2, b, b + 2, b + 1, b + 1, b + 2, b + 3); } // both windings, front-facing: a DoubleSide material turns the up normals down on the back, black
+            if (k < SEG) { const b = k * 2; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); } // one winding: upLit draws both sides
         }
         const leaf = new THREE.BufferGeometry();
         leaf.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -722,7 +738,7 @@ function pebbleGeo(color) {
 
 /** A drift heaped over something: a low hump that swells out of the snow with no edge (a hemisphere's rim read as a plate), and on some a dark stone showing at one side. */
 function moundGeo(seed, stone = false) {
-    const g = new THREE.RingGeometry(0.02, 1, 18, 6);
+    const g = new THREE.RingGeometry(0.02, 1, 14, 4);
     g.rotateX(-Math.PI / 2);
     const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) {
@@ -769,7 +785,7 @@ function bonesGeo(variant) {
     const hole = new THREE.Color(0x3a2e24);
     const parts = [];
     const tint = (g, c = bone) => paint(g, (x, y, z, ny) => (ny < -0.5 ? shade : c));
-    const tube = (pts, r, segs = 5) => tint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), segs, r, 4, false)); // four sides: it is a few pixels across
+    const tube = (pts, r, segs = 5) => tint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), segs, r, 3, false)); // three sides: it is a few pixels across
     const ball = (x, y, z, r, c = bone) => {
         const b = new THREE.SphereGeometry(r, 5, 3);
         b.translate(x, y, z);
@@ -830,7 +846,7 @@ function bonesGeo(variant) {
         for (let i = 1; i < 7; i++) {
             const [x, y] = sp[i], k = 1.05 - (i - 1) * 0.1;
             for (const side of [-1, 1]) {
-                parts.push(tube([[x, y, 0], [x - 0.02, y + 0.24 * k, side * 0.2 * k], [x - 0.1, y + 0.32 * k, side * 0.46 * k], [x - 0.22, 0.12 * k, side * 0.66 * k], [x - 0.3, -0.06, side * 0.72 * k]], 0.055, 5));
+                parts.push(tube([[x, y, 0], [x - 0.02, y + 0.24 * k, side * 0.2 * k], [x - 0.1, y + 0.32 * k, side * 0.46 * k], [x - 0.22, 0.12 * k, side * 0.66 * k], [x - 0.3, -0.06, side * 0.72 * k]], 0.055, 4));
             }
         }
         // the pelvis: two broad wings across the spine near the tail
@@ -1276,19 +1292,25 @@ function edgeBand(b, offs, at) {
             uv[k * 2] = (x + 5000) / 10000; uv[k * 2 + 1] = (5000 - z) / 10000;
         }
     }
-    const idx = new (n * rows > 65535 ? Uint32Array : Uint16Array)((rows - 1) * n * 6);
-    for (let j = 0, t = 0; j < rows - 1; j++) {
-        for (let i = 0; i < n; i++, t += 6) {
+    // column by column round the ring, and the ring twice over, so any run of columns (one wrapping past the
+    // last sample too) is one draw range: BandArcs draws only the run in view
+    const per = (rows - 1) * 6;
+    const idx = new (n * rows > 65535 ? Uint32Array : Uint16Array)(n * per * 2);
+    for (let i = 0, t = 0; i < n; i++) {
+        for (let j = 0; j < rows - 1; j++, t += 6) {
             const a = j * n + i, bb = j * n + (i + 1) % n, cc = a + n, d = bb + n;
             idx[t] = a; idx[t + 1] = bb; idx[t + 2] = cc; idx[t + 3] = bb; idx[t + 4] = d; idx[t + 5] = cc;
         }
     }
+    idx.copyWithin(n * per, 0, n * per);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('color', new THREE.BufferAttribute(col, 4));
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     g.setIndex(new THREE.BufferAttribute(idx, 1));
-    g.computeVertexNormals();
+    g.computeVertexNormals(); // (each face counted twice: the same normals)
+    g.setDrawRange(0, n * per);
+    g.userData.band = { cols: n, per, near: offs.filter(o => o < 1000).length }; // (the far flat row out to the horizon left out of the arcs' bounds: it made every arc's sphere huge)
     return g;
 }
 
@@ -1311,38 +1333,51 @@ function groundSkin(biomeId, extra = {}) {
 const lapTime = { value: 0 };
 
 /**
- * An edge mesh's arcs, culled by the camera's view: the instances of the arcs in view packed to the front and
- * drawn as one (`count`), written again only when the set in view changes. The shadow passes draw the same.
+ * The same for a band round the edge (edgeBand): its columns in SECTORS arcs, and only the run of arcs in view
+ * drawn, as one draw range (a band is a whole ring: drawn whole, and again into each shadow map, wherever the
+ * camera looked). `margin` widens an arc's bounds by a caster's shadow.
  */
-class EdgeArcs {
-    constructor(inst, arcs) {
-        this.inst = inst;
-        this.arcs = arcs;
-        this.matrices = inst.instanceMatrix.array.slice();
-        this.colors = inst.instanceColor ? inst.instanceColor.array.slice() : null;
+class BandArcs {
+    constructor(mesh, margin) {
+        const g = mesh.geometry, { cols, per } = g.userData.band, pos = g.attributes.position;
+        this.mesh = mesh;
+        this.per = per;
+        this.step = cols / 32;
+        const rows = g.userData.band.near, v = new THREE.Vector3();
+        this.spheres = Array.from({ length: 32 }, (_, k) => {
+            const box = new THREE.Box3();
+            for (let i = k * this.step; i <= (k + 1) * this.step; i++) {
+                for (let j = 0; j < rows; j++) box.expandByPoint(v.fromBufferAttribute(pos, j * cols + (i % cols)));
+            }
+            const s = box.getBoundingSphere(new THREE.Sphere());
+            s.radius += margin;
+            return s;
+        });
         this.shown = '';
     }
 
     cull(frustum) {
         let key = '';
-        for (const a of this.arcs) key += frustum.intersectsSphere(a.sphere) ? '1' : '0';
+        for (const s of this.spheres) key += frustum.intersectsSphere(s) ? '1' : '0';
         if (key === this.shown) return;
         this.shown = key;
-        const im = this.inst.instanceMatrix, ic = this.inst.instanceColor;
-        let n = 0;
-        this.arcs.forEach((a, i) => {
-            if (key[i] !== '1') return;
-            im.array.set(this.matrices.subarray(a.start * 16, (a.start + a.count) * 16), n * 16);
-            if (ic) ic.array.set(this.colors.subarray(a.start * 3, (a.start + a.count) * 3), n * 3);
-            n += a.count;
-        });
-        this.inst.count = n;
-        this.inst.visible = n > 0; // an empty instanced mesh still costs a draw
-        im.needsUpdate = true;
-        if (ic) ic.needsUpdate = true;
+        const N = key.length;
+        if (!key.includes('1')) { this.mesh.visible = false; return; }
+        this.mesh.visible = true;
+        // the longest run of arcs out of view (round the ring) is left out; all the rest drawn
+        let best = 0, bestEnd = -1, run = 0;
+        for (let k = 0; k < N * 2; k++) {
+            if (key[k % N] === '0') { run++; if (run > best && run <= N) { best = run; bestEnd = k; } } else run = 0;
+        }
+        const from = best ? (bestEnd + 1) % N : 0, count = N - best;
+        this.mesh.geometry.setDrawRange(from * this.step * this.per, count * this.step * this.per);
     }
 }
 const edgeFrustum = new THREE.Frustum(), edgeViewProj = new THREE.Matrix4();
+
+/** The field's props are culled in square cells of PROP_CELL units (EdgeArcs does the packing). */
+const PROP_CELL = 500;
+const propCell = (it) => Math.floor(it.y / PROP_CELL + 4) * 64 + Math.floor(it.x / PROP_CELL + 4);
 
 function edgeMeshes(biomeId, b) {
     const rough = () => cutAway(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, flatShading: true }));
@@ -1356,15 +1391,16 @@ function edgeMeshes(biomeId, b) {
         me.receiveShadow = true;
         me.frustumCulled = false;
         me.renderOrder = order;
-        me.userData = { kind: 'edge' };
+        me.userData = { kind: 'edge', part: 'band' }; // (part: the lab's parts names each piece of the edge)
+        if (geo.userData.band) me.userData.arcs = new BandArcs(me, shadow ? 300 : 0);
         out.push(me);
         return me;
     };
-    // Instances scattered along the edge: `place(th)` -> [radialOffset, y, sx, sy, sz]. Kept in 16 arcs, all
+    // Instances scattered along the edge: `place(th)` -> [radialOffset, y, sx, sy, sz]. Kept in 32 arcs, all
     // in one mesh a kind: each drawn frame the arcs in view are packed to the front of its instances (EdgeArcs)
     // and the rest aren't drawn (one mesh round the whole edge drew every tree every frame, and again into the
     // shadow map; a mesh an arc cost a draw an arc, 26 draws for the lake's edge in view).
-    const SECTORS = 16;
+    const SECTORS = 32;
     // 1 on the camera's side of the field (south, toward the bottom of the screen), 0 elsewhere: there the
     // edge stands between the camera and a player near it, so it stays low (full-height cliffs and pines
     // there covered the bottom half of the screen)
@@ -1403,11 +1439,28 @@ function edgeMeshes(biomeId, b) {
             arc.sphere = arc.box.getBoundingSphere(new THREE.Sphere());
             arc.sphere.radius += arc.reach + (shadow ? 300 : 0);
         }
-        inst.castShadow = shadow;
+        // `shadow` a geometry: this one casts nothing, and a stand-in of that shape at the same places throws its
+        // shadow: drawn in the shadow passes only (its count is 0 but inside them: three's shadow pass draws what
+        // the camera's layers see, so a layer of its own was drawn nowhere)
+        const standIn = shadow && shadow.isBufferGeometry ? shadow : null;
+        inst.castShadow = !!shadow && !standIn;
         inst.receiveShadow = true;
         inst.frustumCulled = false; // EdgeArcs culls it by arc
-        inst.userData = { kind: 'edge', arcs: new EdgeArcs(inst, arcs) };
+        const partOf = (g) => [...edgeCache].find(([, v]) => v === g)?.[0] || 'scatter';
+        inst.userData = { kind: 'edge', part: partOf(geo), arcs: new EdgeArcs(inst, arcs) };
         out.push(inst);
+        if (standIn) {
+            const sh = new THREE.InstancedMesh(standIn, mat, items.length);
+            sh.instanceMatrix.array.set(inst.instanceMatrix.array);
+            sh.castShadow = true;
+            sh.frustumCulled = false;
+            const shArcs = new EdgeArcs(sh, arcs), cull = shArcs.cull.bind(shArcs);
+            shArcs.cull = (frustum) => { cull(frustum); sh.count = 0; };
+            sh.onBeforeShadow = () => { sh.count = shArcs.n; };
+            sh.onAfterShadow = () => { sh.count = 0; };
+            sh.userData = { kind: 'edge', part: partOf(standIn) + ':shadow', shared: true, arcs: shArcs };
+            out.push(sh);
+        }
     };
 
     if (biomeId === 'snow') {
@@ -1417,17 +1470,23 @@ function edgeMeshes(biomeId, b) {
         // from 110 inside buried a player's feet in it. Its rows wander outward only, for the same reason.
         const offs = [-24, 0, 45, 90, 150, 230, 6000], hs = [0, 6, 28, 46, 44, 40, 40];
         mesh(edgeBand(b, offs, (i, j) => [hs[j] * (1 - 0.4 * nearCam(thAt(i))) + (j > 1 && j < 6 ? (hash3(i * 0.3, j, 2.2) - 0.5) * 10 : 0), 0xffffff, 1, j > 0 && j < 5 ? hash3(i * 0.17, j, 4.4) * 40 : 0]), groundSkin('snow'), { shadow: true });
-        // five rows deep, all in one set of arcs (a set a row drew five times the meshes)
+        // five rows deep: the front two whole pines, the back three lighter ones. Only the front row throws
+        // shadows, through a stand-in of 40 triangles each (a light inside the field throws the pines' shadows
+        // outward, onto the pines behind: whole pines in every row cast 40k triangles a frame into the maps)
         const rows = [55, 125, 195, 265, 335];
         const per = rows.map((off, ri) => Math.round((2 * Math.PI * 2150) / (68 + ri * 6)));
-        const total = per.reduce((x, y) => x + y, 0);
-        along(edgeKept('pine'), rough(), total, (th) => {
-            let k = rand() * total, ri = 0;
-            while (k > per[ri]) { k -= per[ri]; ri++; }
-            const low = 1 - 0.55 * nearCam(th); // short young pines on the camera's side
-            const h = (105 + ri * 12 + rand() * 45) * low, w = 20 * 2.3 * (0.85 + rand() * 0.35) * (0.6 + 0.4 * low);
-            return [rows[ri] + (rand() - 0.5) * 50, 38 * (1 - 0.4 * nearCam(th)), w, h, w];
-        }, true);
+        const pineMat = rough();
+        for (const [from, to, key] of [[0, 1, 'pine'], [1, 2, 'pine'], [2, 5, 'pineFar']]) {
+            const mine = per.slice(from, to), total = mine.reduce((x, y) => x + y, 0);
+            along(edgeKept(key), pineMat, total, (th) => {
+                let k = rand() * total, ri = 0;
+                while (k > mine[ri]) { k -= mine[ri]; ri++; }
+                ri += from;
+                const low = 1 - 0.55 * nearCam(th); // short young pines on the camera's side
+                const h = (105 + ri * 12 + rand() * 45) * low, w = 20 * 2.3 * (0.85 + rand() * 0.35) * (0.6 + 0.4 * low);
+                return [rows[ri] + (rand() - 0.5) * 50, 38 * (1 - 0.4 * nearCam(th)), w, h, w];
+            }, from === 0 ? edgeKept('pineShadow') : false);
+        }
     } else if (biomeId === 'desert') {
         // The canyon's wall: sandstone in level strata, each a ledge that juts or recedes slowly along the wall
         // (rows shaken per vertex and flat-shaded read as crumpled cardboard), smooth-shaded, up to the
@@ -1535,7 +1594,7 @@ ${shader.fragmentShader}`.replace(
         // (no cut-away fill: with normals up they are lit as the ground is, and the fill kept them showing in the dark)
         let stand = 1;
         const reedsFrom = out.length;
-        const reedMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+        const reedMat = upLit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 }));
         const reedPlace = () => {
             // in the water only (it starts 16 in from the edge), feet under its surface; tallest mid-stand
             const h = (40 + rand() * 14) * stand, w = 24 + rand() * 12; /* the user: "Shrink them": above the water, heads at about 3/4 of a player (54) */
@@ -1566,7 +1625,7 @@ ${shader.fragmentShader}`.replace(
             // the reflection lies out past the reeds towards the camera
             const arcs = reeds.userData.arcs.arcs.map(a => ({ ...a, sphere: a.sphere.clone() }));
             for (const a of arcs) a.sphere.radius += 120;
-            refl.userData = { kind: 'edge', shared: true, reflection: true, arcs: new EdgeArcs(refl, arcs) };
+            refl.userData = { kind: 'edge', part: 'reflection', shared: true, reflection: true, arcs: new EdgeArcs(refl, arcs) };
             out.push(refl);
         }
         out[out.length - 1].userData.ownsReflection = true; // frees the shared material and its edge texture
@@ -1586,7 +1645,7 @@ function reflectionMaterial(b) {
     radii.magFilter = radii.minFilter = THREE.NearestFilter; // a float texture with mipmap filtering and none made reads 0: every reflection kept, on land too
     radii.generateMipmaps = false;
     radii.needsUpdate = true;
-    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, color: 0xb8c4c8, transparent: true, opacity: 0.45, depthWrite: false });
+    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, color: 0xb8c4c8, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }); // (the reeds are one winding; and one pass: three draws a see-through two-sided material twice, backs then fronts)
     mat.userData.extraTex = radii;
     mat.onBeforeCompile = (shader) => {
         shader.uniforms.uWater = { value: 1.4 };
@@ -1660,7 +1719,7 @@ function kinds(biomeId) {
 const edgeCache = new Map();
 const edgeMakers = {
     shore: shoreTexture, ripple: rippleTexture, stones: () => pebbleGeo(0x48443e),
-    reeds: () => reedGeo(9, 0), reedsInFlower: () => reedGeo(11, 1), pine: pineGeo, rubble: () => boulderGeo(26, RED_ROCK),
+    reeds: () => reedGeo(9, 0), reedsInFlower: () => reedGeo(11, 1), pine: () => pineGeo(), pineFar: () => pineGeo(true), pineShadow: pineShadowGeo, rubble: () => boulderGeo(26, RED_ROCK),
 };
 function edgeKept(key) {
     let v = edgeCache.get(key);
@@ -1696,14 +1755,14 @@ function* kindSteps(biomeId) {
     if (biomeId === 'snow') {
         out.boulder = { geos: [smoothBoulderGeo(11, SNOW_ROCK), smoothBoulderGeo(12, SNOW_ROCK), smoothBoulderGeo(13, SNOW_ROCK)], mat: rough({ flatShading: false, roughness: 0.85 }), solid: true, place: s => [s.r, s.r, s.r] }; // smooth, as the plains' (faceted read as triangulated)
         yield;
-        out.pine = { geos: [pineGeo()], mat: rough(), solid: true, place: s => [s.r * 2.3, s.h, s.r * 2.3] };
+        out.pine = { geos: [pineGeo(false, true)], mat: rough(), solid: true, place: s => [s.r * 2.3, s.h, s.r * 2.3] };
         yield;
         out.mound = { geos: [moundGeo(1), moundGeo(2, true), moundGeo(3, true)], mat: plain({ flatShading: false }), place: d => [28 * d.s, 28 * d.s, 22 * d.s] };
         yield;
         out.shard = { geos: [shardGeo()], mat: plain({ roughness: 0.3 }), place: d => [18 * d.s, 15 * d.s, 18 * d.s] };
         yield;
         // what pokes through and lies under the snow (trees and rocks alone were boring)
-        out.drygrass = { geos: [deadGrassGeo(3), deadGrassGeo(4)], mat: plain({ flatShading: false, side: THREE.DoubleSide }), /* its normals all point up: lit as the ground, both sides */ place: d => [30 * d.s, 30 * d.s, 30 * d.s] };
+        out.drygrass = { geos: [deadGrassGeo(3), deadGrassGeo(4)], mat: upLit(plain({ flatShading: false })), /* its normals all point up: lit as the ground, both sides */ place: d => [30 * d.s, 30 * d.s, 30 * d.s] };
         yield;
         out.shrub = { geos: [bareShrubGeo(5), bareShrubGeo(6)], mat: plain(), place: d => [40 * d.s, 40 * d.s, 40 * d.s] };
         yield;
@@ -1779,6 +1838,11 @@ export class ObstacleView {
                 const mine = items.filter(it => (def.pick ? def.pick(it) : (items.indexOf(it) % def.geos.length)) === gi);
                 if (!mine.length) { if (!def.cached) geo.dispose(); return; }
                 const mesh = new THREE.InstancedMesh(geo, def.mat, mine.length);
+                // each cell's instances together, so the cells in view can be packed to the front and the rest
+                // left undrawn (PropCells); `items` keeps this order, an item's index its instance's
+                mine.sort((a, b) => propCell(a) - propCell(b));
+                if (!geo.boundingSphere) geo.computeBoundingSphere();
+                const cells = [];
                 mine.forEach((it, i) => {
                     q.setFromAxisAngle(up, it.rot || 0);
                     if (isZone) { p.set(it.x, 0.6 + groundH(it.x, it.y), it.y); sc.set(it.r, 1, it.r); }
@@ -1787,14 +1851,27 @@ export class ObstacleView {
                     mesh.setMatrixAt(i, m);
                     const v = 0.9 + shade() * 0.2;
                     mesh.setColorAt(i, col.setRGB(v, v, v));
+                    const c = propCell(it);
+                    let cell = cells[cells.length - 1];
+                    if (!cell || cell.cell !== c) cells.push(cell = { cell: c, start: i, count: 0, box: new THREE.Box3(), reach: 0 });
+                    cell.count++;
+                    cell.box.expandByPoint(p);
+                    cell.reach = Math.max(cell.reach, geo.boundingSphere.radius * Math.max(sc.x, sc.y, sc.z));
                 });
                 mesh.instanceMatrix.needsUpdate = true;
                 if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
                 mesh.computeBoundingSphere();
                 mesh.castShadow = !!def.solid;
                 mesh.receiveShadow = true;
-                mesh.frustumCulled = false; // spans the field; per-instance culling isn't worth it at these counts
-                mesh.userData = { kind: def.kind, items: mine, cached: !!def.cached }; // the lab's look checks find a prop's instance here
+                // culled by cell to the camera's view (a cell's bounds grown by its props' size, and for casters by
+                // the reach of their shadows into view): drawing every prop on the field cost most of the scene's
+                // triangles, again in each shadow pass
+                for (const cell of cells) {
+                    cell.sphere = cell.box.getBoundingSphere(new THREE.Sphere());
+                    cell.sphere.radius += cell.reach + (mesh.castShadow ? 300 : 0);
+                }
+                mesh.frustumCulled = false;
+                mesh.userData = { kind: def.kind, items: mine, cached: !!def.cached, arcs: new EdgeArcs(mesh, cells) }; // the lab's look checks find a prop's instance here
                 this.group.add(mesh);
             });
         };

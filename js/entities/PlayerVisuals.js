@@ -4,6 +4,16 @@ import {
 } from '../constants.js';
 import { PlayerMeshFactory } from './PlayerMeshFactory.js';
 import { groundH } from '../world/terrain.js';
+import { BUILDS, newPose, idlePose, walkPose, aimArm, blendPose, advancePhase, lyingPose } from './FigureRig.js';
+import { TORSO_Y } from './PlayerMeshFactory.js';
+import { setFigureUniforms } from './EnemyFigure.js';
+
+/** The ms one game tick lasts (update()'s 144-a-second baseline). */
+const TICK_MS = 1000 / 144;
+
+/** Downed: on its back, arms flung overhead, legs out straight. */
+// downed: on its back, arms and legs laid out loose on the ground (as a fallen enemy lies)
+const DOWNED_POSE = Object.assign(lyingPose(newPose(), 0, -1, 0.15, false), { lKnee: 0.12, rKnee: 0.2, drop: 0 });
 
 // the Polar Vortex shards' matrices, written each frame
 const shardMat = new THREE.Matrix4(), shardPos = new THREE.Vector3(), shardRot = new THREE.Quaternion(), shardScale = new THREE.Vector3(), shardUp = new THREE.Vector3(0, 1, 0);
@@ -39,12 +49,16 @@ export class PlayerVisuals {
     // Animation parts
     this.torso = null;
     this.head = null;
-    this.leftArm = null;
-    this.rightArm = null;
-    this.leftLeg = null;
-    this.rightLeg = null;
-    this.rightLeg = null;
+    this.legs = null;   // the legs' mesh (a slow tints it alone)
+    this.figure = null; // the figure's pose uniforms (EnemyFigure.js figureUniforms)
     this.gun = null;
+    // the figure's pose this frame, and what it's eased from (FigureRig.js)
+    this.pose = newPose();
+    this._still = newPose();
+    this._walk = newPose();
+    this.animPhase = 0;
+    this.moveBlend = 0;
+    this.legOffset = 0;
     this.secondGun = null;
 
     // Animation Transitions
@@ -224,148 +238,52 @@ export class PlayerVisuals {
     // This ensures Head and Arms always face the cursor smoothly.
     this.mesh.rotation.y = -this.player.angle + Math.PI / 2;
 
-    // 2. ROTATE LEGS TO MOVEMENT (Independent "Strafing" footwork)
+    // 2. TURN THE LEGS TO THE WAY IT MOVES (the body keeps facing the aim)
     const speed = Math.sqrt(this.player.vx * this.player.vx + this.player.vy * this.player.vy);
     const isMoving = speed > 0.1;
-
-    let legOffset = 0;
     if (isMoving) {
-      // Movement angle (Snapped to 45 deg via WASD)
-      const moveAngle = Math.atan2(this.player.vy, this.player.vx);
-
-      // Calculate leg rotation relative to torso (which faces aim direction)
-      // GlobalLegRotation (-Move + PI/2) = GlobalTorsoRotation (-Aim + PI/2) + LocalRotation
-      // LocalRotation = this.player.angle - moveAngle
-
-      legOffset = this.player.angle - moveAngle;
-
-      // Normalize to -PI..PI
-      legOffset = Math.atan2(Math.sin(legOffset), Math.cos(legOffset));
+      // leg turn relative to the torso, which faces the aim, -PI..PI
+      const legOffset = this.player.angle - Math.atan2(this.player.vy, this.player.vx);
+      this.legOffset = Math.atan2(Math.sin(legOffset), Math.cos(legOffset));
     }
 
-    // Apply Snap-Counter-Rotation to Legs
-    // If YXZ order is set (which it is), this rotates the "hips" before swinging the legs.
-    if (this.leftLeg) this.leftLeg.rotation.y = legOffset;
-    if (this.rightLeg) this.rightLeg.rotation.y = legOffset;
-
-    // Reset Arm Twists (Arms now naturally face forward/aim via Torso)
-    if (this.head) this.head.rotation.y = 0;
-    if (this.leftArm) this.leftArm.rotation.y = 0;
-    if (this.rightArm) this.rightArm.rotation.y = 0;
-
-    // Initialize this.animTime in constructor if not already done
-    if (this.animTime === undefined) this.animTime = 0;
-
-    // Accumulate proper time delta (scaled by movement speed relative to base speed)
-    // Adjust animation speed based on movement vs idle state
-    if (isMoving) {
-      // Scale animation speed by movement intensity
-      // 0.015 is the base time factor
-      this.animTime += dt * 0.015 * (speed / this.player.speed);
-    } else {
-      // Slower breathing animation for idle state
-      this.animTime += dt * 0.002;
-    }
-
+    // 3. POSE THE FIGURE (FigureRig.js): the walk's phase goes by the ground
+    // covered, so a planted foot holds still; easing between standing and walking
+    const gait = BUILDS.player.gait;
+    // per tick of game time, the ice's slide included (Player.update)
+    const perTick = Math.hypot(this.player.slideVx || 0, this.player.slideVy || 0);
+    if (isMoving) this.animPhase = advancePhase(this.animPhase, perTick * dt / TICK_MS, dt / 1000, BUILDS.player.scale, gait);
+    this.moveBlend = Math.max(0, Math.min(1, this.moveBlend + (isMoving ? 1 : -1) * dt / 140));
+    // the shield's pulse and the idle's breathing
+    this.animTime += dt * 0.002;
     const time = this.animTime;
 
-    // Default Pose
-    let lLegRot = 0;
-    let rLegRot = 0;
-    let lArmRot = 0;
-    // Right Arm: Point straight forward (Raise arm to horizontal)
-    let rArmRot = -Math.PI / 2;
+    const pose = this.pose;
+    idlePose(this._still, time * 2);
+    const m = this.moveBlend * this.moveBlend * (3 - 2 * this.moveBlend);
+    if (m > 0) blendPose(pose, this._still, walkPose(this._walk, this.animPhase, gait), m);
+    else Object.assign(pose, this._still);
 
-    if (isMoving) {
-      // Run Cycle (Sine waves)
-      lLegRot = Math.sin(time) * 0.8;
-      rLegRot = Math.sin(time + Math.PI) * 0.8;
-
-      // Arms swing opposite to legs
-      lArmRot = Math.sin(time + Math.PI) * 0.6;
-      // Right arm stays mostly steady for aiming, slight bob
-      rArmRot = -Math.PI / 2 + Math.sin(time) * 0.1;
-    } else {
-      // Breathing check
-      // Already incrementing time
-    }
-
-    // --- Dual Wield Logic ---
+    // the right hand holds the gun straight out at the aim, the left too when dual wielding
+    const bob = m * Math.sin(this.animPhase * 2) * 0.05;
+    aimArm(pose, 'r', bob);
     const isDualWielding = this.player.projectileCount > 1;
-    if (this.secondGun) {
-      this.secondGun.visible = isDualWielding;
+    if (this.secondGun) this.secondGun.visible = isDualWielding;
+    if (isDualWielding) aimArm(pose, 'l', -bob);
+
+    // 4. DOWNED: the body falls on its back, arms flung overhead, legs out
+    const targetDown = this.player.isDowned ? 1.0 : 0.0;
+    const step = 0.0016 * dt; // ~0.6-0.7 s to fall or stand
+    if (this.downAnimationProgress < targetDown) {
+      this.downAnimationProgress = Math.min(targetDown, this.downAnimationProgress + step);
+    } else if (this.downAnimationProgress > targetDown) {
+      this.downAnimationProgress = Math.max(targetDown, this.downAnimationProgress - step);
     }
+    const t = this.downAnimationProgress;
+    const easeT = t * t * (3 - 2 * t); // Smoothstep
+    if (t > 0) blendPose(pose, pose, DOWNED_POSE, easeT);
 
-    if (isDualWielding) {
-      // Left Arm aims forward just like Right Arm
-      // We can add a slight phase offset to the bobbing so they are not perfectly synced (more natural)
-      lArmRot = -Math.PI / 2 + Math.sin(time * 0.001 + 0.5) * 0.1;
-
-      // If strictly moving, we might want to override the run swing.
-      // Enforce aiming pose when dual wielding.
-    } else if (!isMoving) {
-      // Idle arm poses (already 0 by default)
-    }
-
-    // Apply Rotations (X axis for forward/backward swing)
-    if (this.leftLeg) this.leftLeg.rotation.x = lLegRot;
-    if (this.rightLeg) this.rightLeg.rotation.x = rLegRot;
-    if (this.leftArm) this.leftArm.rotation.x = lArmRot;
-    if (this.rightArm) this.rightArm.rotation.x = rArmRot;
-
-    // Bobbing torso
-    if (this.torso) {
-      // Calculate Animation Progress
-      const targetDown = this.player.isDowned ? 1.0 : 0.0;
-      const animationSpeed = 0.1; // Speed of falling/standing (approx 10 frames or 0.16s at 60fps? No, 0.1 per frame is fast. Let's use dt.)
-
-      // Move progress towards target
-      // dt is approx 16ms usually. 0.0016 * dt approx 0.025 per frame (~0.6-0.7s duration)
-      const step = 0.0016 * dt;
-      if (this.downAnimationProgress < targetDown) {
-        this.downAnimationProgress = Math.min(targetDown, this.downAnimationProgress + step);
-      } else if (this.downAnimationProgress > targetDown) {
-        this.downAnimationProgress = Math.max(targetDown, this.downAnimationProgress - step);
-      }
-
-      // 0 = Standing, 1 = Downed
-      const t = this.downAnimationProgress;
-      const easeT = t * t * (3 - 2 * t); // Smoothstep
-
-      // Standard Animation Values (Standing)
-      const visibleBounce = isMoving ? Math.abs(Math.sin(time)) * 2 : Math.sin(time) * 0.1;
-      const standY = 40 + visibleBounce;
-      const standRotX = 0;
-
-      // Downed Values
-      const downedY = 5;
-      const downedRotX = -Math.PI / 2;
-
-      // Interpolate Torso
-      this.torso.position.y = standY + (downedY - standY) * easeT;
-      this.torso.rotation.x = standRotX + (downedRotX - standRotX) * easeT;
-
-      // Interpolate Limbs to "Ragdoll" / Flat Interaction
-      if (t > 0) {
-        // Target Limb Rotations for Downed State
-        // Arms back (-PI), Legs straight (0)
-        const deadArmRot = -Math.PI;
-        const deadLegRot = 0;
-
-        // Lerp from current animated value to dead value
-        // Note: lArmRot, etc are calculated above for the current frame's "alive" state.
-        // We act as if the player is still trying to run while falling, which is funny, 
-        // effectively blending from "Run" to "Fall".
-
-        if (this.leftArm) this.leftArm.rotation.x = this.leftArm.rotation.x * (1 - easeT) + deadArmRot * easeT;
-        if (this.rightArm) this.rightArm.rotation.x = this.rightArm.rotation.x * (1 - easeT) + deadArmRot * easeT;
-
-        if (this.leftLeg) this.leftLeg.rotation.x = this.leftLeg.rotation.x * (1 - easeT) + deadLegRot * easeT;
-        if (this.rightLeg) this.rightLeg.rotation.x = this.rightLeg.rotation.x * (1 - easeT) + deadLegRot * easeT;
-      }
-    }
-
-
+    this._applyPose(pose, easeT);
     // Vortex Mesh Position
     if (this.vortexMesh) {
       this.vortexMesh.position.copy(this.mesh.position);
@@ -520,17 +438,8 @@ export class PlayerVisuals {
         if (freezeIntensity <= 0) return false;
         if (isFullyFrozen) return true; // Freeze everything
 
-        // Partial freeze: Only legs
-        // Check if this child is part of the legs hierarchy
-        let parent = child.parent;
-        while (parent) {
-          if (parent === this.leftLeg || parent === this.rightLeg || child === this.leftLeg || child === this.rightLeg) {
-            return true;
-          }
-          if (parent === this.mesh) break; // Optimization
-          parent = parent.parent;
-        }
-        return false;
+        // Partial freeze: only the legs
+        return child === this.legs;
       };
 
       this.mesh.traverse((child) => {
@@ -610,6 +519,18 @@ export class PlayerVisuals {
       } else {
         this.reviveRing.visible = false;
       }
+    }
+  }
+
+  /** Poses the figure (FigureRig.js) on the GPU; `down` 0 standing to 1 lying. */
+  _applyPose(pose, down) {
+    // the legs turn to the way it moves (the body faces the aim), but not lying down
+    if (this.figure) setFigureUniforms(this.figure, pose, BUILDS.player, (this.legOffset || 0) * (1 - down));
+    if (this.torso) {
+      // standing, lowered as far as the legs bend; downed, lying on its back
+      const standY = TORSO_Y - pose.drop;
+      this.torso.position.y = standY + (5 - standY) * down;
+      this.torso.rotation.x = -Math.PI / 2 * down;
     }
   }
 

@@ -222,6 +222,8 @@ Each run takes place in one of three biomes:
 
 Health and damage below are wave-1 values; they scale up every wave. Speeds are compared with your base movement speed.
 
+You and every enemy are jointed toy figures: knees and elbows bend as they walk, Shooters drop to one knee to fire, and the dead crumple to the ground. Each kind keeps its colour, and the Tank is the broad one.
+
 ### Basic Enemy
 - **HP:** 30 | **Contact Damage:** 10 | **Speed:** half yours
 - **XP:** 1 orb

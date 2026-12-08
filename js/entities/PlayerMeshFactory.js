@@ -1,5 +1,11 @@
 import * as THREE from 'three';
 import { POLAR_VORTEX_RADIUS, POLAR_VORTEX_INNER_RADIUS_RATIO } from '../constants.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { BONE, figureParts } from './FigureParts.js';
+import { figureUniforms, skinFigureMaterial } from './EnemyFigure.js';
+
+/** The torso group's height: the figure's waist (its pose lowers it as the legs bend). */
+export const TORSO_Y = 40;
 
 export class PlayerMeshFactory {
     /**
@@ -12,80 +18,66 @@ export class PlayerMeshFactory {
         group.name = 'PlayerGroup';
         const components = {};
 
-        // Stick Figure Materials
-        const skinMat = new THREE.MeshStandardMaterial({ color: color }); // Dynamic Color
-        const headMat = new THREE.MeshStandardMaterial({ color: 0xffcc99 });
+        // The jointed figure (FigureParts.js, the enemies' own), drawn by the
+        // enemies' skinning shader (EnemyFigure.js) from one set of pose
+        // uniforms that PlayerVisuals writes: each limb one smooth tube,
+        // bending through its joints. One mesh per material: the body, the
+        // legs (a slow tints them alone, PlayerVisuals' freeze), the head and
+        // neck, the eyes, each gun. The torso group sits at the waist (the
+        // pose lowers it, a downed player turns it over); the meshes hang in
+        // it at the figure's own origin, the feet.
+        const figure = figureUniforms();
+        components.figure = figure;
+        const skinned = (mat) => skinFigureMaterial(mat, { uniforms: figure });
+        const skinMat = skinned(new THREE.MeshStandardMaterial({ color: color, roughness: 0.3 })); // the player's colour
+        const legMat = skinned(new THREE.MeshStandardMaterial({ color: color, roughness: 0.3 }));
+        const headMat = skinned(new THREE.MeshStandardMaterial({ color: 0xffcc99, roughness: 0.6 }));
+        const eyeMat = skinned(new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 0.4 }));
+        const gunMat = skinned(new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.5 }));
+        // shadows cast in the pose, not the rest pose
+        const depthMat = skinFigureMaterial(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), { uniforms: figure, depth: true });
+        const distanceMat = skinFigureMaterial(new THREE.MeshDistanceMaterial(), { uniforms: figure, depth: true });
+        const LEG_BONES = [BONE.L_THIGH, BONE.L_SHIN, BONE.L_FOOT, BONE.R_THIGH, BONE.R_SHIN, BONE.R_FOOT];
+        const roleOf = (role, bone) => role === 'body' && LEG_BONES.includes(bone) ? 'legs' : role;
+        const mats = { body: skinMat, legs: legMat, skin: headMat, eye: eyeMat, gun: gunMat, gun2: gunMat };
 
-        // --- Torso ---
-        const torsoGeo = new THREE.BoxGeometry(4, 25, 4);
-        const torso = new THREE.Mesh(torsoGeo, skinMat);
-        torso.position.y = 40;
-        torso.castShadow = true;
+        const torso = new THREE.Group();
+        torso.name = 'torso';
+        torso.position.y = TORSO_Y;
         group.add(torso);
         components.torso = torso;
 
-        // --- Head ---
-        const headGeo = new THREE.SphereGeometry(8, 16, 16);
-        const head = new THREE.Mesh(headGeo, headMat);
-        head.position.y = 15;
-        head.castShadow = true;
-        head.rotation.order = 'YXZ';
-        torso.add(head);
-        components.head = head;
-
-        // --- Eyes ---
-        const eyeGeo = new THREE.SphereGeometry(1.5, 8, 8);
-        const eyeMat = new THREE.MeshStandardMaterial({ color: 0x000000 });
-        const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
-        leftEye.position.set(-3, 2, 7);
-        head.add(leftEye);
-        const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
-        rightEye.position.set(3, 2, 7);
-        head.add(rightEye);
-
-        // --- Limbs Helper ---
-        const createLimb = (w, h, d, x, y, z) => {
-            const geo = new THREE.BoxGeometry(w, h, d);
-            const mesh = new THREE.Mesh(geo, skinMat);
-            const container = new THREE.Group();
-            container.position.set(x, y, z);
-            mesh.position.y = -h / 2;
-            mesh.castShadow = true;
-            container.add(mesh);
-            container.rotation.order = 'YXZ';
-            return container;
-        };
-
-        // --- Arms ---
-        const armLength = 18;
-        components.leftArm = createLimb(3, armLength, 3, -6, 10, 0);
-        torso.add(components.leftArm);
-
-        components.rightArm = createLimb(3, armLength, 3, 6, 10, 0);
-        torso.add(components.rightArm);
-
-        // --- Legs ---
-        const legLength = 28;
-        components.leftLeg = createLimb(3, legLength, 3, -4, -12, 0);
-        torso.add(components.leftLeg);
-
-        components.rightLeg = createLimb(3, legLength, 3, 4, -12, 0);
-        torso.add(components.rightLeg);
-
-        // --- Weapon ---
-        const gunGeo = new THREE.BoxGeometry(4, 4, 15);
-        const gunMat = new THREE.MeshStandardMaterial({ color: 0x333333 });
-        components.gun = new THREE.Mesh(gunGeo, gunMat);
-        components.gun.position.set(2, -armLength, 0);
-        components.gun.rotation.x = Math.PI / 2;
-        components.rightArm.add(components.gun);
-
-        // --- Second Weapon ---
-        components.secondGun = new THREE.Mesh(gunGeo, gunMat);
-        components.secondGun.position.set(-2, -armLength, 0);
-        components.secondGun.rotation.x = Math.PI / 2;
+        const byRole = new Map();
+        for (const { bone, geo, role } of figureParts(2, { secondGun: true })) {
+            if (geo.attributes.uv) geo.deleteAttribute('uv');
+            const n = geo.attributes.position.count;
+            const tag = new Float32Array(n * 4);
+            for (let i = 0; i < n; i++) tag.set([bone, 1, 1, 1], i * 4);
+            geo.setAttribute('aPart', new THREE.BufferAttribute(tag, 4));
+            const r = roleOf(role, bone);
+            if (!byRole.has(r)) byRole.set(r, []);
+            byRole.get(r).push(geo);
+        }
+        const meshes = {};
+        for (const [role, geos] of byRole) {
+            const geo = geos.length > 1 ? mergeGeometries(geos, false) : geos[0];
+            if (geos.length > 1) geos.forEach(g => g.dispose());
+            const mesh = new THREE.Mesh(geo, mats[role]);
+            mesh.name = `figure-${role}`;
+            mesh.position.y = -TORSO_Y;
+            mesh.frustumCulled = false; // its bounds are the rest pose's
+            mesh.castShadow = role !== 'eye';
+            mesh.customDepthMaterial = depthMat;
+            mesh.customDistanceMaterial = distanceMat;
+            torso.add(mesh);
+            meshes[role] = mesh;
+        }
+        components.head = meshes.skin;
+        components.legs = meshes.legs;
+        components.gun = meshes.gun;
+        // the second gun, in the left hand when dual wielding
+        components.secondGun = meshes.gun2;
         components.secondGun.visible = false;
-        components.leftArm.add(components.secondGun);
 
         // --- Lights ---
         components.selfLight = new THREE.PointLight(0xffaa00, 1.0, 400, 2);

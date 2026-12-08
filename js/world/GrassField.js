@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { insideBoundary } from './obstacles.js';
 import { groundH } from './terrain.js';
+import { upLit } from './upLit.js';
+import { EdgeArcs } from './EdgeArcs.js';
 
 /**
  * Real grass on the plains: clumps of curved blades, one per cell of a world grid, standing in a disc round the
@@ -9,12 +11,14 @@ import { groundH } from './terrain.js';
  * Each cell's clump comes from a hash of the cell, so the grass stays put as the disc follows the players; the
  * instances are rewritten only when the players have moved half a cell. Nothing grows under a solid or past
  * the field's edge. Like the cattails, the blades' normals point straight up, so each takes the light of the
- * ground it stands in, and both windings are front-facing (a DoubleSide material turned the backs black).
+ * ground it stands in, and one winding is drawn from both sides by upLit (three's DoubleSide turned the backs black).
  */
 
-const CELL = 14; // world units between clumps
+const CELL = 19; // world units between clumps (14 with 7-9 blades drew 195k triangles a frame)
 const REACH = 500; // the disc's radius: past the light the ground is dark anyway
+const PATCH = 125; // the disc is culled to the camera's view in squares this wide (EdgeArcs)
 const MAX = Math.ceil(Math.PI * (REACH / CELL + 1) ** 2);
+const frustum = new THREE.Frustum(), viewProj = new THREE.Matrix4();
 
 /** Hash of an integer cell and a salt to 0..1. */
 function hash(i, j, salt) {
@@ -31,9 +35,9 @@ function clumpGeo(seed) {
     const greens = [0x5a7a36, 0x688a40, 0x50703a, 0x788a4a, 0x62803a].map(c => new THREE.Color(c)); // (darker than the ground read as stubble)
     const foot = new THREE.Color(0x3a4c28);
     const parts = [];
-    const n = 7 + Math.floor(rand() * 3);
+    const n = 5 + Math.floor(rand() * 3);
     for (let i = 0; i < n; i++) {
-        const a = (i / n) * Math.PI * 2 + rand() * 0.8, len = 0.6 + rand() * 0.45, w = 0.07 + rand() * 0.03;
+        const a = (i / n) * Math.PI * 2 + rand() * 0.8, len = 0.6 + rand() * 0.45, w = 0.1 + rand() * 0.04; // (wider as the clumps grew fewer: the ground showed through)
         const tilt = 0.2 + rand() * 0.35, bend = 0.5 + rand() * 0.6, SEG = 2;
         const pos = [], col = [], idx = [];
         const c = greens[Math.floor(rand() * greens.length)];
@@ -45,7 +49,7 @@ function clumpGeo(seed) {
             col.push(shade.r, shade.g, shade.b, shade.r, shade.g, shade.b);
             const ang = tilt + bend * t * t, step = len / SEG;
             x += Math.sin(ang) * step; y += Math.cos(ang) * step;
-            if (k < SEG) { const b = k * 2; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2, b, b + 2, b + 1, b + 1, b + 2, b + 3); }
+            if (k < SEG) { const b = k * 2; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); } // one winding: upLit draws both sides
         }
         const blade = new THREE.BufferGeometry();
         blade.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -67,6 +71,7 @@ export class GrassField {
     constructor(scene) {
         this.scene = scene;
         this.meshes = [];
+        this.cullers = [];
         this.field = null;
         this.at = null; // the cell the disc was last laid round
     }
@@ -76,7 +81,7 @@ export class GrassField {
         this.clear();
         this.field = field;
         if (biomeId !== 'neutral') return;
-        const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+        const mat = upLit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 }));
         // two clump shapes, half the cells each
         for (const seed of [11, 29]) {
             const mesh = new THREE.InstancedMesh(clumpGeo(seed), mat, MAX);
@@ -97,11 +102,20 @@ export class GrassField {
             m.dispose();
         }
         this.meshes = [];
+        this.cullers = [];
         this.at = null;
     }
 
-    /** Lays the disc round the players' middle when they have moved half a cell. */
-    update(players) {
+    /** Lays the disc round the players' middle when they have moved half a cell, and draws only what the camera sees. */
+    update(players, camera) {
+        this.follow(players);
+        if (!camera || !this.cullers.length) return;
+        camera.updateMatrixWorld();
+        frustum.setFromProjectionMatrix(viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+        for (const c of this.cullers) c.cull(frustum);
+    }
+
+    follow(players) {
         if (!this.meshes.length || !players || !players.length) return;
         let fx = 0, fy = 0, n = 0;
         for (const p of players) { if (!p) continue; fx += p.x + (p.width || 0) / 2; fy += p.y + (p.height || 0) / 2; n++; }
@@ -116,7 +130,7 @@ export class GrassField {
         const solids = this.field ? this.field.solids : [];
         const b = this.field ? this.field.boundary : null;
         const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-        const count = this.meshes.map(() => 0);
+        const laid = this.meshes.map(() => []);
         const ci = Math.round(fx / CELL), cj = Math.round(fy / CELL), r = Math.ceil(REACH / CELL);
         for (let j = cj - r; j <= cj + r; j++) {
             for (let i = ci - r; i <= ci + r; i++) {
@@ -132,12 +146,28 @@ export class GrassField {
                 }
                 if (hidden) continue;
                 const k = hash(i, j, 4) < 0.5 ? 0 : 1, mesh = this.meshes[k];
-                const s = 13 + hash(i, j, 5) * 10, h = s * (0.8 + hash(i, j, 6) * 0.5);
+                const s = 16 + hash(i, j, 5) * 12, /* (a little bigger as the cells grew) */ h = s * (0.8 + hash(i, j, 6) * 0.5);
                 q.setFromAxisAngle(up, hash(i, j, 7) * Math.PI * 2);
                 m4.compose(v.set(x, groundH(x, y), y), q, sc.set(s, h, s));
-                mesh.setMatrixAt(count[k]++, m4);
+                const pi = Math.floor(x / PATCH), pj = Math.floor(y / PATCH);
+                laid[k].push({ patch: pj * 4096 + pi, pi, pj, m: m4.clone() });
             }
         }
-        this.meshes.forEach((m, k) => { m.count = count[k]; m.instanceMatrix.needsUpdate = true; });
+        // each patch's clumps together, then a culler over the patches
+        this.cullers = this.meshes.map((mesh, k) => {
+            const list = laid[k].sort((a, b) => a.patch - b.patch), patches = [];
+            list.forEach((it, i) => {
+                mesh.setMatrixAt(i, it.m);
+                let p = patches[patches.length - 1];
+                if (!p || p.patch !== it.patch) {
+                    const px = (it.pi + 0.5) * PATCH, py = (it.pj + 0.5) * PATCH;
+                    patches.push(p = { patch: it.patch, start: i, count: 0, sphere: new THREE.Sphere(new THREE.Vector3(px, groundH(px, py), py), PATCH * 0.71 + 60) });
+                }
+                p.count++;
+            });
+            mesh.count = list.length;
+            mesh.instanceMatrix.needsUpdate = true;
+            return new EdgeArcs(mesh, patches);
+        });
     }
 }
