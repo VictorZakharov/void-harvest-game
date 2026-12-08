@@ -73,7 +73,7 @@ body.touch #touch-layer.live {
 }
 
 // Full screen, freeze and pause, on the right edge under the minimap
-// (TouchControls.layoutButtons sets their top; a row where a column won't fit above the XP bar)
+// (TouchControls.layoutButtons sets their top; a row where a column won't fit above the screen's foot)
 .touch-buttons {
     position: absolute;
     right: calc(12px + env(safe-area-inset-right, 0px));

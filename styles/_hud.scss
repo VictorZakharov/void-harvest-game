@@ -1,262 +1,362 @@
 // ============================================
-// HUD - Health/XP Bars, Status Effects, Active Skills
+// HUD - Vitals, Status Effects, Active Skills
 // ============================================
+// Built to the owner's HUD design (2026-12-08, a 1344x756 picture): the sizes below are its pixels.
 
 @use 'sass:color';
 @use 'variables' as v;
 
-// Stat Bars (Health & XP)
-.stat-bar {
-    display: flex;
-    align-items: center; // Align label and bar vertically
-    gap: v.$spacing-sm;
-    // Removed solid background
-    padding: v.$spacing-sm;
+// the design's frame lines and their tones
+$hud-line: rgba(140, 200, 215, 0.58);
+$hud-line-dim: rgba(125, 190, 205, 0.3);
+$hud-bracket: rgba(96, 214, 232, 0.85);
+$hud-fill: rgba(8, 16, 22, 0.8);
+$hud-slant: 17deg; // the bars' lean, top left to bottom right
 
-    span {
-        min-width: 25px;
-        font-size: v.$font-size-base;
-        font-weight: 800; // Extra bold
-        text-shadow: 0 0 5px currentColor; // Glow matching text color
-    }
-}
-
-// Hide Legacy Health Bars (Replaced by Overhead UI)
-.stat-bar.health {
-    display: none !important;
-}
-
-// HUD Panels (Split UI)
+// HUD Panels (P1 bottom left, P2 bottom right): skills, status effects, then the vitals at the foot
 .hud-panel {
     position: absolute;
-    bottom: v.$spacing-lg;
+    bottom: 22px;
     display: flex;
     flex-direction: column;
-    gap: 15px; // Space between elements
-    width: 250px;
+    gap: 8px;
+    width: 300px;
     pointer-events: none; // Allow clicks/scroll to pass through to canvas
 
-    // Panel Header (Label + Skills wrapper)
+    // Panel Header (Label + Skills)
     .panel-header {
-        display: contents; // Default: SP style (unwrap children)
+        display: flex;
+        align-items: center;
+        gap: 15px;
+        width: 100%;
     }
 
-    // Panel Labels (P1/P2) - Hidden by default (SP)
+    // Panel Labels (P1/P2): local 2P only
     .panel-label {
         display: none;
-        font-size: 24px;
-        font-weight: 900;
-        text-shadow: 0 0 10px currentColor;
-        margin-bottom: -5px;
-    }
-
-    // Active Skills - Default SP order (Bottom)
-    .active-skills {
-        order: 10;
-        margin-top: auto;
+        font-family: v.$font-ui;
+        font-size: 22px;
+        font-weight: 700;
+        line-height: 1;
     }
 
     &.left {
-        left: v.$spacing-lg;
+        left: 17px;
         align-items: flex-start;
 
         .panel-label {
             color: #44ccff;
         }
 
-        // Cyan for P1
-
-        // P1 Stats align left
-        .stat-bar {
-            flex-direction: row;
-        }
-
-        .status-effects {
-            justify-content: flex-start;
-        }
-
+        .status-effects,
         .active-skills {
             justify-content: flex-start;
-            flex-direction: row;
         }
-
-        // Oldest left
     }
 
     &.right {
-        right: v.$spacing-lg;
+        right: 17px;
         align-items: flex-end;
+
+        .panel-header {
+            justify-content: flex-end;
+        }
 
         .panel-label {
             color: #ffaa44;
-        }
-
-        // Orange for P2
-
-        // P2 Stats align right (reverse row)
-        .stat-bar {
-            flex-direction: row-reverse;
         }
 
         .status-effects {
             justify-content: flex-end;
         }
 
+        // oldest skill on the right
         .active-skills {
-            justify-content: flex-start; // Start of row-reverse is RIGHT
+            justify-content: flex-start;
             flex-direction: row-reverse;
         }
-
-        // Oldest right
     }
 }
 
-// Remove old absolute positioning for bars effectively, as they are now inside panels
-.stat-bar:nth-child(1),
-.stat-bar:nth-child(3) {
-    position: static; // Reset absolute
-    bottom: auto;
-    left: auto;
-    right: auto;
+#ui-overlay.multiplayer .hud-panel {
+    .panel-label {
+        display: block;
+    }
+
+    // each player's vitals in their colour (--player-color, set by ui-hud.js), shaded as the design's teal is
+    .vitals {
+        --hud-accent: var(--player-color);
+        --hp-dark: color-mix(in srgb, var(--player-color) 55%, #04100e);
+        --hp-mid: color-mix(in srgb, var(--player-color) 70%, #04100e);
+        --hp-lit: color-mix(in srgb, var(--player-color) 88%, #04100e);
+        --hud-frame-line: color-mix(in srgb, var(--player-color) 45%, transparent);
+        --hud-badge-line: color-mix(in srgb, var(--player-color) 60%, transparent);
+    }
+
+    .hp-icon {
+        color: color-mix(in srgb, var(--player-color) 45%, #ffffff);
+    }
 }
 
-// SINGLE PLAYER OVERRIDES (Default state)
-// Restore XP bar to the right side
-#ui-overlay:not(.multiplayer) {
-    .hud-panel {
-        .stat-bar.xp {
-            position: fixed;
-            right: v.$spacing-xl;
-            bottom: v.$spacing-xl;
-            width: 400px;
-            flex-direction: row-reverse; // Flip so label is on inside
-            background: none;
-            padding: 0;
+// The vitals: the health bar, then the level badge on the XP bar, each in a leaning frame with a bright bracket
+// at its left (the design's corner lines)
+.vitals {
+    // the design's teal; in local 2P each player's colour (below)
+    --hud-accent: #60d6e8;
+    --hp-dark: #26a58c;
+    --hp-mid: #33c4a5;
+    --hp-lit: #4fe6bf;
+    --hud-frame-line: #{$hud-line};
+    --hud-badge-line: rgba(150, 205, 215, 0.6);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    width: 296px; // the XP frame's far end, leaning, included
+    padding: 6px 0 5px 7px; // room for the brackets
+}
 
-            .bar-container {
-                width: 100%; // Fill available space
-            }
+.hp-frame {
+    position: relative;
+    width: 270px;
+    height: 32px;
+
+    // the frame
+    &::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: $hud-fill;
+        border: 1px solid var(--hud-frame-line);
+        border-radius: 3px;
+        transform: skewX($hud-slant);
+    }
+
+    // its bracket: a short top line turning down the left side, and a dim line on along the top
+    &::after {
+        content: '';
+        position: absolute;
+        left: -8px;
+        top: -6px;
+        width: 76px;
+        height: 40px;
+        background: var(--hud-accent);
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='76' height='40'%3E%3Cpath d='M28 1H6.3L1.2 12.1L15.4 38.4' fill='none' stroke='%23000' stroke-opacity='0.92' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M35 0.75H72.6' fill='none' stroke='%23000' stroke-opacity='0.38' stroke-width='1'/%3E%3C/svg%3E") no-repeat;
+        pointer-events: none;
+    }
+}
+
+.hp-track {
+    position: absolute;
+    left: 6px;
+    right: 6px;
+    top: 6px;
+    bottom: 6px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: rgba(14, 40, 40, 0.65);
+    transform: skewX($hud-slant);
+
+    // the icon and the numbers stand upright in the leaning bar
+    .hp-icon,
+    .hp-text {
+        position: absolute;
+        top: 50%;
+        z-index: 1;
+        transform: translateY(-50%) skewX(-$hud-slant);
+    }
+
+    .hp-icon {
+        left: 11px;
+        width: 19px;
+        height: 20px;
+        color: #52e6d6;
+        filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
+    }
+
+    .hp-text {
+        left: 36px;
+        font-family: v.$font-ui;
+        font-size: 17px;
+        font-weight: 600;
+        line-height: 1;
+        color: #f2fbfa;
+        white-space: nowrap;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+.hp-fill {
+    position: relative;
+    height: 100%;
+    overflow: hidden;
+    background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0.1) 40%, transparent 55%, rgba(0, 0, 0, 0.1) 100%),
+        linear-gradient(90deg, var(--hp-dark) 0%, var(--hp-mid) 35%, var(--hp-lit) 100%);
+    transition: width v.$transition-base;
+
+    // the segments, as the design notches them: a short dark tick down from the top edge and up from the bottom,
+    // every 37 px from past the numbers on (four of them), on the fill only (the empty track stays plain)
+    &::after {
+        content: '';
+        position: absolute;
+        left: 103px;
+        width: 115px; // four ticks, as drawn
+        top: 0;
+        bottom: 0;
+        background: repeating-linear-gradient(90deg, rgba(6, 70, 60, 0.6) 0 1.5px, transparent 1.5px 37px);
+        mask: linear-gradient(180deg, #000 0 26%, transparent 26% 74%, #000 74%);
+        pointer-events: none;
+    }
+}
+
+.lv-row {
+    position: relative;
+    height: 23px;
+    margin-left: 16px;
+
+    // its bracket: down the left of the badge and along under it
+    &::after {
+        content: '';
+        position: absolute;
+        left: -4px;
+        top: 0;
+        width: 70px;
+        height: 31px;
+        background: var(--hud-accent);
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='70' height='31'%3E%3Cpath d='M1 8.6L14 28.6H67' fill='none' stroke='%23000' stroke-opacity='0.28' stroke-width='1.2' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat;
+        pointer-events: none;
+    }
+}
+
+.xp-frame {
+    position: absolute;
+    left: 57px;
+    top: 1.5px;
+    width: 213px;
+    height: 20px;
+    background: $hud-fill;
+    border: 1px solid $hud-line-dim;
+    border-radius: 2px;
+    transform: skewX($hud-slant);
+}
+
+.xp-track {
+    position: absolute;
+    left: 10px;
+    right: 9px;
+    top: 5px;
+    bottom: 5px;
+    overflow: hidden;
+    background: rgba(70, 95, 105, 0.4);
+}
+
+.xp-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #2a62c8 0%, #3a8ee0 70%, #7fd4f6 100%);
+    transition: width v.$transition-base;
+}
+
+// Level badge, over the XP bar's left end
+.lv-badge {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 67px;
+    height: 23px;
+    isolation: isolate;
+    font-family: v.$font-ui;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    line-height: 1;
+    color: #eef6f8;
+    white-space: nowrap;
+
+    // the leaning plate behind the upright text
+    &::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        background: rgba(44, 74, 84, 0.92);
+        border: 1px solid var(--hud-badge-line);
+        border-radius: 3px;
+        transform: skewX($hud-slant);
+    }
+}
+
+// P2's vitals mirror P1's (the 2P HUD symmetrical): the frames, brackets and fills from the outer edge, the text
+// turned back to read
+.hud-panel.right .vitals {
+    transform: scaleX(-1);
+
+    .hp-icon,
+    .hp-text {
+        transform: translateY(-50%) skewX(-$hud-slant) scaleX(-1);
+    }
+
+    .lv-badge {
+        transform: scaleX(-1);
+
+        &::before {
+            transform: skewX(-$hud-slant);
         }
     }
 }
 
-// Status Effects Container
-.status-effects {
-    display: flex;
-    gap: 6px;
-    align-items: center;
-    flex-wrap: wrap;
-    width: 100%;
+// New-level badge pop (triggered by LevelUpEffectSystem at the burst moment); `scale`, not transform, so P2's
+// badge keeps its own turn
+.lv-badge.level-pop {
+    // Grow outward from the screen's edge side, so the badge never clips off it
+    transform-origin: left center;
+    animation: level-badge-pop 0.7s cubic-bezier(0.22, 1.2, 0.36, 1) both;
 }
 
-// Active Skills Container
+// drop-shadow (not box-shadow) so the glow hugs the plate's silhouette
+@keyframes level-badge-pop {
+    0% {
+        scale: 1;
+        filter: brightness(1) drop-shadow(0 0 0 transparent);
+    }
+
+    30% {
+        scale: 2.1;
+        filter: brightness(1.9) drop-shadow(0 0 22px var(--player-color, #00ffff)) drop-shadow(0 0 8px var(--player-color, #00ffff));
+    }
+
+    55% {
+        scale: 0.9;
+        filter: brightness(1.2) drop-shadow(0 0 10px var(--player-color, #00ffff));
+    }
+
+    75% {
+        scale: 1.18;
+        filter: brightness(1.35) drop-shadow(0 0 14px var(--player-color, #00ffff));
+    }
+
+    100% {
+        scale: 1;
+        filter: brightness(1) drop-shadow(0 0 0 transparent);
+    }
+}
+
+// Status effects and the skills, rows over the vitals
+.status-effects,
 .active-skills {
     display: flex;
     gap: 6px;
     align-items: center;
     flex-wrap: wrap;
     width: 100%;
-    margin-top: 5px;
 }
 
-.bar-container {
-    position: relative;
-    width: v.$stat-bar-width;
-    height: 14px;
-    background: linear-gradient(180deg, rgba(6, 12, 20, 0.9), rgba(14, 24, 36, 0.7));
-    border: 1px solid rgba(v.$color-primary, 0.3);
-    transform: skewX(-18deg); // Angled sci-fi parallelogram
-    overflow: hidden;
-    box-shadow:
-        inset 0 1px 4px rgba(0, 0, 0, 0.8),
-        0 0 14px rgba(v.$color-primary, 0.12);
-
-    // Segment ticks
-    &::after {
-        content: '';
-        position: absolute;
-        inset: 0;
-        background: repeating-linear-gradient(90deg,
-                transparent 0 36px,
-                rgba(0, 0, 0, 0.55) 36px 38px);
-        pointer-events: none;
-    }
-}
-
-.bar {
-    height: 100%;
-    transition: width v.$transition-base;
-}
-
-.health-bar {
-    background: linear-gradient(90deg, v.$color-danger, color.adjust(v.$color-danger, $lightness: 20%));
-}
-
-.xp-bar {
-    // Fill takes the player's color (set as --player-color on the panel by ui-hud.js)
-    background: linear-gradient(90deg,
-            var(--player-color, v.$color-primary) 0%,
-            var(--player-color, v.$color-primary) 82%,
-            rgba(255, 255, 255, 0.85) 100%);
-    box-shadow: 0 0 12px var(--player-color, v.$color-primary);
-}
-
-// Level badge next to the XP bar
-.stat-bar.xp>span:last-of-type {
-    min-width: 0;
-    font-family: v.$font-display;
-    font-size: 13px;
-    font-weight: 700;
-    letter-spacing: 1px;
-    text-transform: uppercase;
-    color: var(--player-color, v.$color-primary);
-    background: rgba(6, 12, 20, 0.8);
-    backdrop-filter: blur(8px);
-    border: 1px solid var(--player-color, v.$color-primary);
-    padding: 5px 14px;
-    clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
-    text-shadow: 0 0 8px var(--player-color, v.$color-primary);
-    white-space: nowrap;
-}
-
-// Hide the literal "XP" text label - the bar speaks for itself
-.stat-bar.xp>span:first-of-type {
+.status-effects:empty,
+.active-skills:empty {
     display: none;
-}
-
-// New-level badge pop (triggered by LevelUpEffectSystem at the burst moment)
-.stat-bar.xp>span:last-of-type.level-pop {
-    // Grow inward so the badge never clips off the screen edge
-    transform-origin: right center;
-    animation: level-badge-pop 0.7s cubic-bezier(0.22, 1.2, 0.36, 1) both;
-}
-
-// drop-shadow (not box-shadow) so the glow hugs the clip-path silhouette
-@keyframes level-badge-pop {
-    0% {
-        transform: scale(1);
-        filter: brightness(1) drop-shadow(0 0 0 transparent);
-    }
-
-    30% {
-        transform: scale(2.1);
-        filter: brightness(1.9) drop-shadow(0 0 22px var(--player-color, #00ffff)) drop-shadow(0 0 8px var(--player-color, #00ffff));
-    }
-
-    55% {
-        transform: scale(0.9);
-        filter: brightness(1.2) drop-shadow(0 0 10px var(--player-color, #00ffff));
-    }
-
-    75% {
-        transform: scale(1.18);
-        filter: brightness(1.35) drop-shadow(0 0 14px var(--player-color, #00ffff));
-    }
-
-    100% {
-        transform: scale(1);
-        filter: brightness(1) drop-shadow(0 0 0 transparent);
-    }
 }
 
 // ============================================
@@ -356,8 +456,8 @@
 
     // Category overrides
     &.offensive {
-        border-color: v.$skill-offensive;
-        background: rgba(v.$skill-offensive, 0.15);
+        border-color: rgba(v.$skill-offensive, 0.75);
+        background: rgba(10, 22, 28, 0.85);
 
         .skill-icon {
             color: v.$skill-offensive;
@@ -365,8 +465,8 @@
     }
 
     &.defensive {
-        border-color: v.$skill-defensive;
-        background: rgba(v.$skill-defensive, 0.15);
+        border-color: rgba(v.$skill-defensive, 0.75);
+        background: rgba(10, 22, 28, 0.85);
 
         .skill-icon {
             color: v.$skill-defensive;
@@ -374,8 +474,8 @@
     }
 
     &.survival {
-        border-color: v.$skill-survival;
-        background: rgba(v.$skill-survival, 0.15);
+        border-color: rgba(v.$skill-survival, 0.75);
+        background: rgba(10, 22, 28, 0.85);
 
         .skill-icon {
             color: v.$skill-survival;
@@ -383,40 +483,28 @@
     }
 }
 
-#souls-stats .souls-value {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    color: #b388ff; // Soul Purple
-    text-shadow: 0 0 12px rgba(179, 136, 255, 0.6);
-
-    svg {
-        filter: drop-shadow(0 0 4px #b388ff);
-    }
-
-    #souls-run-text {
-        color: #d1c4e9; // Lighter purple for new souls
-        font-size: v.$font-size-md;
-        font-weight: 500;
-        margin-left: 2px;
-    }
-}
-
 .active-skill-level {
     position: absolute;
     bottom: -2px;
     right: -2px;
-    background: v.$color-info;
-    color: v.$color-black;
+    // the HUD's calm chip: dark, a thin light edge, light figures (no glow)
+    background: #0d1c22;
+    border: 1px solid $hud-line;
+    color: #e6f6f8;
     border-radius: v.$border-radius-round;
-    width: 14px;
-    height: 14px;
+    width: 15px;
+    height: 15px;
     display: flex;
     align-items: center;
     justify-content: center;
     font-size: v.$font-size-sm;
     font-weight: bold;
-    box-shadow: 0 0 4px rgba(v.$color-info, 0.6);
+}
+
+// P2's panel is mirrored: its count sits on the badge's other corner
+.hud-panel.right .active-skill-level {
+    right: auto;
+    left: -2px;
 }
 
 // Custom (starting) skills - greyscale
@@ -439,6 +527,8 @@
 // ============================================
 // Command Bar - Top Center HUD
 // ============================================
+// The design's panel: its sides leaning in, a thin light edge, a step under its middle lit by a short cyan line,
+// and a bright bracket round each lower corner
 
 #game-stats-content {
     position: absolute;
@@ -453,18 +543,80 @@
 }
 
 .hud-topbar {
+    position: relative;
+    isolation: isolate;
     display: flex;
-    align-items: stretch;
-    gap: v.$spacing-xl;
-    padding: 9px 44px 11px;
-    background: linear-gradient(180deg,
-            rgba(6, 12, 20, 0.92) 0%,
-            rgba(8, 16, 26, 0.72) 70%,
-            rgba(10, 20, 30, 0.45) 100%);
-    backdrop-filter: blur(10px);
-    clip-path: polygon(0 0, 100% 0, calc(100% - 28px) 100%, 28px 100%);
-    box-shadow: 0 6px 30px rgba(0, 0, 0, 0.6);
-    border-bottom: 1px solid rgba(v.$color-primary, 0.45);
+    align-items: center;
+    height: 58px;
+    padding: 3px 27px 0 25px;
+
+    // the edge, then the fill 1 px inside it
+    &::before,
+    &::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+    }
+
+    &::before {
+        background: rgba(125, 190, 210, 0.5);
+        clip-path: polygon(0 0, 100% 0, calc(100% - 29px) 100%, 29px 100%);
+    }
+
+    &::after {
+        background: linear-gradient(180deg, rgba(10, 18, 26, 0.9), rgba(14, 26, 36, 0.82));
+        clip-path: polygon(1.4px 0, calc(100% - 1.4px) 0, calc(100% - 29.5px) calc(100% - 1px), 29.5px calc(100% - 1px));
+    }
+
+    // the step under the middle, and its cyan line
+    .tb-step {
+        position: absolute;
+        left: 50%;
+        bottom: -4px;
+        width: 193px;
+        height: 5px;
+        transform: translateX(-50%);
+        background: rgba(125, 190, 210, 0.5);
+        clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 100%, 5px 100%);
+
+        &::before {
+            content: '';
+            position: absolute;
+            inset: 0 1.4px 1px;
+            background: rgba(14, 26, 36, 0.86);
+            clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 100%, 4px 100%);
+        }
+
+        &::after {
+            content: '';
+            position: absolute;
+            left: 50%;
+            bottom: 0;
+            width: 85px;
+            height: 2px;
+            transform: translateX(-50%);
+            background: rgba(110, 220, 240, 0.9);
+            box-shadow: 0 0 6px 1px rgba(80, 200, 230, 0.45); // the design's soft lit accent
+        }
+    }
+
+    .tb-bracket {
+        position: absolute;
+        bottom: -8px;
+        width: 116px;
+        height: 32px;
+        background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='116' height='32'%3E%3Cpath d='M1 1.5L18 31L50 31' fill='none' stroke='rgba(96,214,232,0.9)' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M50 31H94' fill='none' stroke='rgba(125,190,205,0.35)' stroke-width='1'/%3E%3C/svg%3E") no-repeat;
+
+        &.l {
+            left: 13px;
+        }
+
+        &.r {
+            right: 13px;
+            transform: scaleX(-1);
+        }
+    }
 }
 
 .hud-stat {
@@ -472,54 +624,170 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    min-width: 72px;
-    gap: 1px;
+    min-width: 96px;
+    gap: 3px;
 
     .stat-label {
         font-family: v.$font-ui;
-        font-size: 11px;
+        font-size: 13px;
         font-weight: 600;
-        letter-spacing: 3px;
+        letter-spacing: 1.5px;
+        line-height: 1;
         text-transform: uppercase;
-        color: rgba(v.$color-primary, 0.55);
+        color: #8db6c6;
     }
 
     .stat-value {
-        font-family: v.$font-display;
-        font-size: 20px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-family: v.$font-ui;
+        font-size: 24px;
         font-weight: 700;
-        line-height: 1.1;
-        color: v.$color-white;
-        text-shadow: 0 0 12px rgba(v.$color-primary, 0.35);
+        line-height: 1;
+        color: #f4f8fa;
         font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+
+    .clock-icon {
+        color: #9cc2d0;
+        flex: none;
     }
 }
 
+// the design's columns: the clock's and the souls' wider for their icons
+#time-stats {
+    min-width: 112px;
+}
+
+#souls-stats {
+    min-width: 108px;
+}
+
 #wave-stats .stat-value {
-    color: v.$color-primary;
-    text-shadow: 0 0 14px rgba(v.$color-primary, 0.7);
+    color: #4fd6e0;
 }
 
 #kills-stats .stat-value {
-    color: #ff6666;
-    text-shadow: 0 0 12px rgba(255, 60, 60, 0.5);
+    color: #d8685f;
+}
+
+#souls-stats .souls-value {
+    color: #b78cf2;
+
+    svg {
+        flex: none;
+    }
+
+    #souls-run-text {
+        color: #a98fd6;
+        font-size: 15px;
+        font-weight: 600;
+    }
 }
 
 .hud-divider {
+    flex: none;
     width: 1px;
-    height: 30px;
+    height: 32px;
     align-self: center;
-    background: linear-gradient(180deg,
-            transparent,
-            rgba(v.$color-primary, 0.45),
-            transparent);
+    background: rgba(125, 190, 210, 0.28);
 }
 
 // Enemy roster chips hanging under the command bar
 #wave-icons {
     display: flex;
     gap: 6px;
-    margin-top: 7px;
+    margin-top: 11px;
+}
+
+// On a phone the top bar's small print grows, so it still reads at the phone's scale
+body.touch #game-stats-content {
+    .stat-label {
+        font-size: 15px;
+    }
+
+    #souls-run-text {
+        font-size: 17px;
+    }
+}
+
+// Autoshoot's state, bottom right ([Q] toggles it). Touch always fires: no pill there. In local 2P, P2's vitals
+// hold the corner: the pill moves to the middle. Shown like the rest of the HUD: faded with it while a menu is up.
+#autoshoot-pill {
+    position: absolute;
+    right: 27px;
+    bottom: 28px;
+    display: flex;
+    align-items: center;
+    height: 36px;
+    padding: 0 15px 0 12px;
+    background: rgba(14, 26, 34, 0.85);
+    border: 1px solid rgba(110, 170, 180, 0.4);
+    border-radius: 4px;
+    pointer-events: none;
+    font-family: v.$font-ui;
+    font-size: 16px;
+    line-height: 1;
+    text-transform: uppercase;
+
+    kbd {
+        display: grid;
+        place-items: center;
+        width: 23px;
+        height: 23px;
+        margin-right: 10px;
+        background: rgba(36, 78, 88, 0.55);
+        border: 1px solid rgba(110, 190, 200, 0.45);
+        border-radius: 3px;
+        font-family: inherit;
+        font-size: 14px;
+        font-weight: 700;
+        color: #c4eef0;
+    }
+
+    .as-label {
+        font-weight: 600;
+        letter-spacing: 0.6px;
+        color: #f6f9fa;
+    }
+
+    .as-state {
+        margin-left: 12px;
+        font-weight: 700;
+        color: #7ce8c8;
+    }
+
+    .as-led {
+        width: 10px;
+        height: 10px;
+        margin-left: 11px;
+        border-radius: 50%;
+        background: #6ff0c4;
+        // a faint dark rim round the dot, then its soft halo
+        box-shadow: 0 0 0 1px rgba(8, 24, 26, 0.6), 0 0 4px 2px rgba(111, 240, 196, 0.5), 0 0 12px 4px rgba(111, 240, 196, 0.28);
+    }
+
+    &.off {
+        .as-state {
+            color: #8a9aa0;
+        }
+
+        .as-led {
+            background: #55606a;
+            box-shadow: none;
+        }
+    }
+}
+
+#ui-overlay.multiplayer #autoshoot-pill {
+    right: 50%;
+    transform: translateX(50%);
+}
+
+body.touch #autoshoot-pill {
+    display: none;
 }
 
 .revive-prompt {
@@ -559,12 +827,12 @@
 // in a row, Full stacks the rate, the graph and the frame times. Calm: dim panel, white number, the graph alone in colour.
 #fps-counter {
     position: absolute;
-    top: 10px;
-    left: 12px;
+    top: 17px; // Mini where the HUD design puts it
+    left: 19px;
     padding: 8px 10px;
-    background: rgba(4, 8, 14, 0.78);
-    border: 1px solid rgba(v.$color-primary, 0.28);
-    border-radius: 4px;
+    background: rgba(12, 22, 30, 0.8);
+    border: 1px solid rgba(110, 170, 180, 0.45);
+    border-radius: 6px;
     pointer-events: auto; // a click copies the performance report
     cursor: pointer;
     font-family: v.$font-ui;
@@ -584,21 +852,21 @@
     .fps-head {
         display: flex;
         align-items: baseline;
-        gap: 5px;
+        gap: 7px;
     }
 
     .fps-value {
-        font-family: v.$font-display;
+        font-family: v.$font-ui;
         font-weight: 700;
         color: #fff;
         text-align: right;
     }
 
     .fps-unit {
-        font-size: 10px;
+        font-size: 14px;
         font-weight: 600;
-        letter-spacing: 1.5px;
-        color: rgba(255, 255, 255, 0.45);
+        letter-spacing: 0.5px;
+        color: #9db7bf;
     }
 
     // frame time beside the rate: p50 over p95, right-aligned
@@ -694,11 +962,12 @@
     &.mini {
         display: flex;
         align-items: center;
-        gap: 8px;
-        padding: 4px 8px;
+        gap: 6px;
+        height: 32px;
+        padding: 0 12px 0 5px;
 
         .fps-value {
-            font-size: 16px;
+            font-size: 21px;
             min-width: 3ch; // room for 144, so the graph stands still as the rate changes
         }
     }
@@ -741,19 +1010,17 @@
 // Minimap Radar (top-right)
 // ============================================
 
-// The radar: a round scope in a ringed bezel ticked like a compass, turning with the camera so its N stays on the
-// world's north, and a plate hung under it with the place's name, cut like the stats bar. Calm: no glow past the
-// theme's soft shadows, nothing animated but the turn. The bezel's light (its bevels) stays put while the ring
-// turns (a fixed notch for the screen's up read as a second north beside the N). Corner brackets round it, the
-// menus' motif, read as a selection box.
-$mm-size: 196px; // the scope inside is the old 176
-$mm-bezel: 10px; // wide enough for the quarters' letters on a track of their own
-$mm-band: rgb(9, 17, 26);
+// The design's radar: a round scope with a thin light ring, a fine tick every 5 degrees just outside it, a brighter
+// mark across it at each diagonal, the quarters' letters outside, and a plate hung under it with the place's name.
+// The ticks and letters turn with the camera so its N stays on the world's north (the letters kept upright).
+$mm-size: 198px; // the letters' circle (r 92) and their own height
+$mm-face: 168px; // the scope (MinimapSystem.size)
+$mm-inset: ($mm-size - $mm-face) * 0.5;
 
 #minimap-container {
     position: absolute;
-    top: 16px;
-    right: 16px;
+    top: 12px;
+    right: 12px;
     width: $mm-size;
     display: flex;
     flex-direction: column;
@@ -768,59 +1035,56 @@ $mm-band: rgb(9, 17, 26);
         position: relative;
         width: $mm-size;
         height: $mm-size;
-        z-index: 1; // over the plate, which hangs from behind it
-        border-radius: 50%;
-        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+        z-index: 1; // over the plate
 
-        // the bezel's bevels, lit from above: its outer edge catches the light at the top, the step down to the
-        // face is shadowed at the top and catches it at the bottom
-        &::before,
+        // the ring
         &::after {
             content: '';
             position: absolute;
+            inset: $mm-inset - 1px;
             border-radius: 50%;
+            border: 1.5px solid rgba(160, 228, 238, 0.85);
+            // the bevel: a fainter second edge inside, and a soft sheen outside
+            box-shadow: inset 0 0 0 2px rgba(10, 20, 28, 0.6), inset 0 0 0 3px rgba(130, 205, 220, 0.3),
+                0 0 6px rgba(120, 210, 230, 0.25), 0 4px 14px rgba(0, 0, 0, 0.45);
             pointer-events: none;
-        }
-
-        &::before {
-            inset: 0;
-            border: 1px solid;
-            border-color: rgba(150, 235, 245, 0.55) rgba(v.$color-primary, 0.28) rgba(v.$color-primary, 0.14);
-        }
-
-        &::after {
-            inset: $mm-bezel;
-            border: 1px solid;
-            border-color: rgba(0, 0, 0, 0.7) rgba(v.$color-primary, 0.22) rgba(150, 235, 245, 0.4);
-            box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.55);
             z-index: 1;
         }
     }
 
-    // the ring: a fine tick every 10 degrees on its outer half, a full one every 30, a letter at each quarter
+    // fine ticks outside the ring, and (::before) the diagonals' marks across it
     .mm-bezel {
         position: absolute;
         inset: 0;
-        border-radius: 50%;
-        background:
-            repeating-conic-gradient(from -0.6deg, rgba(v.$color-primary, 0.42) 0 1.2deg, transparent 1.2deg 30deg),
-            radial-gradient(circle closest-side, $mm-band calc(100% - 4.5px), transparent calc(100% - 4px)),
-            repeating-conic-gradient(from -0.4deg, rgba(v.$color-primary, 0.3) 0 0.8deg, transparent 0.8deg 10deg),
-            $mm-band;
-        // the band alone (a mask sized to the far corner reached into the face, and the ticks showed through)
-        mask: radial-gradient(circle closest-side, transparent calc(100% - #{$mm-bezel}), #000 calc(100% - #{$mm-bezel} + 0.5px));
+
+        &::before,
+        &::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: 50%;
+        }
+
+        &::before {
+            background: repeating-conic-gradient(from 44.5deg, rgba(200, 240, 246, 0.9) 0 1deg, transparent 1deg 90deg);
+            mask: radial-gradient(circle closest-side, transparent 80px, #000 80.5px, #000 90px, transparent 90.5px);
+        }
+
+        &::after {
+            background: repeating-conic-gradient(from -0.4deg, rgba(120, 200, 215, 0.55) 0 0.8deg, transparent 0.8deg 4deg);
+            mask: radial-gradient(circle closest-side, transparent 88px, #000 88.5px, #000 90.5px, transparent 91px);
+        }
     }
 
-    // a quarter's letter: a plate of the band's tone over its tick, set round the ring by --a; the letter itself
-    // turned back upright (against its place and the camera's turn)
+    // a quarter's letter outside the ring, set round it by --a; the letter itself turned back upright (against its
+    // place and the camera's turn)
     .mm-card {
         position: absolute;
         top: 0;
         left: 50%;
-        width: 11px;
-        height: $mm-bezel;
-        margin-left: -5.5px;
-        background: $mm-band;
+        width: 14px;
+        height: 14px;
+        margin-left: -7px;
         transform-origin: 50% #{$mm-size * 0.5};
         transform: rotate(var(--a));
 
@@ -830,40 +1094,52 @@ $mm-band: rgb(9, 17, 26);
             justify-content: center;
             height: 100%;
             font-family: v.$font-ui;
-            font-size: 11px;
-            font-weight: 700;
+            font-size: 13px;
+            font-weight: 600;
             line-height: 1;
-            color: rgba(205, 225, 238, 0.82);
+            color: #dff1f5;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
             transform: rotate(calc(var(--mm-upright, 0rad) - var(--a)));
-        }
-
-        &.mm-n {
-            width: 13px;
-            margin-left: -6.5px;
-
-            b {
-                font-size: 12px;
-                color: rgba(v.$color-primary, 0.9);
-            }
         }
     }
 
     canvas {
         position: absolute;
-        inset: $mm-bezel;
+        inset: $mm-inset;
         display: block;
-        width: calc(100% - #{2 * $mm-bezel});
-        height: calc(100% - #{2 * $mm-bezel});
+        width: $mm-face;
+        height: $mm-face;
         border-radius: 50%;
     }
 
-    // the place's name on a plate hung from behind the bezel: the stats bar's cut and its cyan lower edge
+    // the place's name on a plate narrowing downward: the edge, then the fill 1 px inside it
     .mm-plate {
-        margin-top: -6px;
-        padding: 10px 16px 3px; // clear of the S above it
-        background: linear-gradient(180deg, rgba(6, 12, 20, 0.92), rgba(8, 16, 26, 0.8));
-        clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 9px 100%);
-        border-bottom: 1px solid rgba(v.$color-primary, 0.45);
+        position: relative;
+        isolation: isolate;
+        margin-top: 6px;
+        padding: 0 17px;
+        height: 19px;
+        display: grid;
+        place-items: center;
+
+        &::before,
+        &::after {
+            content: '';
+            position: absolute;
+            z-index: -1;
+        }
+
+        &::before {
+            inset: 0;
+            background: rgba(140, 200, 212, 0.5);
+            clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 100%, 7px 100%);
+        }
+
+        &::after {
+            inset: 1px 1.2px;
+            background: rgba(30, 48, 58, 0.92);
+            clip-path: polygon(0 0, 100% 0, calc(100% - 6.4px) 100%, 6.4px 100%);
+        }
 
         &[hidden] {
             display: none;
@@ -873,13 +1149,13 @@ $mm-band: rgb(9, 17, 26);
     .mm-place {
         display: block;
         font-family: v.$font-ui;
-        font-size: 11px;
+        font-size: 14px;
         font-weight: 600;
-        letter-spacing: 3px;
-        line-height: 1.2;
-        margin-right: -3px; // the last letter's spacing, so the name sits centred
+        letter-spacing: 1.2px;
+        line-height: 1;
+        margin-right: -1.2px; // the last letter's spacing, so the name sits centred
         text-transform: uppercase;
-        color: rgba(v.$color-primary, 0.65);
+        color: #c9dde5;
     }
 }
 
@@ -887,29 +1163,37 @@ $mm-band: rgb(9, 17, 26);
 // Enemy Type Indicators (roster chips)
 // ============================================
 
+// Under the command bar: a skull in the type's colour and its count, on a plate of that colour (the design's
+// red chip for the basic foe)
 .enemy-indicator {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    padding: 2px 9px;
+    gap: 6px;
+    height: 27px;
+    padding: 0 10px 0 9px;
     font-family: v.$font-ui;
-    font-size: 12px;
+    font-size: 17px;
     font-weight: 700;
-    background: rgba(6, 12, 20, 0.7);
-    backdrop-filter: blur(6px);
-    border: 1px solid currentColor;
-    border-radius: 2px;
+    line-height: 1;
+    background: color-mix(in srgb, currentColor 16%, rgba(10, 8, 14, 0.85));
+    border: 1px solid color-mix(in srgb, currentColor 72%, transparent);
+    border-radius: 5px;
 
+    .skull {
+        width: 17px;
+        height: 17px;
+    }
+
+    // the game over screen's chips keep a dot
     .dot {
         width: 7px;
         height: 7px;
         border-radius: 50%;
         background: currentColor;
-        box-shadow: 0 0 6px currentColor;
     }
 
     .count {
-        color: v.$color-white;
+        color: color-mix(in srgb, currentColor 22%, #f6eef0);
         font-variant-numeric: tabular-nums;
     }
 
@@ -935,6 +1219,11 @@ $mm-band: rgb(9, 17, 26);
 }
 
 
+
+// the design's basic red, on the HUD's chip
+#wave-icons .enemy-indicator.basic {
+    color: #e0505c;
+}
 
 // ============================================
 // Frozen State Message
@@ -1050,7 +1339,8 @@ $mm-band: rgb(9, 17, 26);
 
     .hud-panel,
     #game-stats-content,
-    #fps-counter {
+    #fps-counter,
+    #autoshoot-pill {
         opacity: 0.01;
         pointer-events: none;
     }

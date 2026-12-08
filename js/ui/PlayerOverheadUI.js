@@ -6,8 +6,8 @@ import * as THREE from 'three';
 const CPU_CANVAS = { willReadFrequently: true };
 
 /** The bar's drawing space (drawCanvas works in these units). */
-const BAR_W = 2048;
-const BAR_H = 512;
+const BAR_W = 1024;
+const BAR_H = 128;
 /**
  * Pixels per drawing unit. The sprite is a few hundred pixels wide on screen
  * at most; every redraw uploads the whole canvas, and at full size (4 MB)
@@ -40,7 +40,7 @@ export class PlayerOverheadUI {
     }
 
     createHealthBarSprite(player) {
-        // High resolution canvas for crisp text
+        // The bar's canvas (BAR_RES of the drawing space)
         const canvas = document.createElement('canvas');
         canvas.width = BAR_W * BAR_RES;
         canvas.height = BAR_H * BAR_RES;
@@ -60,9 +60,8 @@ export class PlayerOverheadUI {
         });
 
         const sprite = new THREE.Sprite(material);
-        // Scale in world units. 
-        // Larger physical size helps prevent minification artifacts.
-        sprite.scale.set(80, 20, 1);
+        // Scale in world units: the HUD design's thin bar, about 60 css px wide at 1344 (8:1, the canvas's shape)
+        sprite.scale.set(42, 5.25, 1);
         sprite.renderOrder = 1000; // on top
 
         // Initial draw
@@ -98,72 +97,30 @@ export class PlayerOverheadUI {
         ctx.setTransform(ctx.canvas.width / w, 0, 0, ctx.canvas.height / h, 0, 0);
         ctx.clearRect(0, 0, w, h);
 
-        // Background (Black box with opacity)
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+        // The HUD design's bar: a dark rounded track with a thin dark edge, the fill in the player's colour, lit
+        // along its top. No numbers: the HUD's health bar has them.
+        ctx.fillStyle = 'rgba(4, 10, 14, 0.82)';
         ctx.beginPath();
-        // Corner radius scaled to resolution
-        ctx.roundRect(0, 0, w, h, 64);
+        ctx.roundRect(4, 4, w - 8, h - 8, 44);
         ctx.fill();
-
-        // Border
-        ctx.strokeStyle = '#000000';
-        ctx.lineWidth = 12; // Scaled border
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.7)';
+        ctx.lineWidth = 8;
         ctx.stroke();
 
-        // Health Bar Fill
-        const pct = Math.max(0, health / maxHealth);
-
-        // Use a dimmed Player Color for the bar (keeps luminance under the
-        // bloom threshold so the overhead UI doesn't glow / distract)
-        ctx.fillStyle = this.dimColor(color || '#00ff00', 0.72);
-
-        const pad = 32; // Scaled padding
+        const pct = Math.max(0, Math.min(1, health / maxHealth));
+        if (pct <= 0) return;
+        const pad = 18;
+        // dimmed a step, so it stays under the bloom's threshold (a pure colour glowed)
+        const base = this.dimColor(color || '#00ffff', 0.8);
+        const lit = this.dimColor(color || '#00ffff', 0.92);
+        const g = ctx.createLinearGradient(0, pad, 0, h - pad);
+        g.addColorStop(0, lit);
+        g.addColorStop(0.45, base);
+        g.addColorStop(1, this.dimColor(color || '#00ffff', 0.62));
+        ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.roundRect(pad, pad, (w - pad * 2) * pct, h - pad * 2, 48);
+        ctx.roundRect(pad, pad, Math.max(h - pad * 2, (w - pad * 2) * pct), h - pad * 2, 30);
         ctx.fill();
-
-        // --- Text ---
-        const cx = w / 2;
-        const cy = h / 2;
-        const text = `${Math.ceil(health)}/${Math.ceil(maxHealth)}`;
-
-        // Massive font size for 512px height
-        ctx.font = '900 350px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-
-        // Determine Contrast Color (Black or White)
-        // Simple hex to RGB conversion
-        let r = 0, g = 0, b = 0;
-        if (color && color.length === 7) {
-            r = parseInt(color.substr(1, 2), 16);
-            g = parseInt(color.substr(3, 2), 16);
-            b = parseInt(color.substr(5, 2), 16);
-        } else if (color && color.length === 4) {
-            // Handle #F00 etc
-            r = parseInt(color[1] + color[1], 16);
-            g = parseInt(color[2] + color[2], 16);
-            b = parseInt(color[3] + color[3], 16);
-        } else {
-            // Default green-ish
-            r = 0; g = 255; b = 0;
-        }
-
-        const yiq = ((r * 299) + (g * 587) + (b * 114)) / 1000;
-        // "White" is dimmed to stay under the bloom luminance threshold,
-        // like the bar fill above — pure #ffffff makes the whole bar glow
-        const white = '#d0d0d0';
-        const textColor = (yiq >= 128) ? '#000000' : white;
-        const outlineColor = (yiq >= 128) ? white : '#000000';
-
-        // Outline (Opposite of text for max readbility)
-        ctx.strokeStyle = outlineColor;
-        ctx.lineWidth = 12;
-        ctx.strokeText(text, cx, cy);
-
-        // Fill (Contrast Color)
-        ctx.fillStyle = textColor;
-        ctx.fillText(text, cx, cy);
     }
 
     update() {
@@ -171,11 +128,11 @@ export class PlayerOverheadUI {
             // Position above player
             if (!player.mesh) continue; // Waiting for mesh
 
-            data.sprite.position.set(player.x + player.width / 2, 60, player.y + player.height / 2); // Fixed height offset
+            data.sprite.position.set(player.x + player.width / 2, 66, player.y + player.height / 2); // just over the head
 
             // Redraw only when it would look different: the numbers shown or
             // the fill's width in pixels (a heal changes health every frame)
-            const look = `${Math.ceil(player.health)}/${Math.ceil(player.maxHealth)}/${Math.round(Math.max(0, player.health / player.maxHealth) * BAR_W * BAR_RES)}/${player.color}`;
+            const look = `${Math.round(Math.max(0, player.health / player.maxHealth) * BAR_W * BAR_RES)}/${player.color}`;
             if (look !== data.look) {
                 const ctx = data.sprite.material.map.image.getContext('2d', CPU_CANVAS);
                 this.drawCanvas(ctx, player.health, player.maxHealth, player.color);

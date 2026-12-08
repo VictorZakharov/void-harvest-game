@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { groundH } from './world/terrain.js';
 
 /** Share of the way a teammate's light moves toward their latest report each tick (144 a second). */
@@ -6,6 +7,21 @@ const TEAMMATE_LIGHT_EASE = 0.12;
 /** Online: how far each player's cursor light leans from white toward their colour. */
 export const LIGHT_TINT = 0.45;
 const WHITE = new THREE.Color(0xffffff);
+
+/**
+ * The reticle's shape at radius 1 (scaled to the spread): the HUD design's ring with a short tick across it at each
+ * quarter, `w` its line's width. Flat on XY, as RingGeometry is.
+ */
+function reticleGeometry(inner, outer, tickIn, tickOut, w) {
+    const parts = [new THREE.RingGeometry(inner, outer, 48)];
+    for (let i = 0; i < 4; i++) {
+        const tick = new THREE.PlaneGeometry(w, tickOut - tickIn);
+        tick.translate(0, (tickIn + tickOut) / 2, 0);
+        tick.rotateZ(i * Math.PI / 2);
+        parts.push(tick);
+    }
+    return mergeGeometries(parts);
+}
 
 /**
  * Manages game lighting, including the cursor spotlight, 
@@ -84,7 +100,7 @@ export class LightingManager {
 
         // Reticle (Spread Indicator)
         // 1. Shadow/Outline
-        const reticleShadowGeo = new THREE.RingGeometry(0.75, 1.05, 32);
+        const reticleShadowGeo = reticleGeometry(0.75, 1.05, 0.8, 1.16, 0.16);
         const reticleShadowMat = new THREE.MeshBasicMaterial({
             color: 0x000000,
             transparent: true,
@@ -101,7 +117,7 @@ export class LightingManager {
         this.scene.add(this.reticleShadow);
 
         // 2. Main Glow
-        const reticleGeo = new THREE.RingGeometry(0.8, 1.0, 32);
+        const reticleGeo = reticleGeometry(0.8, 1.0, 0.84, 1.12, 0.06);
         const reticleMat = new THREE.MeshBasicMaterial({
             color: 0x00ffff,
             transparent: true,

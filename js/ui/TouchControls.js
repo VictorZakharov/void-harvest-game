@@ -265,7 +265,8 @@ export class TouchControls {
     }
 
     /**
-     * The buttons under the minimap, clear of it and of the XP bar below: a column, or a row
+     * The buttons under the minimap, clear of it and of the screen's foot (the bottom right holds
+     * nothing on touch: the vitals are bottom left, the autoshoot pill hidden): a column, or a row
      * on a short screen (a phone held sideways with its browser's bars showing). Laid out
      * again only when the screen or the minimap changes.
      */
@@ -278,8 +279,7 @@ export class TouchControls {
         const box = this.layer.querySelector('.touch-buttons');
         const at = this.layer.getBoundingClientRect();
         const top = (mmShown ? mm.getBoundingClientRect().bottom : at.top) - at.top + 12;
-        const xp = document.querySelector('#p1-panel .stat-bar.xp');
-        const floor = (xp && xp.offsetParent ? xp.getBoundingClientRect().top : at.bottom) - at.top - 12;
+        const floor = at.height - 12;
         box.style.top = `${Math.round(top)}px`;
         box.classList.remove('row');
         if (box.getBoundingClientRect().bottom - at.top > floor) box.classList.add('row');

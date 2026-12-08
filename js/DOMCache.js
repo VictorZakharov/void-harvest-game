@@ -90,6 +90,8 @@ export class DOMCache {
         this.killsVal = document.getElementById('kills-val');
         this.soulsBankedText = document.getElementById('souls-banked-text'); // Fixed ID reference
         this.soulsRunText = document.getElementById('souls-run-text');       // Fixed ID reference
+        this.autoshootPill = document.getElementById('autoshoot-pill');
+        this.autoshootState = this.autoshootPill && this.autoshootPill.querySelector('.as-state');
 
         this.weatherWarning = document.getElementById('weather-warning');
         this.frozenMessage = document.getElementById('frozen-message');

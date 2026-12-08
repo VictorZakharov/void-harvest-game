@@ -5,50 +5,18 @@ import { activeField } from '../world/obstacles.js';
 /** Least time between two pictures of the minimap */
 const MIN_REDRAW_MS = 12;
 
-/** The painted ground's pixels a world unit (the map shows about 0.22 device px a unit at a 2x screen) */
-const PAINT_SCALE = 0.25;
-
-/**
- * Each biome's ground as the map paints it: a shade under the world's lit colour, so the foes' dots stay the
- * brightest thing on it. `past` is what lies past the edge, `bands` the strips along the edge (outermost
- * first, [colour, width]), `pastSpots` what speckles the far side ([colour, r0, r1]).
- */
-const LOOKS = {
-    neutral: {
-        ground: '#33582a', light: 'rgba(110, 160, 70, 0.05)', dark: 'rgba(10, 30, 8, 0.1)',
-        past: '#123447', // the lake (near black read as a hole in the map)
-        bands: [['#1a4a5a', 130], ['#4a3e2c', 40]] // the shallows, the mud
-    },
-    snow: {
-        ground: '#4b5568', light: 'rgba(205, 215, 235, 0.04)', dark: 'rgba(25, 35, 55, 0.1)',
-        past: '#16251f', // the forest's floor, under its pines' crowns
-        pastSpots: [['#21412f', 26, 52], ['#1a3628', 26, 52], ['#2c5440', 18, 38], ['rgba(214, 221, 232, 0.4)', 6, 13]],
-        bands: [['#909cb0', 48]] // the drift banked against it
-    },
-    desert: {
-        ground: '#5f4830', light: 'rgba(195, 155, 95, 0.05)', dark: 'rgba(38, 22, 8, 0.1)',
-        past: '#46291a', // the plateau above the canyon
-        pastSpots: [['#3a2214', 12, 34], ['#56341e', 20, 55]],
-        bands: [['#8e5630', 120]] // the cliffs (in bands, a winding stripe read as a road)
-    }
-};
-
-/** Pools: a rim and a middle */
-const ZONES = {
-    ice: { rim: '#84a6c4', fill: '#6f93b6' }, // glazed blue, darker than the lit snow (paler read as more lights)
-    quicksand: { rim: '#a68a60', fill: '#2a2018' } // the dried crust round the wet sand
-};
-
-/** Props seen from above: the body, its lit top, and a cap of snow where there is one */
-const PROPS = {
-    tree: { body: '#1a3816', top: '#5a9038', lobes: 6 }, // a crown of leaf clumps, darker than the grass
-    stump: { body: '#4e3a2a', top: '#a88a62' },
-    pine: { body: '#1c3a28', top: '#3b6c4a', lobes: 7, cap: 'rgba(225, 232, 242, 0.95)' },
-    boulder: { body: '#62665c', top: '#8b9080' },
-    snowrock: { body: '#383c44', top: '#c4ccd8', cap: '#dde3ec' }, // snow over all but its rim
-    mesa: { body: '#7a4a2c', top: '#a2683e' }, // dull sandstone (bright orange read as a shooter)
-    rock: { body: '#4e3427', top: '#7a5a48' }, // a dull brown-grey (red read as a foe)
-    cactus: { body: '#2e4a24', top: '#5a8040', lobes: 5 } // a ribbed star, dark (a green dot read as XP)
+/** The radar's face (after the HUD design): dark glass, lighter at the middle, its grid faint cyan */
+const FACE_MID = 'rgba(62, 90, 108, 0.8)';
+const FACE_RIM = 'rgba(26, 36, 50, 0.9)';
+const GRID = 'rgba(120, 205, 225, 0.2)';
+/** The grid's rings, as shares of the radius */
+const GRID_RINGS = [0.36, 0.68];
+/** Props near the player: grey dots, as the design shows them */
+const PROP_DOT = 'rgba(175, 190, 200, 0.42)';
+/** Pools on the radar: a faint disc and its rim (ice glazed blue, quicksand the dry crust's amber) */
+const POOLS = {
+    ice: { fill: 'rgba(110, 160, 210, 0.16)', rim: 'rgba(140, 190, 235, 0.55)' },
+    quicksand: { fill: 'rgba(170, 130, 80, 0.16)', rim: 'rgba(200, 160, 100, 0.55)' }
 };
 
 /** A prop's radius on the map: a tree's crown past its trunk, a pine's boughs */
@@ -61,13 +29,6 @@ function propSize(s) {
 
 /** Past this many map radii a drop or a teammate off the map gets no marker on the rim */
 const PIP_REACH = 4;
-
-/** The light's soft edge on the map, in world units (the world's own fade band) */
-const LIGHT_FADE = 150;
-
-/** The map's night outside the lights, and the same clear */
-const NIGHT = 'rgba(3, 6, 12, 0.55)';
-const NIGHT_CLEAR = 'rgba(3, 6, 12, 0)';
 
 /** A weapon's rim marker: the drop's blue, lighter, to stand out on the dark bezel */
 const WEAPON_PIP = '#6cb4ff';
@@ -100,8 +61,8 @@ export class MinimapSystem {
         this.container = container;
         this.canvas = canvas;
 
-        // Fixed physical size (the scope inside the bezel); backing store at 2x for crispness
-        this.size = 176;
+        // Fixed physical size (the scope inside the ring); backing store at 2x for crispness
+        this.size = 168;
         // the bezel's ring and its north, turned with the camera (restyled only when it turns)
         this.bezel = container.querySelector('.mm-bezel');
         this.bezelYaw = null;
@@ -190,22 +151,59 @@ export class MinimapSystem {
         ctx.arc(half, half, half - 1, 0, Math.PI * 2);
         ctx.clip();
 
-        // The ground, painted once a run (its colours, its props, past the edge the lake, the forest or the
-        // canyon) and laid down turned and slid under the player: one picture a frame however much is on it
-        const field = activeField();
-        const look = this.paint(field, game.currentBiome && game.currentBiome.id);
-        const lights = lightSources(game.players, player, game.lighting.getCursorTarget());
-        ctx.save();
-        ctx.fillStyle = look.past; // past the painted world, the edge's own ground
+        // The face: dark glass, lighter at the middle, then the grid (rings and eight spokes, turned with the
+        // camera so its north spoke meets the ring's N), the pools as faint rings and the props near the player as
+        // grey dots
+        if (!this.face) {
+            this.face = ctx.createRadialGradient(half, half, 0, half, half, half);
+            this.face.addColorStop(0, FACE_MID);
+            this.face.addColorStop(1, FACE_RIM);
+        }
+        ctx.fillStyle = this.face;
         ctx.fillRect(0, 0, size, size);
-        ctx.translate(half, half);
-        ctx.rotate(yaw);
-        ctx.scale(scale, scale);
-        ctx.translate(-cx, -cy);
-        ctx.drawImage(look.canvas, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-        ctx.restore();
+        ctx.strokeStyle = GRID;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (const k of GRID_RINGS) {
+            ctx.moveTo(half + half * k, half);
+            ctx.arc(half, half, half * k, 0, Math.PI * 2);
+        }
+        for (let i = 0; i < 4; i++) {
+            const a = yaw + i * Math.PI / 4, ux = Math.cos(a) * half, uy = Math.sin(a) * half;
+            ctx.moveTo(half - ux, half - uy);
+            ctx.lineTo(half + ux, half + uy);
+        }
+        ctx.stroke();
 
-        // the edge of play: a pale hairline over the shore, so where play stops reads on any ground
+        const field = activeField();
+        const lights = lightSources(game.players, player, game.lighting.getCursorTarget());
+        if (field) {
+            ctx.lineWidth = 1;
+            for (const z of field.zones) {
+                const look = POOLS[z.kind];
+                if (!look) continue;
+                const p = toMap(z.x, z.y), r = z.r * scale;
+                if (p.x + r < 0 || p.x - r > size || p.y + r < 0 || p.y - r > size) continue;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+                ctx.fillStyle = look.fill;
+                ctx.fill();
+                ctx.strokeStyle = look.rim;
+                ctx.stroke();
+            }
+            ctx.fillStyle = PROP_DOT;
+            ctx.beginPath();
+            for (const sd of field.solids) {
+                const p = toMap(sd.x, sd.y);
+                if (p.x < -6 || p.x > size + 6 || p.y < -6 || p.y > size + 6) continue;
+                const r = Math.min(4, Math.max(2.2, propSize(sd) * scale * 0.5));
+                ctx.moveTo(p.x + r, p.y);
+                ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+            }
+            ctx.fill();
+        }
+
+        // the edge of play: a pale hairline, so where play stops reads on the radar
         const edge = new Path2D();
         if (field && field.boundary) {
             const bd = field.boundary, n = bd.radii.length;
@@ -223,44 +221,6 @@ export class MinimapSystem {
         ctx.lineWidth = 1.2;
         ctx.stroke(edge);
 
-        // night outside the lights, as in the world: the lit ground (where foes show) in full colour, falling off
-        // softly into the dark over the light's own fade (a hard rim read as a range ring, and the ice pools,
-        // pale discs too, read as more lights)
-        // One light (alone): one fill, its gradient clear inside and night past it. Several (co-op) are cut out of
-        // a layer of night together, so one light's dark doesn't fall over another's ground.
-        if (lights.length === 1) {
-            const l = lights[0], lp = toMap(l.x, l.z), lr = Math.max(1, l.r * scale);
-            const g = ctx.createRadialGradient(lp.x, lp.y, 0, lp.x, lp.y, lr);
-            g.addColorStop(0, NIGHT_CLEAR);
-            g.addColorStop(Math.max(0, 1 - LIGHT_FADE / l.r), NIGHT_CLEAR);
-            g.addColorStop(1, NIGHT);
-            ctx.fillStyle = g;
-            ctx.fillRect(0, 0, size, size);
-        } else {
-            if (!this.night) {
-                this.night = document.createElement('canvas');
-                this.night.width = this.night.height = size * dpr;
-                this.nightCtx = this.night.getContext('2d', { willReadFrequently: true });
-            }
-            const nc = this.nightCtx;
-            nc.setTransform(dpr, 0, 0, dpr, 0, 0);
-            nc.globalCompositeOperation = 'copy';
-            nc.fillStyle = NIGHT;
-            nc.fillRect(0, 0, size, size);
-            nc.globalCompositeOperation = 'destination-out';
-            for (const l of lights) {
-                const lp = toMap(l.x, l.z), lr = l.r * scale;
-                if (lr < 1) continue;
-                const hole = nc.createRadialGradient(lp.x, lp.y, 0, lp.x, lp.y, lr);
-                hole.addColorStop(0, 'rgba(0, 0, 0, 1)');
-                hole.addColorStop(Math.max(0, 1 - LIGHT_FADE / l.r), 'rgba(0, 0, 0, 1)');
-                hole.addColorStop(1, 'rgba(0, 0, 0, 0)');
-                nc.fillStyle = hole;
-                nc.fillRect(lp.x - lr, lp.y - lr, lr * 2, lr * 2);
-            }
-            ctx.drawImage(this.night, 0, 0, size, size);
-        }
-
         // depth: the face darkens towards the bezel
         if (!this.rim) {
             this.rim = ctx.createRadialGradient(half, half, half * 0.55, half, half, half);
@@ -271,20 +231,21 @@ export class MinimapSystem {
         ctx.fillRect(0, 0, size, size);
         // Players' facing cones, growing out of their dot, under the other dots (over them, the foe right in
         // front was the one dimmed). An arrowhead in their place was tried three ways (a swallow-tailed
-        // chevron, a short triangle, a notched dart) and each read as pointing backwards at some angle.
+        // chevron, a short triangle, a notched dart) and each read as pointing backwards at some angle; one fixed
+        // pointing up the screen said nothing the cone doesn't.
         for (const p of game.players) {
             if (!p || p.health <= 0) continue;
             const pb = p.getBounds();
             const pos = toMap(pb.centerX, pb.centerY);
             if (Math.hypot(pos.x - half, pos.y - half) > half - 6) continue; // off the map: a marker on the rim
             const a = p.angle + yaw;
-            const grad = ctx.createRadialGradient(pos.x, pos.y, 2, pos.x, pos.y, 34);
-            grad.addColorStop(0, this.rgba(p.color || '#00ffff', 0.55));
+            const grad = ctx.createRadialGradient(pos.x, pos.y, 2, pos.x, pos.y, 74);
+            grad.addColorStop(0, this.rgba(p.color || '#00ffff', 0.6));
             grad.addColorStop(1, this.rgba(p.color || '#00ffff', 0));
             ctx.fillStyle = grad;
             ctx.beginPath();
             ctx.moveTo(pos.x, pos.y);
-            ctx.arc(pos.x, pos.y, 34, a - 0.4, a + 0.4);
+            ctx.arc(pos.x, pos.y, 74, a - 0.31, a + 0.31);
             ctx.closePath();
             ctx.fill();
         }
@@ -436,131 +397,6 @@ export class MinimapSystem {
         ctx.globalAlpha = 1;
 
         ctx.restore();
-    }
-
-    /**
-     * The run's ground as a picture of the whole world (PAINT_SCALE px a world unit), painted the first time a
-     * field is seen: the biome's ground mottled, its pools and props in their own colours seen from above, a
-     * shadow under each, and past the edge what the world shows there. Kept until the field changes.
-     * @returns {{canvas: HTMLCanvasElement, past: string}}
-     */
-    paint(field, biome) {
-        const key = field || biome || 'none';
-        if (this.look && this.lookKey === key) return this.look;
-        this.lookKey = key;
-        const look = LOOKS[biome] || LOOKS.neutral;
-        const k = PAINT_SCALE;
-        const canvas = this.look ? this.look.canvas : document.createElement('canvas');
-        canvas.width = Math.round(CANVAS_WIDTH * k);
-        canvas.height = Math.round(CANVAS_HEIGHT * k);
-        const g = canvas.getContext('2d');
-        g.setTransform(k, 0, 0, k, 0, 0);
-        // a seeded random, so a run's map is the same every time it is painted
-        let seed = 0x2F6E2B1 ^ (field && field.solids.length ? Math.round(field.solids[0].x * 7919) : 1);
-        const rand = () => {
-            seed = (seed * 1664525 + 1013904223) >>> 0;
-            return seed / 4294967296;
-        };
-        const disc = (x, y, r, color) => {
-            g.fillStyle = color;
-            g.beginPath();
-            g.arc(x, y, r, 0, Math.PI * 2);
-            g.fill();
-        };
-
-        // past the edge, everywhere first
-        g.fillStyle = look.past;
-        g.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-        const edge = new Path2D();
-        if (field && field.boundary) {
-            const bd = field.boundary, n = bd.radii.length;
-            for (let i = 0; i < n; i++) {
-                const th = (i / n) * Math.PI * 2;
-                const x = bd.cx + Math.cos(th) * bd.radii[i], y = bd.cy + Math.sin(th) * bd.radii[i];
-                if (i === 0) edge.moveTo(x, y); else edge.lineTo(x, y);
-            }
-        } else {
-            edge.rect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-        }
-        edge.closePath();
-        // its texture (the forest's crowns, the plateau's scrub), then its bands along the edge, from outermost
-        g.save();
-        const outside = new Path2D();
-        outside.rect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-        outside.addPath(edge);
-        g.clip(outside, 'evenodd');
-        if (look.pastSpots) {
-            for (let i = 0; i < 2600; i++) {
-                const [c, r0, r1] = look.pastSpots[Math.floor(rand() * look.pastSpots.length)];
-                disc(rand() * CANVAS_WIDTH, rand() * CANVAS_HEIGHT, r0 + rand() * (r1 - r0), c);
-            }
-        }
-        g.lineJoin = 'round';
-        for (const [color, width] of look.bands) {
-            g.strokeStyle = color;
-            g.lineWidth = width * 2;
-            g.stroke(edge);
-        }
-        // all of it a step darker than the ground: out of play reads as out (the drift and the cliffs alone, as
-        // bright as the ground, read as a road through it)
-        g.fillStyle = 'rgba(0, 0, 0, 0.35)';
-        g.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-        g.restore();
-
-        // the ground, mottled in broad soft patches
-        g.save();
-        g.clip(edge);
-        g.fillStyle = look.ground;
-        g.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-        for (let i = 0; i < 700; i++) {
-            const x = rand() * CANVAS_WIDTH, y = rand() * CANVAS_HEIGHT, r = 60 + rand() * 220;
-            const m = g.createRadialGradient(x, y, 0, x, y, r);
-            const c = rand() < 0.5 ? look.light : look.dark;
-            m.addColorStop(0, c);
-            m.addColorStop(1, c.replace(/[\d.]+\)$/, '0)'));
-            g.fillStyle = m;
-            g.fillRect(x - r, y - r, r * 2, r * 2);
-        }
-        g.restore();
-
-        if (field) {
-            // pools: the ice pale with a bright rim, the quicksand wet and dark inside a dry crust
-            for (const z of field.zones) {
-                const zl = ZONES[z.kind];
-                if (!zl) continue;
-                disc(z.x, z.y, z.r, zl.rim);
-                disc(z.x, z.y, z.r * 0.86, zl.fill);
-            }
-            // props: a shadow down and to the right, then each as seen from above, lit from the upper left
-            for (const s of field.solids) disc(s.x + s.r * 0.3, s.y + s.r * 0.35, propSize(s) * 1.02, 'rgba(0, 0, 0, 0.4)');
-            for (const s of field.solids) {
-                const p = PROPS[s.kind === 'tree' && s.h < 40 ? 'stump' : s.kind === 'boulder' && s.snow ? 'snowrock' : s.kind] || PROPS.boulder;
-                const r = propSize(s);
-                if (p.lobes) {
-                    // a crown: clumps round a middle, each lit on its upper left
-                    const n = p.lobes;
-                    for (let i = 0; i < n; i++) {
-                        const a = s.rot + (i / n) * Math.PI * 2;
-                        disc(s.x + Math.cos(a) * r * 0.55, s.y + Math.sin(a) * r * 0.55, r * 0.5, p.body);
-                    }
-                    disc(s.x, s.y, r * 0.6, p.body);
-                    for (let i = 0; i < n; i++) {
-                        const a = s.rot + (i / n) * Math.PI * 2;
-                        disc(s.x + Math.cos(a) * r * 0.5 - r * 0.08, s.y + Math.sin(a) * r * 0.5 - r * 0.1, r * 0.3, p.top);
-                    }
-                    if (p.cap) disc(s.x - r * 0.1, s.y - r * 0.12, r * 0.3, p.cap);
-                    continue;
-                }
-                disc(s.x, s.y, r, p.body);
-                g.strokeStyle = 'rgba(0, 0, 0, 0.5)'; // a crisp edge: a solid thing, not a smudge
-                g.lineWidth = 6;
-                g.stroke();
-                disc(s.x - r * 0.1, s.y - r * 0.12, r * 0.8, p.top);
-                if (p.cap) disc(s.x - r * 0.16, s.y - r * 0.2, r * 0.5, p.cap);
-            }
-        }
-        this.look = { canvas, past: look.past };
-        return this.look;
     }
 
     /** '#rrggbb' -> 'rgba(r,g,b,a)' */
