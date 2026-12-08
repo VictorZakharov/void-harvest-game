@@ -1,0 +1,25 @@
+# The smoke test every code PR runs: all unit tests (npm test) and the build tests (npm run test:build: both
+# production builds, the site's and Cassette's). The browser tests (npm run test:e2e) need a GPU browser and stay local.
+# Markdown-only PRs skip it, as they skip Dokci's preview.
+name: Smoke tests
+on:
+  pull_request:
+    paths-ignore:
+      - '**/*.md'
+permissions:
+  contents: read
+concurrency:
+  group: smoke-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run test:ci
