@@ -147,6 +147,17 @@ export class GameSessionManager {
     reset(commitHistory = false) {
         const game = this.game;
         clearObstacles(game);
+        if (game.levelUpEffect) game.levelUpEffect.cancel();
+        if (game.skillCardEffect) game.skillCardEffect.cancel();
+        if (game.downedLevelUpDust) game.downedLevelUpDust.cancel();
+        game.timeDilation = 1.0;
+        game.gameOverPending = false;
+        game.gameOverTimer = 0;
+        if (game.skipDeathWaitListener) {
+            window.removeEventListener('pointerdown', game.skipDeathWaitListener);
+            game.skipDeathWaitListener = null;
+        }
+        if (game.ui && game.ui.hideGameOverBanner) game.ui.hideGameOverBanner();
 
         // 1. Standard Cleanup via References
         if (game.players) {
@@ -232,8 +243,6 @@ export class GameSessionManager {
             const p1 = new Player(CANVAS_WIDTH / 2 - 60, CANVAS_HEIGHT / 2, game.scene, 0, c1);
             const p2 = new Player(CANVAS_WIDTH / 2 + 60, CANVAS_HEIGHT / 2, game.scene, 1, c2);
             // 2P only: gates the revive ring and the DOWNED HUD badge.
-            // (game.js reset() sets this too, but game.start() runs THIS
-            // reset — leaving it unset here killed both visuals in co-op.)
             p1.canBeRevived = true;
             p2.canBeRevived = true;
             game.players = [p1, p2];
@@ -280,6 +289,8 @@ export class GameSessionManager {
 
         // Reset systems
         if (game.cameraSystem) game.cameraSystem.reset();
+        // Sync minimap visibility with current state (hides it on exit to menu)
+        if (game.minimap) game.minimap.update();
         if (game.gameInputSystem) game.gameInputSystem.reset();
 
         // Initialize stats
