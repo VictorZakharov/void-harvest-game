@@ -6,7 +6,7 @@ import { EnemyInstancedAnimation } from './EnemyInstancedAnimation.js';
 import { createFigureMesh, writeFigure, uploadFigures } from './EnemyFigure.js';
 import { groundH } from '../world/terrain.js';
 
-const ICE_GUN = 0x88ccff, GUN = 0x333333, FLASH = 0xffffff, FROZEN = 0x00ffff;
+const ICE_GUN = 0x2a5578, GUN = 0x333333, FLASH = 0xffffff, FROZEN = 0x00ffff;
 
 /**
  * Draws every enemy as a jointed figure (EnemyFigure.js), all of them in

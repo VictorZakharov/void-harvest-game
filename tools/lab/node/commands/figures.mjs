@@ -8,8 +8,8 @@ export const summary = 'close-ups of the player and each enemy kind (standing, w
 export const help = `lab figures [--seed 4242] [--only front,walk,back,kneel,downed,death,game,icons] [--screen 1600x900@1]
 
 Pictures go in tools/lab/out/figures/, one per figure and pose: <pose>-<figure>.png, figure = player, basic,
-fast, tank, shooter, ice; pose = front (standing, facing the camera; frontclose: near, three-quarter, the joints), walk1..walk4 (walking to the right, side
-on, four phases of a stride; walkclose: mid-stride, near), back (walking away, three-quarter from above), kneel (each kneeling to shoot, side
+fast, tank, shooter, ice; pose = front (standing, facing the camera; frontclose: near, three-quarter, the joints; frontshoulder: the arms' join), walk1..walk4 (walking to the right, side
+on, four phases of a stride; walkclose: mid-stride, near; walkshoulder: its arms' join), back (walking away, three-quarter from above), kneel (each kneeling to shoot, side
 on, the camera at the ground's height), downed (the player lying downed), deathback1..3, deathside1..3, deathface1..3 (falling
 on its back, side and face; deathbacktop and deathbacklow and the like: the lying corpse from above and from the ground's height), plus game.png (all walking toward the player,
 the game's camera and light) and icon-<kind>.png (the guide's enemy portraits, UI3DRenderer).
@@ -139,6 +139,7 @@ const VIEWS = {
     death: { dx: 0, dy: 60, dz: 150, ty: 12 },
     kneel: { dx: 0, dy: 9, dz: 150, ty: 16 }, // at the ground's height: contacts read true
     close: { dx: 45, dy: 45, dz: 75, ty: 30 }, // three-quarter and near: how the joints meet
+    shoulder: { dx: 28, dy: 62, dz: 34, ty: 46 }, // the upper body near, from the front-right and a little above: the arms' join
     top: { dx: 0, dy: 170, dz: 25, ty: 0 } // from above: what lies flat shows its whole length
 };
 
@@ -179,6 +180,7 @@ export async function run(page, opts, log) {
         await step(60);
         await closeups(page, dir, 'front', VIEWS.front, xs, cy, shots, clip);
         await closeups(page, dir, 'frontclose', VIEWS.close, xs, cy, shots, clip);
+        await closeups(page, dir, 'frontshoulder', VIEWS.shoulder, xs, cy, shots, clip);
     }
     if (only.has('walk')) {
         await page.evaluate(() => window.__lab.fig.pose(0, 1.5)); // walking right, seen side on
@@ -187,6 +189,7 @@ export async function run(page, opts, log) {
             await step(10);
             await closeups(page, dir, `walk${i}`, VIEWS.walk, xs, cy, shots, clip);
             if (i === 2) await closeups(page, dir, 'walkclose', VIEWS.close, xs, cy, shots, clip);
+            if (i === 2) await closeups(page, dir, 'walkshoulder', VIEWS.shoulder, xs, cy, shots, clip);
         }
     }
     if (only.has('back')) {

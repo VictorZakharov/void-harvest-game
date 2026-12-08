@@ -67,7 +67,7 @@ export class UI3DRenderer {
         dummy.updateMatrix();
         figure.setMatrixAt(0, dummy.matrix);
         figure.setColorAt(0, new THREE.Color(ENEMY_SPRITE_COLORS[type].main));
-        writeFigure(figure, 0, pose, build, 1, shooter ? new THREE.Color(type === 'ice' ? 0x88ccff : 0x333333) : null);
+        writeFigure(figure, 0, pose, build, 1, shooter ? new THREE.Color(type === 'ice' ? 0x2a5578 : 0x333333) : null);
         uploadFigures(figure, 1);
         figure.material.transparent = false;
         this.subjectContainer.add(figure);

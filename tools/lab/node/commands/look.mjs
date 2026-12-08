@@ -259,30 +259,38 @@ async function cutCheck(page, biome, canary, problems, log) {
     if (!clear) { problems.push(`${biome} cut: no spot with a clear line to the camera found`); return; }
     log(`  cut, nothing in the way: ${clear.lost} of ${clear.covered} prop pixels cut`);
     if (clear.lost > 0) problems.push(`${biome} cut: ${clear.lost} prop pixels cut away with nothing between the camera and the player`);
-    if (canary) {
-        const c = await page.evaluate(() => {
-            const g = window.game, look = window.__lab.look;
-            const p = g.player;
-            // the tall prop nearest the middle of the picture (the nearest on the ground can be off screen)
-            const cam3 = g.rendering.camera3D;
-            const v = cam3.position.clone();
-            const near = g.obstacleField.solids.filter(s => (s.h || s.r) >= 40).map(s => {
-                v.set(s.x, (s.h || s.r) / 2, s.y).project(cam3);
-                return { s, d: Math.abs(v.z) <= 1 && Math.abs(v.x) < 0.8 && Math.abs(v.y) < 0.8 ? Math.hypot(v.x, v.y) : Infinity };
-            }).sort((a, b) => a.d - b.d)[0].s;
-            const slot = g.obstacleView.cut.uCutFocus.value[1];
-            const keep = slot.clone();
-            // a phantom player inside the tall prop nearest the real one: the old unused-slot bug's kind of cut
-            g.obstacleView.update = () => {};
-            slot.set(near.x, 24, near.y, 1);
-            const r = look.cutLoss();
-            slot.copy(keep);
-            delete g.obstacleView.update;
-            return r;
-        });
-        log(`  cut canary (a phantom second player): ${c.lost} pixels cut`);
+    // the canary: a phantom player inside a prop in view (the old unused-slot bug's kind of cut) must cut it.
+    // Where the clear spot shows no tall prop it is tried at the next spot, past what the player's own cut takes
+    const phantom = (skip) => page.evaluate((skip) => {
+        const g = window.game, look = window.__lab.look;
+        // the tall prop nearest the middle of the picture (the nearest on the ground can be off screen); one
+        // standing up (a tree, pine or cactus) where one is in view: a low boulder round the phantom showed nothing cut
+        const cam3 = g.rendering.camera3D;
+        const v = cam3.position.clone();
+        // (at the next spot, a prop other than the one the player stands behind, where there is one)
+        const inView = g.obstacleField.solids.filter(s => (s.h || s.r) >= 40).map(s => {
+            v.set(s.x, (s.h || s.r) / 2, s.y).project(cam3);
+            const d = Math.abs(v.z) <= 1 && Math.abs(v.x) < 0.8 && Math.abs(v.y) < 0.8 ? Math.hypot(v.x, v.y) : Infinity;
+            return { s, d: skip && s.x === skip[0] && s.y === skip[1] ? d + 10 : d };
+        }).filter(x => x.d < Infinity).sort((a, b) => a.d - b.d);
+        if (!inView.length) return null;
+        const near = (inView.find(x => x.s.h >= 40) || inView[0]).s;
+        const slot = g.obstacleView.cut.uCutFocus.value[1];
+        const keep = slot.clone();
+        g.obstacleView.update = () => {};
+        const before = look.cutLoss();
+        slot.set(near.x, 24, near.y, 1);
+        const r = look.cutLoss();
+        slot.copy(keep);
+        delete g.obstacleView.update;
+        return { lost: r.lost - before.lost, kind: near.kind, at: [Math.round(near.x), Math.round(near.y)] };
+    }, skip);
+    const judge = (c) => {
+        log(`  cut canary (a phantom second player, in a ${c.kind} at ${c.at}): ${c.lost} pixels cut`);
         if (!(c.lost > 0)) problems.push(`${biome} cut: canary missed: a phantom player's cut went unseen`);
-    }
+    };
+    let pending = false;
+    if (canary) { const c = await phantom(null); if (c) judge(c); else pending = true; }
     // 2. a prop right in the way: the cut-away must take some of it
     const blocked = await page.evaluate(async () => {
         const lab = window.__lab, look = lab.look, f = window.game.obstacleField;
@@ -293,11 +301,15 @@ async function cutCheck(page, biome, canary, problems, log) {
             // behind it as the camera sees it
             await look.settle(s.x - cam.tx * (s.r + 45), s.y - cam.tz * (s.r + 45), 520, 60);
             if (!look.inTheWay(0).includes(s)) continue;
-            return { kind: s.kind, ...look.cutLoss() };
+            return { kind: s.kind, at: [s.x, s.y], ...look.cutLoss() };
         }
         return null;
     });
     if (!blocked) { problems.push(`${biome} cut: couldn't stand the player behind a prop`); return; }
+    if (pending) {
+        const c = await phantom(blocked.at);
+        if (c) judge(c); else problems.push(`${biome} cut: canary: no prop in view to stand a phantom player in`);
+    }
     log(`  cut, a ${blocked.kind} in the way: ${blocked.lost} of ${blocked.covered} prop pixels cut`);
     if (!(blocked.lost > 50)) problems.push(`${biome} cut: a ${blocked.kind} between camera and player was not cut away (${blocked.lost} px)`);
 }
@@ -370,10 +382,23 @@ async function shadowOf(page, kind, picture, away = 40) {
         look.keptGround = { map: gm.map, normalMap: gm.normalMap, roughnessMap: gm.roughnessMap };
         gm.map = null; gm.normalMap = null; gm.roughnessMap = null; gm.needsUpdate = true;
         look.kept = [];
+        look.parked = [];
         for (const m of g.obstacleView.group.children) {
-            if (m.userData.kind !== kind) { m.visible = false; continue; }
-            look.kept.push([m, m.instanceMatrix.array.slice()]);
-            m.userData.items.forEach((it, i) => { if (it !== s) m.instanceMatrix.array.fill(0, i * 16, i * 16 + 16); });
+            // a mesh culled to the view (userData.arcs) would show itself again when the view moves: its culler
+            // is set aside while it is hidden, and for the kind pictured it is the culler's own copy that is blanked
+            if (m.userData.kind !== kind) {
+                m.visible = false;
+                if (m.userData.arcs) { look.parked.push([m, m.userData.arcs]); delete m.userData.arcs; }
+                continue;
+            }
+            const arcs = m.userData.arcs;
+            look.kept.push([m, m.instanceMatrix.array.slice(), arcs ? arcs.matrices.slice() : null]);
+            m.userData.items.forEach((it, i) => {
+                if (it === s) return;
+                m.instanceMatrix.array.fill(0, i * 16, i * 16 + 16);
+                if (arcs) arcs.matrices.fill(0, i * 16, i * 16 + 16);
+            });
+            if (arcs) arcs.shown = ''; // packed again on the next frame, from the blanked copy
             m.instanceMatrix.needsUpdate = true;
         }
         await look.settle(s.x + 60, s.y + s.r + 170, 480, 60);
@@ -409,7 +434,11 @@ async function shadowOf(page, kind, picture, away = 40) {
         const g = window.game, look = window.__lab.look;
         Object.assign(g.groundMaterial, look.keptGround);
         g.groundMaterial.needsUpdate = true;
-        for (const [m, arr] of look.kept) { m.instanceMatrix.array.set(arr); m.instanceMatrix.needsUpdate = true; }
+        for (const [m, arr, culled] of look.kept) {
+            m.instanceMatrix.array.set(arr); m.instanceMatrix.needsUpdate = true;
+            if (culled) { m.userData.arcs.matrices.set(culled); m.userData.arcs.shown = ''; }
+        }
+        for (const [m, arcs] of look.parked) { m.userData.arcs = arcs; arcs.shown = ''; }
         g.obstacleView.group.children.forEach(m => { m.visible = true; });
     });
     // lit steps seen before the first shaded one (steps hidden behind the prop, '?', count for neither)
@@ -441,20 +470,26 @@ async function slopes(page, biome, dir, shots, problems, log) {
             if (!best || hi - lo > best.rise) best = { x, y, rise: hi - lo };
         }
         if (!best || best.rise < 0.5) return null;
-        // the ground drawn against groundH, on a grid round the spot: the ground mesh's own triangles read at
-        // each point (a PlaneGeometry laid flat at the origin: rows from far z to near, each cell split b-d)
-        const geo = g.groundMesh.geometry, pos = geo.attributes.position, { width, widthSegments: n } = geo.parameters;
-        const step = width / n, at = (i, j) => pos.getZ(j * (n + 1) + i);
+        // the ground drawn against groundH, on a grid round the spot: the ground mesh's own triangle under each
+        // point (local x, y is field x, -y; height in z), read off by its barycentric weights
+        const geo = g.groundMesh.geometry, P = geo.attributes.position.array, I = geo.index.array;
         const drawn = (x, z) => {
-            const fx = (x + width / 2) / step, fy = (z + width / 2) / step;
-            const i = Math.floor(fx), j = Math.floor(fy), tx = fx - i, ty = fy - j;
-            const a = at(i, j), b = at(i, j + 1), c = at(i + 1, j + 1), d = at(i + 1, j);
-            return tx + ty <= 1 ? a + (d - a) * tx + (b - a) * ty : c + (b - c) * (1 - tx) + (d - c) * (1 - ty);
+            const px = x, py = -z;
+            for (let t = 0; t < I.length; t += 3) {
+                const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3;
+                const d = (P[b + 1] - P[c + 1]) * (P[a] - P[c]) + (P[c] - P[b]) * (P[a + 1] - P[c + 1]);
+                const wa = ((P[b + 1] - P[c + 1]) * (px - P[c]) + (P[c] - P[b]) * (py - P[c + 1])) / d;
+                const wb = ((P[c + 1] - P[a + 1]) * (px - P[c]) + (P[a] - P[c]) * (py - P[c + 1])) / d;
+                const wc = 1 - wa - wb;
+                if (wa >= -1e-6 && wb >= -1e-6 && wc >= -1e-6) return wa * P[a + 2] + wb * P[b + 2] + wc * P[c + 2];
+            }
+            return NaN;
         };
         let worst = 0;
         for (let i = -10; i <= 10; i++) for (let j = -10; j <= 10; j++) {
             const x = best.x + i * 17.3, y = best.y + j * 17.3;
-            worst = Math.max(worst, Math.abs(drawn(x, y) - groundH(x, y)));
+            const off = Math.abs(drawn(x, y) - groundH(x, y));
+            worst = Number.isNaN(off) ? Infinity : Math.max(worst, off);
         }
         best.worst = worst;
         return best;

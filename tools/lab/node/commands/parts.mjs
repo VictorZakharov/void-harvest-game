@@ -39,7 +39,7 @@ async function install(page) {
             const mark = (o, part) => { if (o) o.traverse(c => { if (!named.has(c)) named.set(c, part); }); };
             mark(game.groundMesh, 'ground');
             (game.grassField ? game.grassField.meshes : []).forEach(m => mark(m, 'grass'));
-            if (game.obstacleView) game.obstacleView.group.children.forEach(m => mark(m, `prop:${(m.userData && m.userData.kind) || 'other'}`));
+            if (game.obstacleView) game.obstacleView.group.children.forEach(m => mark(m, `prop:${(m.userData && m.userData.kind) || 'other'}${m.userData && m.userData.part ? ':' + m.userData.part : ''}`));
             if (game.instancedRenderer) Object.values(game.instancedRenderer.meshes).forEach(m => mark(m, 'enemies'));
             if (game.weatherSystem) { mark(game.weatherSystem.mesh, 'weather'); mark(game.weatherSystem.particles, 'weather'); }
             const L = game.lighting || {};
@@ -54,14 +54,16 @@ async function install(page) {
                 return null;
             };
             const out = [];
-            const walk = (o, inherited, top) => {
+            const walk = (o, inherited, top, shown = true) => {
+                shown = shown && o.visible; // (hidden: nothing drawn, its triangles not counted)
                 const part = named.get(o) || inherited || (o.name && byName(o.name)) || null;
                 if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && o.name !== 'shader-warmup-samples') {
                     const geo = o.geometry;
-                    const tris = geo ? (geo.index ? geo.index.count : (geo.attributes.position ? geo.attributes.position.count : 0)) / 3 : 0;
-                    out.push({ o, part: part || 'other', label: o.name || o.type, top, tris: Math.round(tris * (o.isInstancedMesh ? o.count : 1)) });
+                    const all = geo ? (geo.index ? geo.index.count : (geo.attributes.position ? geo.attributes.position.count : 0)) : 0;
+                    const tris = Math.min(all, geo ? geo.drawRange.count : 0) / 3; // (a draw range is what is drawn: a band round the edge draws the arcs in view)
+                    out.push({ o, part: part || 'other', label: o.name || o.type, top, tris: shown ? Math.round(tris * (o.isInstancedMesh ? o.count : 1)) : 0 });
                 }
-                o.children.forEach(c => walk(c, part, top));
+                o.children.forEach(c => walk(c, part, top, shown));
             };
             game.scene.children.forEach((c, i) => { if (c.name !== 'shader-warmup-samples' && c.name !== 'weather-warmup-samples') walk(c, null, `${c.name || c.type}#${i}(${c.children.length})`); });
             return out;

@@ -42,10 +42,32 @@ void figSkin(vec3 p, out vec3 q, out mat3 N) {
     float thick = 1.0 + 0.6 * (aBuild.x / ${f(RIG.armX)} - 1.0);
     mat3 thickN = mat3(1.0 / thick, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0 / thick);
     if (bone > 0.5 && bone < 1.5) {
-        // the torso, as wide as the shoulders are apart
+        // the torso, as wide as the shoulders are apart, and deeper in
+        // step (so a broad build's thicker limbs stay inside it)
         float w = aBuild.x / ${f(RIG.armX)};
-        q.x *= w;
-        N = mat3(1.0 / w, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0);
+        float wz = 1.0 + 0.4 * (w - 1.0);
+        q.x *= w; q.z *= wz;
+        N = mat3(1.0 / w, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0 / wz);
+        // round each shoulder it follows its arm a share of the way (aSkin.x)
+        if (aSkin.x > 0.0) {
+            bool left = p.x < 0.0;
+            float side = left ? -1.0 : 1.0;
+            vec3 S = vec3(side * aBuild.x, ${f(RIG.shoulderY)}, 0.0);
+            float a = aSkin.x;
+            mat3 Ra = figRz(a * side * (left ? aTurn.x : aTurn.y)) * figRx(a * (left ? aArm.x : aArm.z));
+            q = S + Ra * (q - S);
+            N = Ra * N;
+        }
+        // and round each hip its thigh (aSkin.y)
+        if (aSkin.y > 0.0) {
+            bool left = p.x < 0.0;
+            float side = left ? -1.0 : 1.0;
+            vec3 H = vec3(side * aBuild.y, ${f(RIG.hipY)}, 0.0);
+            float a = aSkin.y;
+            mat3 Rh = figRy(a * figMore.x) * figRz(a * side * aBuild.z) * figRx(a * (left ? aLeg.x : aLeg.z));
+            q = H + Rh * (q - H);
+            N = Rh * N;
+        }
     } else if (bone > 1.5 && bone < 6.5) {
         bool left = bone < 3.5;
         float side = left ? -1.0 : 1.0;

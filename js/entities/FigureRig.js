@@ -20,7 +20,7 @@ export const RIG = {
     shin: 11.5,        // hip to ankle 25.5, the foot's 2.5 under it: 28
     armX: 5.2,         // the shoulders: the arms run out of the torso's sides, close in
     legX: 3.3,         // the legs close together, running out of the hips
-    gunLength: 15,     // from the wrist along the forearm
+    gunLength: 10,     // from the wrist along the forearm to the muzzle (a pistol)
     // the foot: an ellipsoid hung under the ankle, toe forward
     foot: { y: -1.0, z: 1.8, rx: 2.3, ry: 1.6, rz: 4.0 },
     kneeR: 2.5,        // the knee's ball, for what touches the ground when kneeling

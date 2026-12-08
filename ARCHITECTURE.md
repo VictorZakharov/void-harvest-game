@@ -83,10 +83,13 @@ js/
 │   ├── RunLoading.js        - The loading screen while a run gets ready: the biome's ground in the dark with a light wandering over it (drawn once, moved by transform), its name, a tip, and a bar that glides over the warm-up's time-weighted progress (speed-capped, no CSS animation) and the stage with its count; warmed in the menu so its first showing builds no GPU programs
 │   └── canvasRect.js        - The game canvas's page rect, cached until resize/scroll (reading it each frame forced a layout)
 ├── world/
-│   ├── GrassField.js            - Real grass blades on the plains, in a disc round the players' light
+│   ├── EdgeArcs.js              - Culls an instanced mesh to the camera by groups of its instances (the edge's arcs, the props' and the grass's cells), packing those in view to the front
+│   ├── GrassField.js            - Real grass blades on the plains, in a disc round the players' light, drawn only where the camera looks
+│   ├── GroundMesh.js            - The ground: a right-triangulated network that is fine only where the plains' swells bend (2 triangles on flat ground), made again per run
 │   ├── obstacles.js             - Biome obstacles: seeded layout (boulders and ruins, snowy pines and ice, mesas, rocks, cacti and quicksand) and the ObstacleField every mover asks (push-out, enemy steering, shots, ground zones); pure, unit-tested
-│   ├── ObstacleView.js          - Draws a layout: one instanced low-poly mesh per prop kind, vertex-coloured, shadowed; props between the camera and a player are cut away in a fixed dither
-│   └── terrain.js               - The plains' gentle swells, seeded per run, for the look only (movement stays flat)
+│   ├── ObstacleView.js          - Draws a layout: one instanced low-poly mesh per prop kind, vertex-coloured, shadowed; props between the camera and a player are cut away in a fixed dither; props and the edge drawn only where the camera looks (EdgeArcs, and the edge's bands by draw range); the edge's front pines throw their shadows through lighter stand-ins
+│   ├── terrain.js               - The plains' gentle swells, seeded per run, for the look only (movement stays flat)
+│   └── upLit.js                 - A two-sided material for foliage whose normals point up (grass, reeds): both faces lit as the ground, each leaf made once
 ├── automation.js            - Whether a script drives the page (navigator.webdriver); unit-tested
 ├── balance.js               - Enemy scaling by wave and co-op party, Polar Vortex's shot hold, magnet reach; unit-tested
 ├── biomes.js                - Environment configuration (fog, ground, weather)
