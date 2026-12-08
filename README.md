@@ -22,7 +22,7 @@ A twin-stick shooter roguelite built with vanilla JavaScript and Three.js, featu
 ## Documentation
 
 - **[USER_GUIDE.md](USER_GUIDE.md)** - Complete gameplay guide with all stats and strategies
-- **[CLAUDE.md](CLAUDE.md)** - Maintenance guide for AI assistants and developers
+- **[AGENTS.md](AGENTS.md)** - Guide for AI agents and developers: commands, conventions, rules (CLAUDE.md imports it)
 - **[ARCHITECTURE.md](ARCHITECTURE.md)** - Technical architecture, file map, and design patterns
 - **[CASSETTE.md](CASSETTE.md)** - Online co-op: how it works, local testing, tests, and deploying to Cassette
 

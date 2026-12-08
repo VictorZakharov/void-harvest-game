@@ -1,6 +1,6 @@
 # Void Harvest - User Guide
 
-Welcome to Void Harvest, a fast-paced twin-stick roguelite where you fight waves of enemies, level up, and unlock permanent upgrades!
+Welcome to Void Harvest, a fast-paced 3D twin-stick roguelite where you fight waves of enemies, level up, and unlock permanent upgrades!
 
 ## Table of Contents
 - [Getting Started](#getting-started)
@@ -9,77 +9,76 @@ Welcome to Void Harvest, a fast-paced twin-stick roguelite where you fight waves
 - [Controls](#controls)
 - [Game Mechanics](#game-mechanics)
 - [Enemy Types](#enemy-types)
-- [Skills & Upgrades](#skills--upgrades)
+- [Skills](#skills)
 - [Meta Progression](#meta-progression)
 - [Stats & Tracking](#stats--tracking)
 - [Tips & Strategy](#tips--strategy)
 
 ## Getting Started
 
-### Installation
-1. Clone or download the project
-2. Open terminal in project folder
-3. Run `npm install`
-4. Run `npm run dev`
-5. Game opens automatically at http://localhost:3000
+### Where to Play
+- In your browser at [vh.wellscoped.dev](https://vh.wellscoped.dev/), or on [Cassette](https://cassette.gg/g/void-harvest).
+- On a phone or tablet the site offers an **Install** button to add the game to your home screen.
+- To run it from the source: `npm install`, then `npm run dev` (opens http://localhost:3000).
 
 ### First Run
-- Click "Start Game" to begin
-- Use WASD to move, mouse to aim and shoot
-- Kill enemies to gain XP
+- Click **Start Game** to begin
+- Move with WASD; autoshoot fires at the nearest enemy, or hold the left mouse button to aim and shoot yourself
+- Kill enemies and collect the XP they drop
 - Level up and choose skills
-- Survive 10 minutes to win!
+- Survive until the clock reads 10:00 to win!
 
 ## Game Objective
 
-**Win Condition:** Survive for 10 minutes (600 seconds)
+**Win Condition:** Survive until the in-game clock reaches **10:00**.
 
-**Lose Condition:** Health reaches 0
+**Lose Condition:** Your health reaches 0 (in co-op: when every player is down).
+
+**About the clock:** the clock at the top of the screen is game time, and it runs faster than a wall clock. A full run takes about 5 real minutes on the **Fast** game speed (the default), about 5.5 on **Med** and about 8.5 on **Slow**. Every time in this guide is game-clock time.
 
 **Progression:**
-1. Kill enemies to gain experience points (XP)
-2. Level up to choose powerful skills
-3. Collect Souls from defeated enemies
-4. Spend Souls on permanent meta-upgrades
+1. Kill enemies to gain experience (XP)
+2. Level up to choose skills
+3. Earn Souls from each run
+4. Spend Souls on permanent upgrades
 5. Start new runs with stronger base stats
 
 ## Game Modes
 
 ### Normal Game
-- Standard roguelite experience
-- All enemy types spawn according to wave progression
-- Balanced difficulty curve
-- Enemies gradually introduced (Basic → Fast → Shooter → Tank → Ice)
+- **Start Game** on the main menu.
+- Enemy types are introduced as the waves progress (Basic → Fast → Shooter → Tank → Ice Shooter).
+- Each run takes place in a random biome, never the same one twice in a row.
 
 ### Custom Game
-- **Access:** Click "Custom Game" button on main menu
-- **Purpose:** Test specific enemy types or practice against particular threats
-- **Configuration:** Choose which enemy types can spawn by checking/unchecking boxes
-  - Basic Enemy (Red blob)
-  - Fast Enemy (Pink)
-  - Tank Enemy (Purple)
-  - Shooter Enemy (Orange)
-  - Ice Shooter (Light blue)
-- **Features:**
-  - Can select a single enemy type for focused practice
-  - Can combine any mix of enemy types
-  - Must select at least one type to start
-  - Configuration screen shows after restart/death for quick retries
-  - Perfect for testing ice mechanics or practicing against specific threats
+- **Access:** the gear button next to **Start Game**.
+- **Enemies:** toggle each enemy type on or off (or **Select all**). Pick one type to practise against it.
+  - **Training mode:** with no enemy type selected you get a field of training dummies, 5 of each type with wave-1 health. They stand still and respawn when killed; dummy Shooters fire, but dummy shots do no harm.
+- **Spawning:** set the spawn rate (enemies per second, fixed for the whole run) and the most enemies alive at once.
+- **Mode:** play as 2-player local co-op, optionally with friendly fire.
+- **Biome:** pick Plains, Tundra or Wasteland, or Random. **Debug weather** starts the run in a storm.
+- **Starting skills:** left-click a skill to raise its level, right-click to lower it (on touch: tap and hold).
+- **Game Speed:** Slow, Med or Fast.
+- Custom games bank **no Souls**.
+- **Restart** from the pause menu returns to the setup screen with your choices kept; **Play Again** after a run restarts with the same setup.
 
-### 2-Player Co-op Mode
-- **Access:** Toggle "2 Player Mode" on the main menu
-- **Type:** Local "Hotseat" Co-op (Shared Screen)
+### 2-Player Co-op (local)
+- **Access:** the **2P** button on the main menu. Each player picks a colour in the lobby.
+- **Type:** two players on one keyboard and mouse, one shared screen.
 - **Gameplay:**
-  - Two players share the same screen and fight together
-  - **Shared Camera:** Camera dynamically follows the midpoint between players
-  - **Revive System:** If a player loses all health, they are "Downed". The other player can revive them by standing close and holding the interaction key (E for P1, Right Ctrl for P2).
-  - **Game Over:** Game only ends when BOTH players are downed/dead.
-  - **XP & Leveling:** XP is shared evenly; both players level up simultaneously and choose skills from their own menus.
+  - The camera follows the players between them; stay inside the light together. The mouse steers the shared light.
+  - P1 moves with WASD and aims with the mouse (or autoshoot). P2 moves with the arrow keys and always fires automatically at the nearest enemy.
+  - **Shared XP:** every XP orb either player picks up counts for both, so you level up together and each picks a skill in turn.
+  - **Light skills:** P1 can take Light Radius; P2 gets **Personal Light** instead.
+  - **Downed, not dead:** at 0 HP a player is downed and a rescue marker shows where (with an edge arrow when off-screen). After **30 seconds** they bleed out and can no longer be revived or level up; the run goes on with one survivor.
+  - **Revive:** stand next to your partner and hold **E** (P1) or **Right Ctrl** (P2) for **2 seconds**. They get up with 50% HP.
+  - **Down at level-up:** a downed player still gains the level but skips the skill pick and the level-up heal.
+  - **Game Over:** only when both players are down.
+  - **Friendly fire:** off; it can be turned on in Custom Game.
 
 ### Online Co-op (up to 4 players)
 - **Where:** the globe button, "Online Co-op", on the start screen, in every version of the game (vh.wellscoped.dev and Cassette). It shows only while the co-op server is up.
-- **Joining:** one player presses **Create Room** and shares the 5-letter code or invite link; the others type the code and press **Join** (or use **Quick Match**). Each guest presses **Ready**; the host presses **Start Run** once every guest is ready.
+- **Joining:** one player presses **Create Room** and shares the 5-character room code (**Copy**) or an invite link (**Invite**); the others type the code and press **Join** (or use **Quick Match**). Each guest presses **Ready**; the host presses **Start Run** once every guest is ready.
 - **Chat:** type to your party in the room's chat column in the lobby, and while everyone picks at a level-up (press **Enter**, or tap **Chat**; Enter sends, Esc closes it). It is hidden during the fight itself. Messages are up to 200 characters, 5 every 5 seconds.
 - **Gameplay:**
   - Everyone has their own camera and moves with WASD and the mouse as in single player.
@@ -95,515 +94,339 @@ Welcome to Void Harvest, a fast-paced twin-stick roguelite where you fight waves
 
 | Input | Action |
 |-------|--------|
-| **W** | Move Up |
-| **A** | Move Left |
-| **S** | Move Down |
-| **D** | Move Right |
-| **Mouse Movement** | Aim weapon |
-| **Mouse Button** | Hold to shoot |
-| **Right Mouse (Hold)** | Orbit Camera (Rotate View) |
-| **Mouse Wheel** | Zoom In / Out |
-| **ESC** | Open Pause Menu |
-| **Q** | Toggle Autoshoot |
-| **SPACE** | Quick Freeze (Toggle) |
-| **M** | Mute / unmute all sound (Sound FX and Music volumes are set separately on the start screen and in the pause menu) |
+| **W / A / S / D** | Move (relative to the camera: W moves away from it) |
+| **Mouse Movement** | Aim, and steer your light |
+| **Left Mouse (Hold)** | Shoot where you aim (takes over from autoshoot for 2 seconds after each click) |
+| **Right Mouse (Hold + Drag)** | Orbit the camera |
+| **Mouse Wheel** | Zoom in / out |
+| **Q** | Toggle autoshoot (on by default; your choice is remembered) |
+| **SPACE** | Quick Freeze (toggle) |
+| **ESC** | Pause menu |
+| **M** | Mute / unmute all sound |
+
+Sound FX and Music volumes (Off, Low, Med, High) are set from the sound button on the start screen and in the pause menu.
 
 ### 2-Player Controls
 
 | Action | Player 1 | Player 2 |
 |--------|----------|----------|
 | **Move** | **WASD** | **Arrow Keys** |
-| **Shoot** | **Mouse Click** (or Autoshoot) | **Autoshoot** (Always On)* |
-| **Aim** | **Mouse Cursor** | **Nearest Enemy** (Auto) |
-| **Revive Ally** | **E** (Hold) | **Right Ctrl** (Hold)** |
-| **Choose Skill**| **WASD + E/Space** | **Arrows + Enter/RCtrl** |
+| **Shoot** | **Left Mouse** (or autoshoot) | Always automatic |
+| **Aim** | **Mouse** | Nearest enemy (automatic) |
+| **Revive Ally** | **E** (hold) | **Right Ctrl** (hold) |
 
-*\*Note: Player 2 currently relies on Autoshoot for targeting. Manual aim for P2 is experimental/TBD.*
-*\*\*Note: Revive keys are only active when near a downed ally.*
+Skill picks at a level-up are made by clicking a card.
 
-**Notes:**
-*   **Camera-Relative Movement:** "Forward" (W) always moves your character away from the camera view.
-*   **Diagonal Movement:** Normalized for consistent speed.
+### Touch Controls (phones and tablets)
+Touch play turns on as soon as you touch the screen (and off again when you use a mouse or keyboard).
+- **Left half:** a move stick appears where your thumb lands.
+- **Right half:** drag to move your light. Let go near your character and it snaps back.
+- **Shooting** is always automatic on touch.
+- **Two fingers:** pinch to zoom, twist to turn the camera.
+- **Buttons:** full screen, Quick Freeze and pause. In co-op the revive prompt is a button to hold.
+- Hold the device sideways: in portrait the game asks you to turn it, and the run waits.
 
-### Pause Menu Options
-When you press ESC, the game pauses and shows:
-- **Resume (ESC):** Continue playing
-- **Restart:** Start a new run
-  - Normal game: Immediately restarts with same settings
-  - Custom game: Returns to enemy selection screen
-- **Exit to Main Menu:** Return to start screen (game is reset)
+### Pause Menu
+ESC (or the pause button on touch) pauses the game and shows your run's stats and:
+- **Restart:** start a new run (in a custom game, back to the setup screen)
+- **Main Menu:** return to the start screen (the run is lost)
+- **Fullscreen**
+- **Resume (Esc)**
+- **FPS counter:** Off, Mini or Full
+- The sound settings
 
 ### Quick Freeze (Spacebar)
-Pressing **SPACE** toggles a tactical "frozen" state overlay:
-- The game pauses instantly, but keeps the action visible.
+Pressing **SPACE** stops the action while keeping the battlefield in view:
 - Press **SPACE** again to resume.
-- **Smart Resume:** You can also resume by pressing any *new* movement or attack key. Keys that were already held when you froze are ignored to prevent accidental resumption.
+- **Smart Resume:** pressing a *new* movement key or the mouse button also resumes. Keys already held when you froze are ignored, so you don't resume by accident.
+- Not available in online co-op.
+
+### Game Speed
+Choose **Slow**, **Med** or **Fast** on the start screen (or in the Custom Game setup). It sets how fast the whole game runs, clock included; your choice is remembered.
 
 ## Game Mechanics
 
 ### Wave System
-- New wave every **15 seconds**
-- Enemy spawn rate increases each wave
-- Enemy stats scale up by **10% per wave**
-- Waves 15+: Additional 5% scaling per wave
-- Waves 25+: Additional 10% scaling per wave
-- Wave 40 difficulty is approximately 5x base difficulty
+- A new wave every **15 seconds**; the run ends during wave 40.
+- Spawns speed up each wave: one enemy every 1.5 seconds at the start, down to one every third of a second from wave 36.
+- Enemy health and damage rise by **10% per wave**.
+- From wave 15: a further 5% per wave beyond 15.
+- From wave 25: a further 10% per wave beyond 25.
+- From wave 12: enemies also move 4% faster per wave beyond 12.
 
 ### Experience & Leveling
-- Enemies drop **XP orbs** (green crystals)
-- XP orbs are magnetic - auto-collect when nearby (80px range, pulls 10% faster than player speed)
-- XP needed per level: Previous × 1.5 (exponential growth)
-- Excess XP carries over to next level (can level up multiple times at once)
-- Choose 1 of 3 random skills on level up
-- Game pauses during skill selection
+- Enemies drop **XP orbs**; each orb is 1 XP.
+- Orbs are pulled to you when you get close (the Magnet Range skill extends the pull).
+- Level 2 needs 10 XP; each level after needs 1.5× the previous one.
+- Extra XP carries over, so you can level up more than once at a time.
+- On level-up the game pauses and you **choose 1 of 3 random skills** (4 with Extra Choice).
+- **Reroll:** once per level-up, swap the offered skills for a new set.
+- Leveling up **refills your health** to full.
 
-### Health System
+### Health
 - Base max health: **100 HP**
-- Health displayed in top-left corner
-- Red health bar shows current/max HP
-- Can be increased with skills and meta-upgrades
-- Health pickups (red hearts) restore **20 HP** (5% drop rate)
+- Raised by the Max Health skill and the Base Health I upgrade
+- Health pickups restore **20 HP**. Each kill has a **5%** chance to drop one (more with Lucky Drops). A pickup stays on the ground while you are at full health.
 
-### Shooting Mechanics
-- **Autoshoot:** Enabled by default (toggle with **Q**). Automatically targets nearest enemy within range.
-- **Manual Override:** Clicking mouse temporarily disables autoshoot for 2 seconds to allow manual aiming.
-- Default fire rate: 1 shot per 10 frames (~6 shots/second at 60 FPS)
-- Default damage: 10 per bullet
-- Default bullet speed: 8 pixels/frame
-- Default range: 427 pixels (~30% of screen diagonal)
-- Bullets destroyed on hit (unless piercing)
+### Shooting
+- **Autoshoot:** on by default (toggle with **Q**). Fires at the nearest enemy you can see within range.
+- **Manual override:** clicking takes over aiming for 2 seconds.
+- Base damage: **10** per bullet
+- Bullets stop on the first enemy they hit (unless piercing), and at rocks, trees and other obstacles.
 
 ### Difficulty Scaling
-| Wave | Enemy Spawn Rate | New Enemy Types | Stat Multiplier |
-|------|------------------|-----------------|-----------------|
-| 1-2 | 60 frames | Basic only | 1.0x |
-| 3-4 | 54 frames | + Fast | 1.2x |
-| 5-6 | 48 frames | + Shooter | 1.4x |
-| 7-9 | 42-36 frames | + Tank | 1.6-1.8x |
-| 10-14 | 30-24 frames | All types | 2.0-2.4x |
-| 15-19 | 22-20 frames | Mostly tanks/shooters | 2.75-3.25x |
-| 20-24 | 20 frames (min) | Heavy composition | 4.0-4.5x |
-| 25+ | 20 frames | Extreme difficulty | 5.0x+ |
+Enemy health and damage multiplier at the start of a wave, and which enemies spawn:
 
-### Terrain
-Each run's world is laid out fresh for its biome (in online co-op everyone gets the host's layout). The middle, where you start, is always open.
+| Wave | Stat Multiplier | Spawn Mix |
+|------|-----------------|-----------|
+| 1-2 | 1.0-1.1x | Basic only |
+| 3-4 | 1.2-1.3x | + Fast |
+| 5-6 | 1.4-1.5x | + Shooter |
+| 7 | 1.6x | + Tank |
+| 8-9 | 1.7-1.8x | + Ice Shooter |
+| 10-14 | 1.9-2.3x | More Tanks, Shooters and Ice Shooters |
+| 15-19 | 2.4-3.0x | Tanks and Shooters lead |
+| 20-24 | 3.15-3.75x | Mostly Tanks, Shooters and Ice Shooters |
+| 25-40 | 3.9-7.65x | Same mix, steepest scaling |
 
-| Biome | Obstacles | Ground |
-|-------|-----------|--------|
-| Plains | Boulders and rings of ruined pillars | - |
-| Tundra | Snow-capped boulders and groves of snowy pines | **Ice**: you keep sliding after you let go, and turn slowly |
-| Wasteland | Mesas, rocks and cacti | **Quicksand**: you and enemies wade at about half speed |
+### Biomes & Weather
+Each run takes place in one of three biomes:
 
+| Biome | Weather | Obstacles | Ground |
+|-------|---------|-----------|--------|
+| Plains | Rain | Boulders and groves of trees | - |
+| Tundra | Snow | Snow-capped boulders and groves of snowy pines | **Ice**: you keep sliding after you let go, and change direction slowly |
+| Wasteland | Sandstorm | Mesas, rocks and cacti | **Quicksand**: you and enemies wade at about half speed |
+
+**Weather:** every 60 to 120 seconds a storm rolls in, with a 5-second "WEATHER APPROACHING" warning first. It lasts 20 seconds, thickens the fog and slows you and the enemies by 15%.
+
+**Terrain:** each run's world is laid out fresh for its biome (in online co-op everyone gets the host's layout). The middle, where you start, is always open.
 - Obstacles block movement for you and for enemies; enemies walk round them to reach you.
 - They stop shots, yours and the enemies': step behind a rock to break a shooter's line.
 - A prop between the camera and you is cut away so you can always see yourself.
-- The minimap shows obstacles as grey stones, ice as pale blue pools and quicksand as brown ones.
+- The minimap shows obstacles, ice pools and quicksand.
 
 ### Status Effects
 
-#### Ice Slow (Cumulative)
+#### Ice Slow (stacking)
 - **Source:** Ice Shooter projectiles
-- **Effect:** Reduces movement speed by 15% per stack for 1 second
-- **Stacking:** Multiple ice bullets each add their own 15% slow effect
-- **Duration:** Each stack has independent 1-second timer
-- **Visual Indicators:**
-  - Status icon appears next to health bar showing stack count (❄ #)
-  - Blue glow on screen edges that intensifies with more stacks
-  - At low stacks (1-2): Subtle blue tint
-  - At medium stacks (3-4): Moderate blue-white glow, vision starts narrowing
-  - At high stacks (5-6): Strong tunnel vision, intense blue-white overlay
-  - At maximum stacks (7+): Near-complete whiteout, player frozen in place (100% slow)
-- **Maximum Effect:** 100% slow (complete immobilization)
-- **Counter-play:** Avoid ice projectiles, use movement speed to dodge
-- **Tooltip:** Hover over status icon to see total slow percentage
+- **Effect:** each hit slows you by **25%** for a moment; every hit adds its own stack with its own timer.
+- **Frozen solid:** at 4 stacks (100% slow) you cannot move, and you take 1 damage per stack five times a second until stacks wear off.
+- **Indicators:** a ❄ badge with the stack count by your health bar (hover it for the total slow), and the screen frosts over as stacks build.
+- **Counter-play:** keep moving, break line of sight behind obstacles, kill Ice Shooters early.
 
 ## Enemy Types
 
-### Basic Enemy (Red Blob)
-- **HP:** 30
-- **Speed:** 1.5 px/frame
-- **Damage:** 10 (contact)
-- **XP Value:** 1 orb
-- **Behavior:** Moves directly toward player
+Health and damage below are wave-1 values; they scale up every wave. Speeds are compared with your base movement speed.
+
+### Basic Enemy
+- **HP:** 30 | **Contact Damage:** 10 | **Speed:** half yours
+- **XP:** 1 orb
+- **Behavior:** Moves straight at the nearest player
 - **First Appears:** Wave 1
 
-### Fast Enemy (Pink)
-- **HP:** 15
-- **Speed:** 3.0 px/frame
-- **Damage:** 5 (contact)
-- **XP Value:** 2 orbs
-- **Behavior:** Quickly chases player
-- **Threat:** High mobility, hard to avoid
+### Fast Enemy
+- **HP:** 15 | **Contact Damage:** 5 | **Speed:** 90% of yours
+- **XP:** 2 orbs
+- **Behavior:** Closes the distance quickly; fragile
 - **First Appears:** Wave 3
 
-### Tank Enemy (Purple)
-- **HP:** 100
-- **Speed:** 0.8 px/frame
-- **Damage:** 20 (contact)
-- **XP Value:** 5 orbs
-- **Behavior:** Slow but tanky
-- **Threat:** Blocks paths, soaks damage
-- **First Appears:** Wave 7
-
-### Shooter Enemy (Orange)
-- **HP:** 20
-- **Speed:** 1.0 px/frame
-- **Contact Damage:** 5
-- **Bullet Damage:** 5
-- **XP Value:** 3 orbs
-- **Fire Rate:** Burst of 3 shots every 120 frames
-- **Bullet Speed:** 4 px/frame
-- **Behavior:** Maintains distance, stops and kneels to fire
-- **Threat:** Ranged burst damage, slight spread on bullets
-- **Threat:** Ranged attacks, multiple damage sources
+### Shooter Enemy
+- **HP:** 20 | **Contact and Bullet Damage:** 5 | **Speed:** a third of yours
+- **XP:** 3 orbs
+- **Behavior:** Approaches until in range, kneels, aims for 1 second, fires a burst of 3 shots, then waits 4 seconds before aiming again. Chases you again if you move out of range.
+- **Threat:** Ranged bursts with a little spread; they stop at about the distance your own shots reach
 - **First Appears:** Wave 5
 
-### Ice Shooter Enemy (Light Blue)
-- **HP:** 25
-- **Speed:** 0.9 px/frame
-- **Contact Damage:** 5
-- **Bullet Effect:** Applies "Deep Freeze" stack (DoT)
-- **Damage over Time:** Deals 1 damage every 0.2s when player is frozen (100% slow)
-- **XP Value:** 3 orbs
-- **Fire Rate:** Every 180 frames (3 seconds)
-- **Bullet Speed:** 4 px/frame
-- **Behavior:** Maintains distance, stops to shoot
-- **Threat:** High control threat. Does NOT deal direct contact damage with bullets, but freezing allows other enemies to catch you.
-- **Visual Effect:** Blue glow on screen edges when hit (intensity increases with stacks)
+### Tank Enemy
+- **HP:** 100 | **Contact Damage:** 20 | **Speed:** slow
+- **XP:** 5 orbs, plus **1 Soul**
+- **Behavior:** Slow but very tough; blocks escape routes
+- **First Appears:** Wave 7
+
+### Ice Shooter Enemy
+- **HP:** 25 | **Contact Damage:** 5 | **Speed:** slow
+- **XP:** 5 orbs
+- **Behavior:** Same kneel, aim and 3-shot burst as the Shooter, with 3 seconds between bursts
+- **Bullet Effect:** no damage, but each hit adds an Ice Slow stack (see above); enough hits freeze you and let the rest of the swarm catch you
 - **First Appears:** Wave 8
 
-## Skills & Upgrades
+## Skills
 
-### Available Skills (17 Total)
+Most skills go to level 3. The level-up card shows what the next level gives.
 
-#### 1. Increased Damage
-- **Effect:** +20% damage per level
-- **Stacks:** Multiplicative
-- **Example:** Base 10 → 12 → 14.4 → 17.3
-- **Best For:** All builds
+### Offensive
+| Skill | Per Level | Max |
+|-------|-----------|-----|
+| **Increased Damage** | +50% damage (additive: 10 → 15 → 20 → 25 base) | 3 |
+| **Rapid Fire** | 15% less time between shots (multiplicative) | 3 |
+| **Multi-Shot** | +1 projectile per shot (1 → 2 → 3 → 4) | 3 |
+| **Piercing Shots** | Bullets pass through +1 enemy | 3 |
+| **Explosive Rounds** | Hits explode, damaging nearby enemies: 10% / 20% / 30% of the hit's damage, in a radius growing with each level | 3 |
+| **Extended Range** | +50% bullet range (multiplicative) | 3 |
 
-#### 2. Faster Fire Rate
-- **Effect:** -15% fire delay per level
-- **Stacks:** Multiplicative
-- **Example:** 10 frames → 8.5 → 7.2 → 6.1
-- **Minimum:** 1 frame
-- **Best For:** Sustained DPS builds
+### Defensive
+| Skill | Per Level | Max |
+|-------|-----------|-----|
+| **Max Health** | +30 max HP, and heals 30 when picked | 3 |
+| **Passive Heal** | +1 HP per second | 3 |
+| **Armor** | Every hit you take does 1 less damage (can block a hit entirely) | 3 |
+| **Polar Vortex** | A freezing storm around you slows nearby enemies by 30% / 45% / 60%; at level 3 it also slows enemy bullets | 3 |
+| **Energy Shield** | Blocks one hit completely, then recharges for 10 seconds | 1 |
+| **Deflect** | Holds 1 / 2 / 3 charges (one recharges every second). A charge turns an enemy shot hitting you from the front back at the nearest enemy in the direction it came from, as your own shot; a deflected ice shot freezes what it hits | 3 |
 
-#### 3. Movement Speed
-- **Effect:** +8% speed per level
-- **Stacks:** Multiplicative
-- **Example:** 3.0 → 3.24 → 3.5 → 3.78
-- **Best For:** Dodging, kiting
-
-#### 4. Max Health
-- **Effect:** +30 HP per level
-- **Stacks:** Additive
-- **Example:** 100 → 130 → 160 → 190
-- **Also:** Heals +30 HP when picked
-- **Best For:** Survivability
-
-#### 5. Multi-Shot
-- **Effect:** +1 projectile per level
-- **Spread:** 0.3 radians between projectiles
-- **Example:** 1 → 2 → 3 → 4 bullets
-- **Cost:** Each shot consumes ammo
-- **Best For:** Area coverage, multiple enemies
-
-#### 6. Piercing Shots
-- **Effect:** +1 enemy pierced per level
-- **Example:** 0 → 1 → 2 → 3 enemies
-- **Note:** Bullet survives after hit
-- **Best For:** Crowded situations, lines of enemies
-
-#### 7. Explosive Rounds
-- **Effect:** Bullets explode on impact, dealing % of damage to nearby enemies
-- **Damage:** 10% / 20% / 30% of hit damage to neighbors
-- **Radius:** 80 pixels
-- **Visual:** "Explosion Ring" shockwave effect
-- **Best For:** Crowd clearing, tightly packed groups
-
-#### 8. Extended Range
-- **Effect:** +50% bullet range per level
-- **Stacks:** Multiplicative
-- **Example:** 427 → 641 → 961 → 1442 pixels (max = full screen diagonal)
-- **Best For:** Safety, kiting strategies
-
-#### 9. Health Regeneration
-- **Effect:** +1 HP/second per level
-- **Ticks:** Every 60 frames
-- **Example:** 0 → 1 → 2 → 3 HP/sec
-- **Best For:** Long survival, tanky builds
-
-#### 10. Vampiric Touch
-- **Effect:** +1 HP per kill
-- **Cooldown:** 0.5 seconds (30 frames)
-- **Max Healing:** 2 HP/second from kills
-- **Best For:** Aggressive playstyles
-
-#### 11. Freeze Chance
-- **Effect:** +10% chance per level to freeze enemies for 1 second
-- **Stacks:** Additive
-- **Example:** Level 1 = 10%, Level 2 = 20%, Level 3 = 30%
-- **Visual Effect:** Frozen enemies glow with ice blue color and cannot move
-- **Best For:** Crowd control, buying time to reposition
-
-#### 12. Extra Choice
-- **Effect:** Adds a 4th skill option during level-up selection
-- **Max Level:** 1 (single upgrade only)
-- **Example:** Choose from 4 skills instead of 3
-- **Note:** Does not stack - only one level available
-- **Best For:** All builds - more flexibility in skill selection
-
-#### 13. Berserk Mode
-- **Effect:** +50% damage per level when health drops below threshold
-- **Thresholds:**
-  - Level 1: +50% damage when ≤10% HP
-  - Level 2: +100% damage when ≤15% HP
-  - Level 3: +150% damage when ≤20% HP
-- **Stacks:** Additive per level
-- **Example:** Level 3 at 18% HP = 2.5x damage multiplier
-- **Best For:** High-risk aggressive builds, glass cannon strategies
-
-#### 14. Armor
-- **Effect:** +1 armor per level (permanent damage reduction)
-- **Mechanic:** Reduces all incoming damage by armor amount
-- **Example:** With 3 armor, taking 5 damage results in only 2 damage to HP (armor stays at 3)
-- **Stacks:** Additive
-- **Max Level:** 3 (total 3 permanent damage reduction)
-- **Best For:** Survivability, tanky builds, reducing all damage sources
-
-#### 15. Magnet Range
-- **Effect:** +50% pickup range per level
-- **Base Range:** 80 pixels
-- **Stacks:** Multiplicative
-- **Example:** 80 → 120 → 180 → 270 pixels
-- **Applies To:** XP orbs and health pickups
-- **Best For:** Safer item collection, avoiding risky pickups
-
-#### 16. Lucky Drops
-- **Effect:** +2% health drop rate per level
-- **Base Rate:** 5% (without skill)
-- **Stacks:** Additive
-- **Example:** 5% → 7% → 9% → 11%
-- **Max Level:** 3
-- **Best For:** Sustainability, reduced reliance on health regen
-
-#### 17. Light Radius
-- **Effect:** +50% light radius per level
-- **Stacks:** Additive (+0.5 per level)
-- **Example:** +50% → +100% → +150% visible area diameter
-- **Best For:** Scouting enemies early, spotting XP from afar
+### Utility
+| Skill | Per Level | Max |
+|-------|-----------|-----|
+| **Movement Speed** | +8% speed (multiplicative) | 3 |
+| **Freeze Chance** | +17% chance that a hit freezes the enemy in place for 2 seconds | 3 |
+| **Magnet Range** | +50% pickup pull range (additive) | 3 |
+| **Lucky Drops** | +5% health pickup drop chance (5% → 10% → 15% → 20%) | 3 |
+| **Light Radius** | +50% light size (your flashlight and cursor light) | 3 |
+| **Extra Choice** | A 4th skill option at every level-up | 1 |
+| **Personal Light** | A light around you (local co-op, Player 2 only; replaces Light Radius for P2) | 1 |
 
 ## Meta Progression
 
-### Soul Currency
-- **Earn:** 1 Soul per 5 kills (defeat)
-- **Earn:** 1 Soul per 3 kills + 50 bonus (victory)
-- **Persistent:** Souls saved between runs
-- **Use:** Purchase permanent upgrades
+### Souls
+At the end of every run (win or lose) you bank:
+- **Directly collected:** 1 Soul for each Tank killed
+- **Kill bonus:** 1 Soul per 5 kills
+- **Level bonus:** 2 Souls per level reached above 1
+- **Victory bonus:** +50 Souls for surviving to 10:00
+
+Souls are saved between runs and shown on the main menu and in the in-game top bar. Custom games bank none.
 
 ### Permanent Upgrades
+Open **Upgrades** on the main menu or the game-over screen. Each level costs more than the last.
 
-#### Base Damage I
-- **Cost:** 10, 20, 30, 40, 50 Souls
-- **Max Level:** 5
-- **Effect:** Start with +10% damage per level
-- **Total at Max:** +50% starting damage
-
-#### Base Health I
-- **Cost:** 15, 30, 45, 60, 75 Souls
-- **Max Level:** 5
-- **Effect:** Start with +10 max HP per level
-- **Total at Max:** +50 HP (150 total)
-
-#### Base Speed I
-- **Cost:** 20, 40, 60 Souls
-- **Max Level:** 3
-- **Effect:** Start with +5% speed per level
-- **Total at Max:** +15% starting speed
-
-#### XP Boost
-- **Cost:** 20, 40, 60 Souls
-- **Max Level:** 3
-- **Effect:** Gain +20% more XP per level
-- **Total at Max:** +60% XP gain
-- **Impact:** Faster leveling, more skills per run
+| Upgrade | Effect per Level | Max | Costs (Souls) |
+|---------|------------------|-----|---------------|
+| **Base Damage I** | +10% starting damage | 5 | 10, 20, 30, 40, 50 |
+| **Base Health I** | +10 starting max HP | 5 | 15, 30, 45, 60, 75 |
+| **Base Speed I** | +5% starting speed | 3 | 20, 40, 60 |
+| **XP Boost** | More XP from every orb (shown in game as +20% per level) | 3 | 20, 40, 60 |
 
 ### Reset Upgrades
-
-You can reset all permanent upgrades at any time:
-
-- **Reset All Button:** Available in the permanent upgrades menu
-- **Refund:** Returns all souls spent on upgrades
-- **Confirmation:** Custom dialog shows exact refund amount before resetting
-- **Disabled State:** Button is grayed out when no upgrades have been purchased
-- **Strategy:** Allows you to respec and try different upgrade combinations
+- **Reset All** in the Upgrades menu refunds every Soul spent on upgrades.
+- A confirmation shows the exact refund before anything is reset.
+- Use it to try a different upgrade path.
 
 ## Stats & Tracking
 
 ### In-Game HUD
-- **Bottom-Left:** Health bar and HP counter (red)
-- **Status Effects:** To the right of health bar, shows active effects with stacks
-  - Ice effect: ❄ with stack count (e.g., "❄ 3" = 3 slow stacks = 45% slow)
-  - Hover for total slow percentage
-- **Bottom-Right:** XP bar and level (green)
-- **Top-Left:** Time elapsed and current wave
-- **Top-Right:** Total kills
+- **Player panel:** health bar and HP, XP bar and level, your skills, and status badges (❄ ice stacks, Passive Heal, Armor). In local co-op each player has a panel.
+- **Top bar:** game clock, wave, kills, and Souls (banked, plus this run's).
+- **Minimap**
 
-### End Game Statistics
+### End of Run
+The game-over (or Victory) screen shows what killed you and the **Soul payout** (collected, kill bonus, level bonus, victory bonus, run total, bank). **Stats** shows:
+- Time survived, final wave, level, Souls earned
+- Damage dealt, accuracy (hits / shots, as a whole number), shots hit / fired, damage taken
+- Enemies killed by type
+- Damage received by type
+- Skills picked, with the level each was picked at (e.g. "Lv2 Increased Damage")
 
-#### General Stats
-- Time survived (MM:SS format)
-- Final wave reached
-- Final level achieved
-- Souls earned this run
-
-#### Combat Stats
-- **Damage Dealt:** Total damage to all enemies
-- **Accuracy:** (Hits / Shots Fired) × 100% (displayed as whole number)
-- **Shots Fired/Hit:** Detailed accuracy breakdown
-
-#### Enemies Killed (by type)
-- Basic enemies killed
-- Fast enemies killed
-- Tank enemies killed
-- Shooter enemies killed
-
-#### Damage Received (by source)
-- Damage from Basic enemies
-- Damage from Fast enemies
-- Damage from Tank enemies
-- Damage from Shooter enemies
-- Damage from enemy bullets
-
-#### Skills Picked
-- Chronological list of all skills chosen
-- Shows level when each skill was picked
-- Example: "Lv2: Increased Damage"
+From the game-over screen you can open **Upgrades**, go to the **Main Menu**, **View Scene** (hide the menu to look around), or **Play Again**.
 
 ### Run Comparison
-After your first run, stats show **delta comparison** in green/red:
-- **Green (+):** Improvement over last run
-- **Red (-):** Worse than last run
-- **Gray (=):** Same as last run
-
-Example: `Damage Dealt: 5,234 (+1,123)` means you dealt 1,123 more damage than last run.
+After your first run, stats show the change from your previous run:
+- **Green:** better than last run
+- **Red:** worse than last run
+- **(=):** same as last run
 
 ## Tips & Strategy
 
 ### Early Game (Waves 1-5)
-- **Priority Skills:** Damage, Fire Rate
-- **Strategy:** Learn enemy patterns
-- **Movement:** Practice kiting in circles
-- **Goal:** Reach level 5+ before wave 5
+- **Priority Skills:** Increased Damage, Rapid Fire
+- **Strategy:** Learn enemy patterns; practise kiting in circles
 
 ### Mid Game (Waves 6-15)
-- **Priority Skills:** Multi-Shot, Piercing, Health
-- **Strategy:** Focus on crowd control
-- **Watch For:** Shooter enemies (ranged threat)
-- **Goal:** Build a synergistic skill set
+- **Priority Skills:** Multi-Shot, Piercing Shots, Max Health
+- **Watch For:** Shooters and Ice Shooters (ranged threats)
+- **Goal:** Build a skill set that works together
 
 ### Late Game (Waves 16-25)
-- **Priority Skills:** Health Regen, Max Health, Speed
+- **Priority Skills:** Passive Heal, Max Health, Armor, Movement Speed
 - **Strategy:** Survival over damage
-- **Watch For:** Tank swarms, multiple shooters
-- **Goal:** Stay alive until 10:00
+- **Watch For:** Tank swarms, several shooters at once
 
-### Extreme Late Game (Waves 26+)
-- **Priority Skills:** Everything defensive
-- **Strategy:** Constant movement, avoid corners
-- **Watch For:** Screen full of enemies
-- **Note:** Victory already achieved at 10:00
+### Endgame (Waves 26-40)
+- **Strategy:** Constant movement; enemies are now faster and far tougher
+- **Goal:** Stay alive until 10:00
 
 ### Build Archetypes
 
 #### Glass Cannon
-- **Skills:** Damage, Fire Rate, Multi-Shot, Bullet Speed
-- **Pros:** Massive DPS, fast clearing
-- **Cons:** Low survivability
-- **Difficulty:** Hard (requires perfect dodging)
+- **Skills:** Increased Damage, Rapid Fire, Multi-Shot, Explosive Rounds
+- **Pros:** Massive damage, fast clearing
+- **Cons:** Low survivability; needs good positioning
 
 #### Tank Build
-- **Skills:** Max Health, Health Regen, Vampiric Touch
-- **Pros:** Very hard to kill
-- **Cons:** Slow enemy clear, risky late game
-- **Difficulty:** Medium
+- **Skills:** Max Health, Passive Heal, Armor, Energy Shield
+- **Pros:** Very hard to kill; forgiving
+- **Cons:** Slower to clear waves
 
-#### Balanced Build
-- **Skills:** Mix of offense and defense
-- **Pros:** Flexible, forgiving
-- **Cons:** Not exceptional at anything
-- **Difficulty:** Easy (recommended for first win)
-
-#### Piercing/Multi-Shot Combo
-- **Skills:** Multi-Shot, Piercing, Bullet Velocity, Range
+#### Piercing Artillery
+- **Skills:** Multi-Shot, Piercing Shots, Extended Range, Freeze Chance
 - **Pros:** Handles crowds extremely well
 - **Cons:** Requires good positioning
-- **Difficulty:** Medium
+
+#### Balanced Build
+- **Skills:** A mix of offense and defense
+- **Pros:** Flexible, forgiving; a good first build
 
 ### Meta-Progression Strategy
-
-1. **First Goal:** Save 50 Souls
-2. **Invest In:** Base Health I (2 levels)
-3. **Next:** Base Damage I (2 levels)
-4. **Then:** XP Boost (all 3 levels)
-5. **Finally:** Max everything out
+1. **First:** Base Health I, for more room for mistakes
+2. **Next:** Base Damage I
+3. **Then:** XP Boost and Base Speed I
 
 ### Advanced Techniques
 
-**Kiting:** Move in large circles around the arena, enemies bunch up behind you
+**Kiting:** Move in large circles; enemies bunch up behind you.
 
-**Corner Avoidance:** Never back yourself into a corner - always leave escape routes
+**Use the terrain:** Obstacles stop enemy shots and make enemies walk round. Avoid getting pinned against rocks or the edge of the map.
 
-**Shooter Priority:** Kill ranged enemies first to reduce incoming damage
+**Shooter Priority:** Kill ranged enemies first to cut incoming damage.
 
-**XP Timing:** Grab XP right before leveling to clear enemies safely
+**Health Management:** Health pickups stay on the ground while you are at full HP; come back for them when hurt.
 
-**Health Management:** Don't heal at full HP - save health pickups for emergencies
-
-**Bullet Conservation:** In early waves, tap-fire to save shots and improve accuracy
+**Level-ups heal:** A level-up refills your health, so grabbing XP in a tight spot can save you.
 
 ## Frequently Asked Questions
 
 **Q: What happens if I die?**
-A: Game over screen shows stats, comparison to last run, and Souls earned. You can restart or view upgrades.
+A: The game-over screen shows your Soul payout and stats compared with your last run. You can play again, spend Souls on upgrades, or return to the menu.
 
 **Q: Can I pause mid-wave?**
-A: Yes! Press ESC to pause. Game state is frozen, showing current stats.
+A: Yes. Press ESC (except online, where the world keeps running), or use Quick Freeze with Space.
 
 **Q: Do skills stack?**
-A: Yes! Most skills can be picked multiple times with increasing effects.
-
-**Q: What's the best skill?**
-A: Depends on your build, but Health Regen is very strong for survivability.
+A: Yes. Most skills can be picked up to 3 times.
 
 **Q: Can I rebind controls?**
-A: Not currently. WASD and mouse are hardcoded.
+A: No.
 
 **Q: Does the game save automatically?**
-A: Meta-progression (Souls and upgrades) saves automatically. Run stats save at game over.
+A: Yes. Souls, upgrades and your settings save automatically, and each run's stats are kept for comparison with the next.
 
-**Q: What happens after 10 minutes?**
-A: Victory! You get bonus Souls and can continue playing if you want.
+**Q: What happens at 10:00?**
+A: Victory! The run ends and you get 50 bonus Souls.
 
 **Q: Can I play offline?**
-A: Yes, it's a fully client-side game with no server requirements.
+A: Single player and local co-op need no server; online co-op does. Installed from the site, the game also opens offline.
 
 **Q: How do I reset my progress?**
-A: Open browser DevTools > Application > Local Storage > delete arpg_* entries.
+A: **Reset All** in Upgrades refunds your upgrades. To wipe everything, clear the site's data in your browser.
 
 ## Changelog & Version History
 
-See README.md for current version and feature list.
+See README.md for the current feature list.
 
 ## Credits
 
-Built with vanilla JavaScript, HTML5 Canvas, and Webpack.
-
-Procedurally generated pixel art sprites.
-
-No external game libraries - everything built from scratch!
+Built with JavaScript and Three.js. All music and sound effects are synthesized in the browser.
 
 ---
 
-**Good luck, and may you survive the waves!** 🎮
+**Good luck, and may you survive the waves!**
