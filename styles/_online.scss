@@ -274,8 +274,13 @@ $wait-amber: #ffb347;
         box-shadow: 0 0 10px color-mix(in srgb, var(--seat-color) 60%, transparent);
     }
 
-    &.empty {
+    // a seat redrawn for the same player (a name, a colour, Ready): no entrance again
+    &.empty,
+    &.settled {
         animation: none;
+    }
+
+    &.empty {
 
         &::after {
             display: none;
@@ -516,6 +521,11 @@ body.touch {
     letter-spacing: 1px;
     color: $online-muted;
     margin-top: -4px;
+
+    // nothing to say: the line keeps its height, so nothing under it moves
+    &.blank {
+        visibility: hidden;
+    }
 }
 
 .online-status {
@@ -524,6 +534,10 @@ body.touch {
     font-family: v.$font-ui;
     font-size: 14px;
     color: #ffcc66;
+
+    &.blank {
+        visibility: hidden;
+    }
 }
 
 // Narrow screens (a phone held upright, a small tablet): one column
@@ -639,7 +653,6 @@ body.touch {
 
     #chat.lobby .chat-log {
         min-height: 80px;
-        max-height: 150px;
     }
 
     .online-path {

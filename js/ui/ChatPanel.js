@@ -4,7 +4,10 @@
 // can't cost anyone a fight:
 //  - in the lobby, docked in the room's chat column, always open to type in;
 //  - at a level-up round (the world paused for everyone), in the bottom
-//    left corner over the cards: the newest few lines, and Enter (on touch,
+//    left corner over the cards, just above the HUD's vitals and skills
+//    (measured from their box each frame: the skills row grows with picks,
+//    and --hud zooms it): the newest few lines, fading out once nothing has
+//    been said for FADE_AFTER_MS, back with the next line; Enter (on touch,
 //    the Chat button) opens the box to type in, Enter sends, Esc shuts it;
 //  - never mid-fight: there it is hidden and shut, its field blurred, and
 //    lines that come meanwhile wait in the log for the next round.
@@ -15,6 +18,11 @@ import { CHAT } from '../net/chat.js';
 import { audio } from '../audio/index.js';
 
 const EDITABLE = 'input, textarea, select, [contenteditable]';
+/** At a level-up round the lines fade out this long after the last one came (or the box shut) */
+export const FADE_AFTER_MS = 7000;
+/** css px between the chat's foot and the HUD panel's top (and the screen's foot, with no HUD) */
+const HUD_GAP = 12;
+const EDGE = 16;
 
 export class ChatPanel {
     constructor(game, online) {
@@ -25,6 +33,9 @@ export class ChatPanel {
         this.log = null; // the ChatLog shown (the session's)
         this._unsub = null;
         this.unread = 0;
+        this.lastLineAt = -Infinity; // performance.now() of the last line (a test's fake clock drives it)
+        this.idle = true;
+        this._bottom = null;
         this.build();
     }
 
@@ -133,6 +144,7 @@ export class ChatPanel {
         this.logEl.appendChild(el);
         while (this.logEl.childElementCount > CHAT.keep) this.logEl.firstElementChild.remove();
         this.logEl.scrollTop = this.logEl.scrollHeight;
+        if (fresh) this._wake();
         if (fresh && !line.self && !line.note) {
             if (this.mode === 'hidden') this.unread++;
             else if (audio.sfx && audio.sfx.chat) audio.sfx.chat();
@@ -151,18 +163,67 @@ export class ChatPanel {
     /** Every frame (and on lobby changes): follows where the chat may show; cheap when nothing changed. */
     tick() {
         const want = this._wanted();
-        if (want === this.mode) return;
+        if (want === this.mode) {
+            if (want === 'levelup') this._roundFrame();
+            return;
+        }
         this.mode = want;
         if (want === 'hidden') {
             this.shut();
         } else {
             const home = want === 'lobby' ? document.getElementById('online-chat-slot') : document.body;
             if (home && this.root.parentElement !== home) home.appendChild(this.root);
+            // a round opens with the lines said meanwhile showing (then fading); with none new, quiet
+            if (this.unread) this._wake();
+            else this.idle = true;
             this.unread = 0;
             this.open = false;
             this.logEl.scrollTop = this.logEl.scrollHeight;
         }
+        this._bottom = null;
+        this.root.style.bottom = '';
+        if (want === 'levelup') this._roundFrame();
         this._classes();
+    }
+
+    /** A line came (or the box shut): the lines show, and fade FADE_AFTER_MS from now. */
+    _wake() {
+        this.lastLineAt = performance.now();
+        if (this.idle) {
+            this.idle = false;
+            this._classes();
+        }
+    }
+
+    /** Each frame of a level-up round: fades the lines once quiet, and keeps the chat above the HUD. */
+    _roundFrame() {
+        const idle = !this.open && performance.now() - this.lastLineAt >= FADE_AFTER_MS;
+        if (idle !== this.idle) {
+            this.idle = idle;
+            this._classes();
+        }
+        this._place();
+    }
+
+    /**
+     * Sits the chat's foot above the local player's HUD panel (vitals, status
+     * effects, skills), from the panel's box as drawn: its height changes
+     * with the skills picked, and --hud / --hud-top zoom it.
+     */
+    _place() {
+        let foot = EDGE;
+        const panel = document.getElementById('p1-panel');
+        if (panel && !panel.classList.contains('hidden')) {
+            const r = panel.getBoundingClientRect();
+            if (r.height > 0) foot = Math.max(foot, window.innerHeight - r.top + HUD_GAP);
+        }
+        // #chat is zoomed by --hud, its `bottom` with it: undo that so the foot lands where measured
+        const zoom = parseFloat(getComputedStyle(this.root).zoom) || 1;
+        const bottom = Math.round(foot / zoom);
+        if (bottom !== this._bottom) {
+            this._bottom = bottom;
+            this.root.style.bottom = `${bottom}px`;
+        }
     }
 
     _classes() {
@@ -171,6 +232,7 @@ export class ChatPanel {
         r.classList.toggle('lobby', this.mode === 'lobby');
         r.classList.toggle('levelup', this.mode === 'levelup');
         r.classList.toggle('open', this.open);
+        r.classList.toggle('idle', this.idle && !this.open);
         this.unreadEl.classList.toggle('hidden', this.unread === 0);
         this.unreadEl.textContent = this.unread ? `${this.unread} new` : '';
     }
@@ -189,6 +251,8 @@ export class ChatPanel {
         const wasOpen = this.open;
         this.open = false;
         if (document.activeElement === this.field) this.field.blur();
+        // (the lines stay a moment after the box shuts, then fade)
+        if (wasOpen && this.mode === 'levelup') this._wake();
         if (wasOpen) this._classes();
     }
 
