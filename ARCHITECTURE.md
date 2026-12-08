@@ -17,18 +17,20 @@ js/
 │   ├── Bullet.js                  - Individual projectile logic (drawn by BulletInstancedRenderer)
 │   ├── enemy-spawner.js           - Difficulty scaling and wave-based spawning
 │   ├── Enemy.js                   - Enemy logic/AI state (no rendering)
-│   ├── EnemyInstancedAnimation.js - CPU-side animation state calculator
-│   ├── EnemyInstancedGeometry.js  - Shared geometry definitions for instancing
-│   ├── EnemyInstancedRenderer.js  - High-perf InstancedMesh renderer (2500+ entities)
+│   ├── EnemyFigure.js             - The enemies' jointed figures in one instanced draw, skinned in the vertex shader
+│   ├── EnemyInstancedAnimation.js - Each enemy's pose this frame (walk, idle, kneel, aim, death) and its gun's muzzle
+│   ├── EnemyInstancedRenderer.js  - Poses, fades and topples every enemy figure (2500+ entities)
 │   ├── EnemyManager.js            - Logic manager for enemy updates/behavior
 │   ├── Entity.js                  - Base class for all physical game objects
+│   ├── FigureParts.js             - The jointed figure's pieces by bone (toy capsules, head, hands, feet, gun)
+│   ├── FigureRig.js               - The figure's skeleton and poses: walk by foot paths and two-bone IK, idle, kneel, death (pure, unit-tested)
 │   ├── ExplosionRing.js           - Explosion ring state (drawn by particle-manager's ring pool)
 │   ├── item-manager.js            - Spawning and collection of XP/Health packs
 │   ├── Item.js                    - Logical item representation and its pose/animation (no mesh)
 │   ├── ItemInstancedRenderer.js   - Every pickup drawn by instanced pools per type (body, lit body, XP arcs and tips)
 │   ├── particle-manager.js        - Sparks and explosion rings, each drawn by one instanced pool
 │   ├── Player.js                  - Player movement, logic, and skill application
-│   ├── PlayerMeshFactory.js       - Procedural mesh generation for player
+│   ├── PlayerMeshFactory.js       - The player's figure (FigureParts on joint groups), lights and effects
 │   └── PlayerVisuals.js           - Three.js rendering component for the player
 ├── cassette/
 │   ├── CassetteProgress.js        - Cassette's leaderboards, achievements, analytics events, frame-rate sections, bug-report state
@@ -160,9 +162,10 @@ Balanced game data is never hardcoded. It resides in:
 
 ### 7. Instanced Rendering
 To support massive enemy counts (up to 2500 active entities) without dropping frames, we use **Three.js InstancedMesh**.
-- **`EnemyInstancedRenderer`**: Manages a single draw call per mesh part (Body, Eyes, Limbs, Gun).
-- **`EnemyInstancedAnimation`**: CPU-side matrix calculations for walking/shooting animations, updated directly into the instance buffer.
-- This decoupling allows the `Enemy` logical class to remain lightweight, while the renderer handles the heavy lifting of matrix composition.
+- **`EnemyInstancedRenderer`**: every enemy in one draw (`EnemyFigure`): one geometry holds all of a figure's parts, each vertex tagged with its bone, and the vertex shader turns each bone about its joint from five per-instance vec4s (shoulders, elbows, hips, knees, ankles, build, gun).
+- **`EnemyInstancedAnimation`**: each enemy's pose from `FigureRig` (the walk's phase goes by the ground covered, so planted feet don't skate, up to a cap on steps a second), written straight into the instance buffers.
+- **`FigureRig`** is shared by the enemies, the player (`PlayerMeshFactory`/`PlayerVisuals`: the same parts as meshes on joint groups, for shadows and per-part tints) and the menu portraits (`UI3DRenderer`). `tests/unit/figureRig.test.mjs` holds its poses to a body's rules (a foot on the ground and none under it, no planted foot sliding, joints within range, arms against legs), each with a canary; `npm run lab -- figures` pictures every figure and pose.
+- This decoupling allows the `Enemy` logical class to remain lightweight.
 - Pickups (`ItemInstancedRenderer`), shots (`BulletInstancedRenderer`), sparks and explosion rings (`particle-manager`) and enemy health bars (`HealthBarSystem`) follow the same rule: logic objects hold data only, and each kind is drawn by a pool whose draw count does not grow with how many there are. A pool is in the scene from the start (so ShaderWarmup compiles it), hidden while empty, and grows by doubling with the same geometry and material (no new program). Per-object meshes here once cost 500-3000 draws a frame late in a run.
 
 ### 8. Spatial Hashing & Physics
@@ -173,7 +176,7 @@ Collision detection is cached via a **Spatial Hash Grid** (`SpatialHash.js`).
 
 ### 9. Factory Pattern for Visuals
 Mesh generation complexity is extracted into Factories:
-- **`PlayerMeshFactory`**: isolates the player's procedural geometry. Enemies are built by the instanced renderer (`EnemyInstancedGeometry`, `EnemyInstancedRenderer`).
+- **`PlayerMeshFactory`**: isolates the player's procedural geometry. Enemies are built by the instanced renderer (`EnemyFigure`, `EnemyInstancedRenderer`); both from `FigureParts`.
 - This separates the "recipe" for a 3D model from the class that controls it.
 
 ---
@@ -276,7 +279,6 @@ Mesh generation complexity is extracted into Factories:
 | `js/ui/ColorPicker.js` | 3.9 KB | 93 | 69 |
 | `js/entities/EnemyManager.js` | 4.1 KB | 99 | 61 |
 | `js/stats.js` | 2.0 KB | 68 | 59 |
-| `js/entities/EnemyInstancedGeometry.js` | 3.4 KB | 110 | 57 |
 | `js/world/terrain.js` | 3.6 KB | 78 | 55 |
 | `js/systems/PhysicsSystem.js` | 2.7 KB | 77 | 54 |
 | `js/net/chat.js` | 3.3 KB | 83 | 49 |

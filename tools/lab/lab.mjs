@@ -9,8 +9,9 @@ import * as perf from './node/commands/perf.mjs';
 import * as parts from './node/commands/parts.mjs';
 import * as look from './node/commands/look.mjs';
 import * as ground from './node/commands/ground.mjs';
+import * as figures from './node/commands/figures.mjs';
 
-const COMMANDS = { perf, look, ground, parts };
+const COMMANDS = { perf, look, ground, parts, figures };
 const log = (s) => console.log(s);
 
 const { values, positionals } = parseArgs({
@@ -62,7 +63,7 @@ const opts = {
     only: values.only.split(','),
     canary: values.canary,
     dump: values.dump,
-    screen: parseScreen(values.screen || (name === 'perf' ? '1920x1080@1' : '1280x720@1'))
+    screen: parseScreen(values.screen || (name === 'perf' ? '1920x1080@1' : name === 'figures' ? '1600x900@1' : '1280x720@1'))
 };
 opts.phases = ['stand', 'walk', ...opts.hordes.map(n => `horde${n}`)].concat(opts.canary ? ['canary'] : []);
 
@@ -119,6 +120,9 @@ try {
     } else if (name === 'look') {
         if (sides.length > 1) log('look: pictures of this tree only (--ab is for perf)');
         problems = await look.run(pages[0].page, opts, log);
+    } else if (name === 'figures') {
+        if (sides.length > 1) log('figures: pictures of this tree only');
+        problems = await figures.run(pages[0].page, opts, log);
     }
     pages.forEach((p, i) => p.errors.forEach(e => problems.push(`${sides[i].name}: ${e}`)));
     problems.push(...sizeProblems);

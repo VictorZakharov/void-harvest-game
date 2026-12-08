@@ -536,7 +536,7 @@ test('sight: an enemy in a teammate\'s light shows on my screen, far from my own
         e.speed = 0;
         const opacity = () => {
             const i = host.enemies.indexOf(e);
-            return host.instancedRenderer.bodyGeo.getAttribute('instanceOpacity').getX(i);
+            return host.instancedRenderer.opacityAt(i);
         };
         await H.step(5);
         const out = {

@@ -7,6 +7,7 @@ judged without anyone's browser. Modelled on Last Stand's `tools/lab`.
 npm run lab -- perf [--biome neutral,snow,desert] [--enemies 150,300,600] [--wave 35] [--frames 600] [--rounds 2] [--canary] [--ab] [--screen 1920x1080@1] [--skills firerate:3,multishot:3]
 npm run lab -- look [--biome ...] [--only overview,props,edge,cut,shadow,slopes] [--canary]
 npm run lab -- parts [--biome neutral] [--scene stand,walk,horde600] [--rounds 3] [--parts a,b] [--canary] [--list] [--debug]
+npm run lab -- figures [--only front,walk,back,kneel,downed,death,game,icons] [--screen 1600x900@1]
 npm run lab -- --help
 ```
 
@@ -38,6 +39,15 @@ on). The game is 40 waves of 15 s, so the default wave 35 is its last minutes. T
 (takes no damage, no level-ups) and the natural spawner stubbed out. `--skills id:level,...` starts the run
 with those skills (Custom Game's `customSkills`), on both sides of an A/B: the heaviest shots are
 `firerate:3,multishot:3,piercing:3,explosive:3` (unlimited pierce and 50% splash).
+
+## What `figures` does
+Close-ups of the player and one enemy of each kind, the same poses, cameras and light every time, into
+`out/figures/<pose>-<figure>.png`: standing, four frames of a stride side on, walking away, kneeling to
+shoot, the player downed, three frames of a death, the game's own camera (`game.png`), and the guide's
+enemy portraits (`icon-<kind>.png`). Studio light is the game's own lights turned up (no program changes),
+the fog of war off, on the snow biome's bare ground. A figure change is done only when a reviewer who hasn't
+seen the code passes these pictures; the poses' rules themselves are unit tests
+(`tests/unit/figureRig.test.mjs`).
 
 ## What `parts` does
 **Read the frame's breakdown before choosing what to optimise.** For each scene and part, one timing leaves
