@@ -14,6 +14,9 @@ const PAD = 300;
 const N = Math.ceil((Math.max(CANVAS_WIDTH, CANVAS_HEIGHT) + PAD * 2) / CELL) + 1;
 let grid = null;
 
+/** The field span (x and y alike) the swells can reach: groundH is 0 outside it in every run. */
+export const TERRAIN_SPAN = { min: -PAD, max: (N - 1) * CELL - PAD };
+
 /** Swells for this biome and run (the plains only), inside this boundary. */
 export function setTerrain(biomeId, seed, boundary) {
     grid = null;
@@ -27,25 +30,33 @@ export function setTerrain(biomeId, seed, boundary) {
             a: (rand() < 0.55 ? 1 : -1) * (6 + rand() * 9), // (3..8 read as flat even from low down)
         });
     }
+    // each swell adds itself only to the cells it covers (in doubles, in the same order as cell by cell,
+    // so the heights are the same to the bit): every cell against every swell was most of the Start click's terrain cost
+    const sum = new Float64Array(N * N);
+    const cell = (v) => (v + PAD) / CELL;
+    for (const b of bumps) {
+        const i0 = Math.max(0, Math.ceil(cell(b.x - b.r))), i1 = Math.min(N - 1, Math.floor(cell(b.x + b.r)));
+        const j0 = Math.max(0, Math.ceil(cell(b.y - b.r))), j1 = Math.min(N - 1, Math.floor(cell(b.y + b.r)));
+        for (let j = j0; j <= j1; j++) {
+            const dy = j * CELL - PAD - b.y;
+            for (let i = i0; i <= i1; i++) {
+                const dx = i * CELL - PAD - b.x, q = (dx * dx + dy * dy) / (b.r * b.r);
+                if (q < 1) { const u = 1 - q; sum[j * N + i] += b.a * u * u * u; }
+            }
+        }
+    }
     const g = new Float32Array(N * N);
     const ss = (e0, e1, v) => { const t = Math.min(1, Math.max(0, (v - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
-    for (let j = 0; j < N; j++) {
-        const y = j * CELL - PAD;
-        for (let i = 0; i < N; i++) {
-            const x = i * CELL - PAD;
-            let h = 0;
-            for (const b of bumps) {
-                const dx = x - b.x, dy = y - b.y, q = (dx * dx + dy * dy) / (b.r * b.r);
-                if (q < 1) { const u = 1 - q; h += b.a * u * u * u; }
-            }
-            if (boundary) {
-                // level toward the edge: flat for the shore's band, then easing in over 250 units
-                const dx = x - boundary.cx, dy = y - boundary.cy;
-                const left = boundaryRadius(boundary, Math.atan2(dy, dx)) - Math.hypot(dx, dy);
-                h *= ss(120, 370, left);
-            }
-            g[j * N + i] = h;
+    for (let k = 0; k < N * N; k++) {
+        let h = sum[k];
+        if (h === 0) continue;
+        if (boundary) {
+            // level toward the edge: flat for the shore's band, then easing in over 250 units
+            const dx = (k % N) * CELL - PAD - boundary.cx, dy = Math.floor(k / N) * CELL - PAD - boundary.cy;
+            const left = boundaryRadius(boundary, Math.atan2(dy, dx)) - Math.hypot(dx, dy);
+            h *= ss(120, 370, left);
         }
+        g[k] = h;
     }
     grid = g;
 }

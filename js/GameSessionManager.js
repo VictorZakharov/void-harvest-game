@@ -8,7 +8,7 @@ import { audio } from './audio/index.js';
 import { warmUpShaders, prepareWarmupSamples } from './ShaderWarmup.js';
 import { canvasRect } from './ui/canvasRect.js';
 import { generateLayout, ObstacleField, setActiveField, newSeed } from './world/obstacles.js';
-import { ObstacleView } from './world/ObstacleView.js';
+import { ObstacleView, prepareObstacleKinds } from './world/ObstacleView.js';
 import { GrassField } from './world/GrassField.js';
 import { setTerrain } from './world/terrain.js';
 
@@ -137,6 +137,8 @@ export class GameSessionManager {
             [maps.map, maps.normalMap, maps.roughnessMap].forEach(t => renderer.initTexture(t));
         });
         prepareWarmupSamples(inMenu);
+        // every biome's prop geometries and materials (the obstacle build's largest part, ~25 ms a biome here)
+        prepareObstacleKinds(Object.values(BIOMES).map(b => b.id), inMenu);
         // Once the page has settled (the cache is dropped on resize and scroll)
         if (game.canvas) setTimeout(() => canvasRect(game.canvas), 1000);
     }

@@ -53,7 +53,7 @@ import { TouchControls } from './ui/TouchControls.js';
 import { ScreenFit } from './ui/ScreenFit.js';
 import { EnemyManager } from './entities/EnemyManager.js';
 import { audio } from './audio/index.js';
-import { groundH } from './world/terrain.js';
+import { groundH, hasTerrain, TERRAIN_SPAN } from './world/terrain.js';
 
 export class Game {
   constructor() {
@@ -129,11 +129,38 @@ export class Game {
   applyTerrain() {
     const g = this.groundMesh && this.groundMesh.geometry;
     if (!g) return;
-    const pos = g.attributes.position;
-    // the plane lies flat by a turn of -90 degrees round x: its local (x, y, z) is the world's (x, -z, y)
-    for (let i = 0; i < pos.count; i++) pos.setZ(i, groundH(pos.getX(i), -pos.getY(i)));
+    // Off the plains the ground is flat: leave it as it is when it already is. Rewriting all of its 103k
+    // vertices and their normals took 20-40 ms of the Start click (four times that on a slow laptop).
+    const flat = !hasTerrain();
+    if (flat && this.groundFlat) return;
+    this.groundFlat = flat;
+    // Only the part the swells can reach changes (a third of the vertices); its normals come from the heights' slopes
+    // on the vertex grid, so the rest of the plane (flat, facing up) is never touched.
+    const pos = g.attributes.position, nor = g.attributes.normal, P = g.parameters;
+    const cols = P.widthSegments + 1, rows = P.heightSegments + 1;
+    const cw = P.width / P.widthSegments, ch = P.height / P.heightSegments;
+    // the plane lies flat by a turn of -90 degrees round x: its local (x, y, z) is the world's (x, -z, y);
+    // vertex (ix, iy) sits at local x = -w/2 + ix*cw, y = h/2 - iy*ch, so at field y = iy*ch - h/2
+    const clamp = (v, n) => Math.min(n - 1, Math.max(0, v));
+    const ix0 = clamp(Math.floor((TERRAIN_SPAN.min + P.width / 2) / cw) - 1, cols);
+    const ix1 = clamp(Math.ceil((TERRAIN_SPAN.max + P.width / 2) / cw) + 1, cols);
+    const iy0 = clamp(Math.floor((TERRAIN_SPAN.min + P.height / 2) / ch) - 1, rows);
+    const iy1 = clamp(Math.ceil((TERRAIN_SPAN.max + P.height / 2) / ch) + 1, rows);
+    const h = (ix, iy) => groundH(ix * cw - P.width / 2, iy * ch - P.height / 2);
+    const z = pos.array, n = nor.array;
+    for (let iy = iy0; iy <= iy1; iy++) {
+      for (let ix = ix0; ix <= ix1; ix++) {
+        const k = (iy * cols + ix) * 3;
+        z[k + 2] = h(ix, iy);
+        // slopes along local x and local y (local y runs against field y, and iy against local y)
+        const dx = (h(ix + 1, iy) - h(ix - 1, iy)) / (2 * cw);
+        const dy = (h(ix, iy - 1) - h(ix, iy + 1)) / (2 * ch);
+        const l = Math.hypot(dx, dy, 1);
+        n[k] = -dx / l; n[k + 1] = -dy / l; n[k + 2] = 1 / l;
+      }
+    }
     pos.needsUpdate = true;
-    g.computeVertexNormals();
+    nor.needsUpdate = true;
     g.computeBoundingSphere();
   }
 
@@ -156,6 +183,7 @@ export class Game {
     ground.receiveShadow = true;
     this.scene.add(ground);
     this.groundMesh = ground;
+    this.groundFlat = true; // a plane as made: applyTerrain leaves it until a run has swells
 
     // Initialize Weather System
     this.weatherSystem = new WeatherSystem(this.scene);
@@ -402,6 +430,20 @@ export class Game {
 
   start() {
     this.sessionManager.start();
+  }
+
+  /**
+   * A run started from a menu button: the menu closes in this frame, and the run is set up in a task of its
+   * own once that frame is painted. Done in the click, the menu's teardown, the run's setup (the field's
+   * props, the ground) and the loading screen's first paint all fell in one frame: 400-700 ms on a 4-core
+   * laptop, a stall Cassette counts (over 250 ms). Apart, each is a frame of its own.
+   */
+  startSoon() {
+    const token = this.startToken = {};
+    requestAnimationFrame(() => setTimeout(() => {
+      if (this.startToken !== token) return; // a later start replaced this one
+      this.start();
+    }, 0));
   }
 
   gameLoop() {

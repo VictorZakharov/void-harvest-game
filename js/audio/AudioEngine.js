@@ -13,6 +13,14 @@ const VOLUME_DEFAULT = 0.6;
 // Perceptual curve: Off/Low/Med/High steps feel evenly spaced
 const curve = (v) => v * v;
 
+// The noise and the reverb's impulse draw on their own generator, not Math.random: they are made in idle
+// time now, at no fixed moment, and the lab seeds Math.random to make runs repeat (tools/lab)
+let noiseState = 0x9e3779b9;
+const noise = () => {
+    noiseState ^= noiseState << 13; noiseState ^= noiseState >>> 17; noiseState ^= noiseState << 5;
+    return (noiseState >>> 0) / 4294967296 * 2 - 1;
+};
+
 export class AudioEngine {
     constructor() {
         this.ctx = null;
@@ -31,6 +39,18 @@ export class AudioEngine {
         ['pointerdown', 'keydown', 'touchstart'].forEach(ev =>
             window.addEventListener(ev, this._unlockBound, { capture: true, passive: true }));
 
+        // The context and its mix are made in idle time from boot, suspended; the first gesture only resumes
+        // them. Made in the gesture, they cost the first press 60 ms (240 ms on a slow laptop's CPU): the
+        // reverb's impulse and the convolver's own processing of it, and opening the output.
+        this._steps = null;
+        const idle = globalThis.requestIdleCallback
+            ? (f) => globalThis.requestIdleCallback(f, { timeout: 2000 })
+            : (f) => setTimeout(() => f({ timeRemaining: () => 8 }), 50);
+        const prepare = (deadline) => {
+            while (!this._stepBuild()) if (deadline.timeRemaining() < 4) { idle(prepare); return; }
+        };
+        idle(prepare);
+
         // Hidden tab: stop the clock entirely (music would otherwise drift on)
         document.addEventListener('visibilitychange', () => {
             if (!this.ctx) return;
@@ -44,7 +64,8 @@ export class AudioEngine {
     }
 
     get ready() {
-        return !!this.ctx && this.ctx.state === 'running';
+        // (a context allowed to run without a gesture can be running before idle time has made the whole mix)
+        return !!this._built && !!this.ctx && this.ctx.state === 'running';
     }
 
     get now() {
@@ -52,7 +73,7 @@ export class AudioEngine {
     }
 
     unlock() {
-        if (!this.ctx) this._build();
+        this._build(); // whatever idle time hasn't made yet
         if (this.ctx && this.ctx.state === 'suspended' && !document.hidden) {
             this.ctx.resume().then(() => {
                 if (this.ctx.state === 'running') {
@@ -64,10 +85,27 @@ export class AudioEngine {
         }
     }
 
+    /** Makes the context and the mix, whole (the steps idle time hasn't taken). */
     _build() {
+        while (!this._stepBuild());
+    }
+
+    /** One step of making the context and the mix; true once all is made (or there is no Web Audio). */
+    _stepBuild() {
+        if (this._built) return true;
+        if (!this._steps) this._steps = this._buildSteps();
+        if (!this._steps.next().done) return false;
+        this._built = true;
+        this._steps = null;
+        return true;
+    }
+
+    *_buildSteps() {
         const AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) return;
+        // Made before any gesture it starts suspended (and browsers say so in the console); a gesture resumes it
         const ctx = this.ctx = new AC({ latencyHint: 'interactive' });
+        yield;
 
         this.comp = ctx.createDynamicsCompressor();
         this.comp.threshold.value = -16;
@@ -88,7 +126,8 @@ export class AudioEngine {
 
         // Reverb: a generated impulse response (decaying stereo noise)
         this.reverb = ctx.createConvolver();
-        this.reverb.buffer = this._impulse(2.8, 2.6);
+        this.reverb.buffer = yield* this._impulse(2.8, 2.6);
+        yield;
         this.reverbReturn = ctx.createGain();
         this.reverbReturn.gain.value = 0.32;
         this.reverb.connect(this.reverbReturn).connect(this.master);
@@ -117,12 +156,14 @@ export class AudioEngine {
         const len = ctx.sampleRate * 2;
         this.noiseBuffer = ctx.createBuffer(1, len, ctx.sampleRate);
         const data = this.noiseBuffer.getChannelData(0);
-        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+        for (let i = 0; i < len; i++) data[i] = noise();
+        yield;
 
         this._applyVolume();
     }
 
-    _impulse(seconds, decay) {
+    /** The reverb's impulse: decaying stereo noise, made a slice at a time (a step a slice). */
+    *_impulse(seconds, decay) {
         const ctx = this.ctx;
         const len = Math.floor(ctx.sampleRate * seconds);
         const buf = ctx.createBuffer(2, len, ctx.sampleRate);
@@ -132,7 +173,8 @@ export class AudioEngine {
                 const t = i / len;
                 // Soft pre-delay ramp, then exponential tail
                 const env = Math.min(1, i / (ctx.sampleRate * 0.012)) * Math.pow(1 - t, decay);
-                d[i] = (Math.random() * 2 - 1) * env;
+                d[i] = noise() * env;
+                if ((i & 0x7fff) === 0x7fff) yield;
             }
         }
         return buf;
@@ -149,7 +191,7 @@ export class AudioEngine {
     }
 
     _applyVolume() {
-        if (!this.master) return;
+        if (!this.musicVerb) return; // the mix isn't made yet (its last step applies the levels)
         const t = this.ctx.currentTime;
         this.master.gain.setTargetAtTime(this.muted ? 0 : 0.95, t, 0.05);
         const s = curve(this.sfxVolume);
