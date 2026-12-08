@@ -4,22 +4,20 @@ A twin-stick shooter roguelite built with vanilla JavaScript and Three.js, featu
 
 **▶ [Play it in your browser](https://vh.wellscoped.dev/)** — deployed automatically from the latest commit, online co-op included. Also on [Cassette](https://cassette.gg/g/void-harvest).
 
-![Gameplay in the Tundra: the swarm closing in, mid-firefight](screenshots/gameplay-tundra.jpg)
-
-<details>
-<summary>More screenshots</summary>
-
-![Solo in the Wasteland](screenshots/gameplay-solo.jpg)
-
-![Two-player co-op in the Plains](screenshots/gameplay-coop-plains.jpg)
-
-![Level-up: pick a skill](screenshots/levelup.jpg)
-
-![On a phone: touch sticks in a sandstorm](screenshots/touch-sandstorm.jpg)
-
-![Main menu](screenshots/menu.png)
-
-</details>
+<table>
+  <tr>
+    <td width="50%"><img src="screenshots/gameplay-tundra.jpg" alt="Tundra: the swarm closing in"><br><sub>Tundra: the swarm closing in</sub></td>
+    <td width="50%"><img src="screenshots/gameplay-solo.jpg" alt="Solo in the Wasteland"><br><sub>Solo in the Wasteland</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="screenshots/gameplay-coop-plains.jpg" alt="Two-player co-op in the Plains"><br><sub>Two-player co-op in the Plains</sub></td>
+    <td width="50%"><img src="screenshots/levelup.jpg" alt="Level-up: pick a skill"><br><sub>Level-up: pick a skill</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="screenshots/touch-sandstorm.jpg" alt="On a phone: touch sticks in a sandstorm"><br><sub>On a phone: touch sticks in a sandstorm</sub></td>
+    <td width="50%"><img src="screenshots/menu.png" alt="Main menu"><br><sub>Main menu</sub></td>
+  </tr>
+</table>
 
 ## Documentation
 
