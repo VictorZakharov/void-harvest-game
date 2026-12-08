@@ -16,6 +16,7 @@ import { setTerrain } from './world/terrain.js';
 export function clearObstacles(game) {
     setActiveField(null);
     game.obstacleField = null;
+    game.runLookSteps = null; // (an edge left to make goes with its field: clear() drops it)
     if (game.obstacleView) game.obstacleView.clear();
 }
 
@@ -318,8 +319,14 @@ export class GameSessionManager {
         setActiveField(game.obstacleField);
         if (!game.obstacleView) game.obstacleView = new ObstacleView(game.scene);
         setTerrain(game.currentBiome.id, seed, layout.boundary); // before the props, which stand on it
-        if (game.applyTerrain) game.applyTerrain();
         game.obstacleView.build(game.currentBiome.id, layout);
+        // The ground's swells and the field's edge are only looks (movers, shots and the props' places read
+        // the terrain's grid and the field): each is made in a frame of its own after the Start click, while the
+        // loading screen shows (warmUpShaders, game.finishRunLook). In the click they were its largest part.
+        game.runLookSteps = [
+            () => { if (game.applyTerrain) game.applyTerrain(); },
+            () => game.obstacleView.finishEdge(),
+        ];
         if (!game.grassField) game.grassField = new GrassField(game.scene);
         game.grassField.build(game.currentBiome.id, game.obstacleField);
     }

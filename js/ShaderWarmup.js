@@ -156,6 +156,17 @@ export function prepareWarmupSamples(canRun) {
  * once per page, in the background while the menu shows: they don't depend
  * on the run, and would otherwise be compiled on the run's first frame.
  */
+/** The post chain's render targets: the composer's two, and each pass's own (alone or in a list). */
+function postTargets(composer) {
+    const out = new Set();
+    if (!composer) return [];
+    const add = (v) => { if (v && v.isWebGLRenderTarget) out.add(v); };
+    add(composer.renderTarget1);
+    add(composer.renderTarget2);
+    for (const pass of composer.passes) Object.values(pass).forEach(v => (Array.isArray(v) ? v.forEach(add) : add(v)));
+    return [...out];
+}
+
 export function warmPostProcessing(rendering) {
     const renderer = rendering && rendering.renderer;
     const composer = rendering && rendering.composer;
@@ -494,15 +505,20 @@ export async function warmUpShaders(game) {
             renderer.setRenderTarget(target);
             try { jobs.push(make()); } finally { renderer.setRenderTarget(before); }
         };
+        // Not in the Start click, nor the frame after it: they have the
+        // run's setup and first step to do (and the page its switch to the HUD).
+        // The run's looks its start left (the ground's swells, the field's edge)
+        // are made from the frame after, one a frame, before the drawables are gathered.
+        const left = () => (game.runLookSteps ? game.runLookSteps.length : 0);
+        for (let i = 0; i < 2 || left(); i++) {
+            await new Promise(r => requestAnimationFrame(r));
+            if (game.warmingShaders !== token) break; // a reset or another start
+            if (i >= 1 && game.finishRunLook) game.finishRunLook();
+            reportStage(game, 'start', i + 1, i + 1 + Math.max(left(), i < 1 ? 1 : 0));
+        }
         // Everything drawable, hidden things too (three's compile does the same)
         const drawables = [];
         scene.traverse(o => { if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && o.material) drawables.push(o); });
-        // Not in the Start click, nor the frame after it: they have the
-        // run's setup and first step to do (and the page its switch to the HUD)
-        for (let i = 0; i < 2; i++) {
-            await new Promise(r => requestAnimationFrame(r));
-            reportStage(game, 'start', i + 1, 2);
-        }
         let slice = performance.now();
         const building = stage('build');
         for (let i = 0; i < drawables.length; i += WARMUP_BATCH) {
@@ -563,6 +579,15 @@ export async function warmUpShaders(game) {
             reportStage(game, 'predraw', 0, drawables.length);
             await slices(batches, (batch) => drawOnly(renderer, scene, camera, target, drawables, batch),
                 (k) => reportStage(game, 'predraw', Math.min(k * PREDRAW_BATCH, drawables.length), drawables.length));
+            // The post chain's own targets (the bloom's levels: 11 at the screen's size and below) were made by
+            // the run's first drawn frame: on a slow GPU at a 4K canvas that frame stalled. Made and cleared
+            // here, one a frame.
+            const targets = postTargets(composer).filter(rt => renderer.properties.get(rt).__webglFramebuffer === undefined);
+            for (let k = 0; k < targets.length && game.warmingShaders === token; k++) {
+                await new Promise(r => requestAnimationFrame(r));
+                const before = renderer.getRenderTarget();
+                try { renderer.setRenderTarget(targets[k]); renderer.clear(); } finally { renderer.setRenderTarget(before); }
+            }
         }
     } catch (e) {
         console.warn('[warmup] shaders compile on first use instead', e);
