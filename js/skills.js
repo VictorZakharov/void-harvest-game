@@ -4,7 +4,7 @@ export { ICONS };
 
 // Skills whose levels don't step evenly list `levelValues`: the value at levels 1, 2, 3, which the level-up
 // card and the guide show in place of baseValue × level.
-export const ARMOR_BY_LEVEL = [1, 3, 6];
+export const ARMOR_REDUCTION_BY_LEVEL = [0.15, 0.30, 0.45]; // Armor: share of every hit's damage taken off
 export const EXPLOSIVE_BY_LEVEL = [
     { ratio: 0.20, radius: 40 },
     { ratio: 0.35, radius: 50 },
@@ -195,19 +195,18 @@ export const SKILLS = [
     {
         id: 'armor',
         name: 'Armor',
-        description: 'Every hit you take does less damage: 1, then 3, then 6 less. At level 3, ice shots no longer slow or freeze you.',
-        baseValue: 1,
-        levelValues: ARMOR_BY_LEVEL,
-        unit: 'armor',
+        description: 'Every hit you take does less damage: 15%, then 30%, then 45% less. At level 3, ice shots no longer slow or freeze you.',
+        baseValue: 15,
+        levelValues: ARMOR_REDUCTION_BY_LEVEL.map(r => Math.round(r * 100)),
+        unit: '% less damage',
         maxLevel: MAX_SKILL_LEVEL,
         category: 'defensive',
         icon: ICONS.armor,
         apply: (player) => {
-            const lvl = player.skills.armor || 0;
-            const before = lvl > 0 ? ARMOR_BY_LEVEL[lvl - 1] : 0;
-            player.armor = (player.armor || 0) - before + ARMOR_BY_LEVEL[Math.min(lvl, ARMOR_BY_LEVEL.length - 1)];
-            player.skills.armor = lvl + 1;
-            if (lvl + 1 >= ARMOR_BY_LEVEL.length) player.iceImmune = true;
+            const lvl = Math.min((player.skills.armor || 0) + 1, ARMOR_REDUCTION_BY_LEVEL.length);
+            player.damageReduction = ARMOR_REDUCTION_BY_LEVEL[lvl - 1];
+            player.skills.armor = lvl;
+            if (lvl >= ARMOR_REDUCTION_BY_LEVEL.length) player.iceImmune = true;
         }
     },
     {

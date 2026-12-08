@@ -273,7 +273,7 @@ Most skills go to level 3. The level-up card shows what the next level gives.
 |-------|-----------|-----|
 | **Max Health** | +40 max HP, and heals 40 when picked | 3 |
 | **Passive Heal** | +2 HP per second (2 → 4 → 6) | 3 |
-| **Armor** | Every hit you take does 1 / 3 / 6 less damage (can block a hit entirely); at level 3, ice shots no longer slow or freeze you | 3 |
+| **Armor** | Every hit you take does 15% / 30% / 45% less damage; at level 3, ice shots no longer slow or freeze you | 3 |
 | **Polar Vortex** | A freezing storm around you slows nearby enemies by 30% / 45% / 60%; at level 3, enemy bullets freeze in mid-air inside it and fly on once you move away | 3 |
 | **Energy Shield** | Blocks one hit completely, then recharges for 10 seconds | 1 |
 | **Deflect** | Holds 2 / 4 / 6 charges (one recharges every second). A charge turns an enemy shot hitting you from the front back at the nearest enemy in the direction it came from, however far away, as your own shot that flies far enough to reach it; a deflected ice shot freezes what it hits | 3 |

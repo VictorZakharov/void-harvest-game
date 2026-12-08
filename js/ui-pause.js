@@ -135,7 +135,7 @@ function renderStatsBlock(game, player, columns = 2) {
     const totalRangePercent = Math.round(rangeMult * 100);
     const rangeBonusPercent = totalRangePercent - 100;
 
-    const armor = player.armor || 0;
+    const armor = Math.round((player.damageReduction || 0) * 100);
     const regen = player.healthRegen || 0;
 
     const pierce = player.piercing || 0;
@@ -152,7 +152,7 @@ function renderStatsBlock(game, player, columns = 2) {
              ${UIStatItem.render(game, 'Damage', '100%', damageBonusPercent > 0 ? `${damageBonusPercent}%` : null, `${totalDamagePercent}%`, 'damage', `Damage multiplier.<br>Base: 100% (${baseDamage} dmg).`)}
              ${UIStatItem.render(game, 'Atk Spd', '100%', fireRateBonusPercent > 0 ? `${fireRateBonusPercent}%` : null, `${totalFireRatePercent}%`, 'firerate', `Attack speed multiplier.<br>Base: 100% (${baseFireRate} frames).`)}
              ${UIStatItem.render(game, 'Range', '100%', rangeBonusPercent > 0 ? `${rangeBonusPercent}%` : null, `${totalRangePercent}%`, 'range', `Range multiplier.<br>Base: 100% (${baseRange} units).`)}
-             ${UIStatItem.render(game, 'Armor', '0', armor > 0 ? armor : null, armor, 'armor', 'Flat damage reduction.<br>Reduces damage taken from hits.')}
+             ${UIStatItem.render(game, 'Armor', '0%', armor > 0 ? `${armor}%` : null, `${armor}%`, 'armor', 'Damage reduction.<br>Every hit you take does this much less damage.')}
              ${UIStatItem.render(game, 'Regen', '0', regen > 0 ? regen : null, `${regen}/s`, 'regen', 'Health recovered per second.<br>Passive healing.')}
 
              ${UIStatItem.render(game, 'Pierce', '0', pierce > 0 ? pierceText : null, pierceText, 'pierce', 'Number of enemies bullets pass through.<br>Base: 0.')}

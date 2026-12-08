@@ -92,7 +92,8 @@ export class Player extends Entity {
     this.extraChoice = false;
 
     // Defense
-    this.armor = 0;
+    this.armor = 0; // flat damage off every hit (tests and the lab set 999 for a player who takes none)
+    this.damageReduction = 0; // Armor skill: share of every hit taken off (0.15 / 0.30 / 0.45)
     this.iceImmune = false; // Armor level 3: ice shots don't slow or freeze
     this.shieldUnlocked = false;
     this.shieldActive = false;
@@ -429,6 +430,9 @@ export class Player extends Entity {
       return false;
     }
 
+    if (this.damageReduction > 0) {
+      amount *= 1 - this.damageReduction;
+    }
     if (this.armor > 0) {
       amount = Math.max(0, amount - this.armor);
     }
