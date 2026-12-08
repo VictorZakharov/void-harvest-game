@@ -9,6 +9,9 @@
 /* global __PWA__ */
 const ENABLED = typeof __PWA__ !== 'undefined' && __PWA__;
 
+/** This page's own bundle (game.<hash>.js): the build it runs, whatever worker serves it */
+const OWN_SCRIPT = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+
 const installed = () => matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches
     || navigator.standalone === true;
 
@@ -30,10 +33,13 @@ export class Pwa {
 
     register() {
         if (!('serviceWorker' in navigator)) return;
-        // An update, not the first install: the page had a worker already
+        // An update, not the first install: the page had a worker already. The page itself comes from the
+        // network first, so a load after a deploy already runs the new build while the old worker still serves
+        // it; the new worker then takes over and changes nothing this page runs. Only a page older than the
+        // worker that took over has a new version to load.
         const hadWorker = !!navigator.serviceWorker.controller;
-        navigator.serviceWorker.addEventListener('controllerchange', () => {
-            if (hadWorker) this.showUpdate();
+        navigator.serviceWorker.addEventListener('controllerchange', async () => {
+            if (hadWorker && !(await Pwa.isCurrent())) this.showUpdate();
         });
         navigator.serviceWorker.register('sw.js').catch((e) => console.warn('[pwa] service worker not registered', e));
     }
@@ -74,6 +80,33 @@ export class Pwa {
             this.prompt = e;
         });
         addEventListener('appinstalled', () => wrap.remove());
+    }
+
+    /**
+     * Whether this page runs the build of the worker now in charge: asks
+     * that worker whether this page's bundle is among its build's files
+     * (scripts/pwa-plugin.js). No answer (a worker from before it could
+     * say) counts as an update.
+     */
+    static isCurrent(src = Pwa.ownScript()) {
+        const worker = navigator.serviceWorker.controller;
+        if (!src || !worker) return Promise.resolve(false);
+        return new Promise((done) => {
+            const channel = new MessageChannel();
+            const timer = setTimeout(() => done(false), 3000);
+            channel.port1.onmessage = (e) => {
+                clearTimeout(timer);
+                done(e.data === true);
+            };
+            worker.postMessage({ t: 'has', url: src }, [channel.port2]);
+        });
+    }
+
+    /** This page's bundle's address (game.<hash>.js) */
+    static ownScript() {
+        if (OWN_SCRIPT) return OWN_SCRIPT;
+        const s = [...document.scripts].map(x => x.src).find(u => /\/game\.[0-9a-f]+\.js$/.test(u));
+        return s || '';
     }
 
     showUpdate() {
