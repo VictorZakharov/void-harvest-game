@@ -2,6 +2,7 @@ import { Item } from './Item.js';
 import { ItemInstancedRenderer } from './ItemInstancedRenderer.js';
 import { HEALTH_DROP_BASE_RATE, HEALTH_RESTORE_AMOUNT } from '../constants.js';
 import { audio } from '../audio/index.js';
+import { xpPerOrb } from '../xp.js';
 
 /**
  * Manages all collectable items in the game (XP orbs, health packs).
@@ -137,20 +138,15 @@ export class ItemManager {
         switch (item.type) {
             case 'xp':
                 audio.sfx.pickupXP();
-                let xpGain = 1;
-                const xpBoostLevel = this.metaProgress.upgrades['xp_gain'] || 0;
-                xpGain *= (1 + 0.2 * xpBoostLevel); // +20% per level
-
-                // Split XP evenly among eligible players to ensure
-                // simultaneous progression. Bled-out players are inert —
-                // they take no XP, so a lone survivor gets the full gain.
+                // Every eligible player takes the whole orb, so co-op players
+                // level together. Bled-out players are inert: they take no XP.
+                const xpGain = xpPerOrb(this.metaProgress.upgrades['xp_gain']);
                 const recipients = this.players.filter(p =>
                     !p.isBledOut && (p.health > 0 || p.isDowned));
                 if (recipients.length === 0) break;
-                const splitAmount = Math.ceil(xpGain / recipients.length);
 
                 recipients.forEach(p => {
-                    if (p.addXP(splitAmount)) {
+                    if (p.addXP(xpGain)) {
                         // Player leveled up!
                         if (this.callbacks.onLevelUp) {
                             this.callbacks.onLevelUp(p); // Pass the specific player

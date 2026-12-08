@@ -19,6 +19,7 @@ import { Entity } from './Entity.js';
 import { PlayerVisuals } from './PlayerVisuals.js';
 import { audio } from '../audio/index.js';
 import { activeField, ICE_GRIP, QUICKSAND_SLOW } from '../world/obstacles.js';
+import { addXp } from '../xp.js';
 
 /**
  * Represents the player character, managing stats, movement, and combat logic.
@@ -397,7 +398,7 @@ export class Player extends Entity {
    * @returns {boolean} True if the player leveled up.
    */
   addXP(amount) {
-    this.xp += amount;
+    this.xp = addXp(this.xp, amount);
     let leveledUp = false;
     while (this.xp >= this.xpToLevel) {
       this.levelUp();
