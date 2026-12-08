@@ -832,6 +832,125 @@ test('enemy shots are judged on the victim\'s screen: struck, slowed by ice, or 
 });
 
 
+test('a level-3 Polar Vortex holds an enemy shot still on the victim\'s screen; it flies on when she leaves, and fades after 4 s held (canary: no vortex, struck)', T, async () => {
+    await party(['Host', 'Ann'], 'ping=200&jitter=40');
+    const r = await run(async () => {
+        await H.noWaves();
+        const [host, ann] = H.W.map(w => w.game);
+        H.W.forEach(w => { w.game.autoshootEnabled = false; });
+        host.players[0].takeDamage = () => false;
+        const annOnHost = host.players[1];
+        [annOnHost, ann.player].forEach(p => { p.shieldUnlocked = false; p.shieldActive = false; });
+        const vortex = (on) => [annOnHost, ann.player].forEach(p => {
+            p.skills.stasis = on ? 3 : 0;
+            p.stasisUnlocked = on;
+            p.stasisSlow = on ? 0.6 : 0;
+            p.stasisBulletFreeze = on;
+        });
+        // A shot from 300 away, outside her 150 storm, aimed at Ann
+        const fire = () => {
+            const src = { x: annOnHost.x + 300, y: annOnHost.y };
+            const fake = {
+                type: 'basic', damage: 15, isDummy: false, isKneeling: false,
+                x: src.x - 16, y: src.y - 16, width: 32, height: 32,
+                getBounds: () => ({ centerX: src.x, centerY: src.y })
+            };
+            host.bulletManager.createEnemyBullet(fake, annOnHost.x + annOnHost.width / 2, annOnHost.y + annOnHost.height / 2);
+        };
+        const shotOnAnn = () => ann.bulletManager.bullets.find(b => !b.isPlayer);
+        const shotOnHost = () => host.bulletManager.bullets.find(b => !b.isPlayer);
+        host.players[0].x += 700;
+        await H.step(30);
+        const out = {};
+        vortex(true);
+        const hp0 = annOnHost.health;
+        fire();
+        await H.step(90); // it reaches her screen and flies into the storm
+        const b = shotOnAnn();
+        out.seen = !!b;
+        const at = b && { x: b.x, y: b.y };
+        await H.step(60);
+        out.heldMoved = b ? Math.hypot(b.x - at.x, b.y - at.y) : -1;
+        out.heldOnHost = !!shotOnHost() && shotOnHost().heldTime > 0;
+        // Held until it fades: frames until it is gone on her screen
+        let frames = 150;
+        while (ann.bulletManager.bullets.includes(b) && frames < 900) { await H.step(10); frames += 10; }
+        out.fadeFrames = frames;
+        out.heldHurt = hp0 - annOnHost.health;
+        await H.step(60);
+        out.goneOnHost = !shotOnHost();
+        // Leaving the storm: she steps away and the shot flies on
+        fire();
+        await H.step(150);
+        const b2 = shotOnAnn();
+        const at2 = b2 && { x: b2.x, y: b2.y };
+        ann.player.x -= 500;
+        await H.step(20);
+        out.releasedMoved = b2 ? Math.hypot(b2.x - at2.x, b2.y - at2.y) : -1;
+        await H.step(400); // and flies out of range
+        // Canary: without the vortex the same shot strikes her
+        vortex(false);
+        ann.player.x += 500;
+        await H.step(60);
+        const hp1 = annOnHost.health;
+        fire();
+        await H.step(150);
+        out.canaryHurt = hp1 - annOnHost.health;
+        return out;
+    });
+    assert.equal(r.seen, true, 'the shot reaches Ann\'s screen');
+    assert.ok(r.heldMoved >= 0 && r.heldMoved < 1, `it hangs still in her storm (moved ${r.heldMoved})`);
+    assert.equal(r.heldOnHost, true, 'and is held on the host too');
+    assert.equal(r.heldHurt, 0, 'a held shot never hurts her');
+    // Fired at frame 0, in the storm by about frame 60, then held 4 s (240 frames of 1/60 s)
+    assert.ok(r.fadeFrames >= 270 && r.fadeFrames <= 360, `it fades 4 s after it was caught (${r.fadeFrames} frames from the shot)`);
+    assert.equal(r.goneOnHost, true, 'and is gone on the host');
+    assert.ok(r.releasedMoved > 20, `when she leaves the storm it flies on (${r.releasedMoved})`);
+    assert.ok(r.canaryHurt >= 14.5, `canary: without the vortex it strikes her (${r.canaryHurt})`);
+    await noErrors();
+});
+
+test('co-op: wave enemies have +60% health per extra standing player, and less when one leaves (canary: spawned as if solo)', T, async () => {
+    await party(['Host', 'Ann', 'Bo']);
+    const r = await run(async () => {
+        H.godMode();
+        const host = H.W[0].game;
+        const sp = host.enemySpawner;
+        const make = sp.createEnemy.bind(sp);
+        // Each natural spawn's health, beside a solo enemy of its type and wave
+        const ratios = [];
+        sp.createEnemy = (x, y, type, wave, standing) => {
+            const e = make(x, y, type, wave, standing);
+            const solo = make(x, y, type, wave, 1);
+            host.enemies.splice(host.enemies.indexOf(solo), 1);
+            if (sp.healthBarSystem) sp.healthBarSystem.unregister(solo);
+            ratios.push(e.maxHealth / solo.maxHealth);
+            return e;
+        };
+        const sample = async () => {
+            ratios.length = 0;
+            await H.stepUntil(() => ratios.length >= 3, 'three wave spawns', 900);
+            return ratios.slice(0, 3).map(x => Math.round(x * 10) / 10); // health is floored
+        };
+        const out = {};
+        out.three = await sample();
+        // Bo leaves: two stand
+        H.W[2].game.ui.online.leaveToMenu();
+        H.W = H.W.slice(0, 2);
+        await H.step(60);
+        out.two = await sample();
+        // Canary: the same judge on a spawner told everyone is solo
+        const spawn = sp.spawn.bind(sp);
+        sp.spawn = (wave, anchor, custom) => spawn(wave, anchor, custom, 1);
+        out.canary = await sample();
+        return out;
+    });
+    assert.deepEqual(r.three, [2.2, 2.2, 2.2], 'three standing: x2.2');
+    assert.deepEqual(r.two, [1.6, 1.6, 1.6], 'Bo gone, two standing: x1.6');
+    assert.notDeepEqual(r.canary, [1.6, 1.6, 1.6], 'canary: spawned as if solo, the judge fails');
+    await noErrors();
+});
+
 // ---------------------------------------------------------------- slow and hidden tabs (Last Stand's steady steps)
 
 test('a hidden host tab keeps the world going for everyone (canary: without steady steps it stops)', T, async () => {
