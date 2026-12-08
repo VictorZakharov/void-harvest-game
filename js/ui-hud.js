@@ -1,6 +1,9 @@
 // ==================== HUD UPDATES ====================
 import { SKILLS } from './skills.js';
 
+/** The roster chips' mark: a skull in the enemy type's colour */
+const SKULL = '<svg class="skull" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M12 2.5c-4.7 0-8 3.2-8 7.6 0 2.6 1.2 4.4 3 5.5V19c0 .8.6 1.4 1.4 1.4h1.1v-2h1.4v2h2.2v-2h1.4v2h1.1c.8 0 1.4-.6 1.4-1.4v-3.4c1.8-1.1 3-2.9 3-5.5 0-4.4-3.3-7.6-8-7.6zM8.6 9.4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6.8 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM12 13.6l-1.2 2.2h2.4z"/></svg>';
+
 export function updateHUD(game, dom) {
     // Game Globals Update (Time, Wave, Kills, Souls)
     const seconds = Math.floor(game.gameTime / 60);
@@ -31,7 +34,7 @@ export function updateHUD(game, dom) {
 
     const wave = game.wave;
     let enemyIconsHtml = '';
-    const getIcon = (type) => `<span class="enemy-indicator ${type}"><span class="dot"></span><span class="count">${counts[type]}</span></span>`;
+    const getIcon = (type) => `<span class="enemy-indicator ${type}">${SKULL}<span class="count">${counts[type]}</span></span>`;
 
     if (game.customEnemies) {
         if (game.customEnemies.basic) enemyIconsHtml += getIcon('basic') + ' ';
@@ -59,6 +62,15 @@ export function updateHUD(game, dom) {
 
     if (p1) updatePlayerStats(p1, game, dom, 'p1');
 
+    // Autoshoot's state, bottom right (CSS hides it on touch, which always fires; training has no autoshoot)
+    const pill = dom.autoshootPill;
+    if (pill) {
+        if (game.trainingMode) dom.hide(pill); else dom.show(pill);
+        const on = !!game.autoshootEnabled;
+        if (pill.classList.contains('off') === on) pill.classList.toggle('off', !on);
+        dom.setText(dom.autoshootState, on ? 'On' : 'Off');
+    }
+
     // Toggle Multiplayer Class & P2 Panel
     if (game.isMultiplayer && !game.net) {
         dom.addClass(dom.uiOverlay, 'multiplayer');
@@ -84,14 +96,14 @@ function updatePlayerStats(player, game, dom, prefix) {
     const hpText = dom[prefix + 'HealthText'];
 
     if (hpBar) hpBar.style.width = healthPercent + '%';
-    if (hpText) dom.setText(hpText, `${Math.max(0, Math.floor(player.health))}/${player.maxHealth}`);
+    if (hpText) dom.setText(hpText, `${Math.max(0, Math.floor(player.health))} / ${player.maxHealth}`);
 
     const xpPercent = (player.xp / player.xpToLevel) * 100;
     const xpBar = dom[prefix + 'XpBar'];
     const lvlText = dom[prefix + 'LevelText'];
 
     if (xpBar) xpBar.style.width = xpPercent + '%';
-    if (lvlText) dom.setText(lvlText, `Lv ${player.level}`);
+    if (lvlText) dom.setText(lvlText, `LV ${player.level}`);
 
     // Dynamic Color Theming (UX Polish)
     // A single CSS variable drives label color, XP fill, level badge and glow
@@ -102,8 +114,7 @@ function updatePlayerStats(player, game, dom, prefix) {
             panel.style.setProperty('--player-color', player.color);
             const label = panel.querySelector('.panel-label');
             if (label) {
-                label.style.color = player.color;
-                label.style.textShadow = `0 0 10px ${player.color}`;
+                label.style.color = player.color; // no glow: the HUD stays calm
             }
         }
     }

@@ -5,7 +5,39 @@ import { visibilityAt } from '../visibility.js';
 const MAX_BARS = 1024;
 const BAR_W = 24;
 const BAR_H = 5.0;
-const INSET = 0.4;
+/** The fill's inset from the track's edge (the player's bar's: 14% of its height) */
+const INSET = 0.7;
+/** The fill lit along its top, as the player's bar is: shares of its colour, top to bottom */
+const LIT = [1.15, 1, 0.78];
+
+/**
+ * A rounded bar `w` by `h` (ends as round as the player's bar's), its left end at x = `x0`; with `lit`, vertex
+ * colours light its top (they multiply each instance's colour).
+ */
+function roundedBar(w, h, x0, lit) {
+    const r = h * 0.34, x1 = x0 + w, y0 = -h / 2, y1 = h / 2;
+    const shape = new THREE.Shape();
+    shape.moveTo(x0 + r, y0);
+    shape.lineTo(x1 - r, y0);
+    shape.quadraticCurveTo(x1, y0, x1, y0 + r);
+    shape.lineTo(x1, y1 - r);
+    shape.quadraticCurveTo(x1, y1, x1 - r, y1);
+    shape.lineTo(x0 + r, y1);
+    shape.quadraticCurveTo(x0, y1, x0, y1 - r);
+    shape.lineTo(x0, y0 + r);
+    shape.quadraticCurveTo(x0, y0, x0 + r, y0);
+    const geo = new THREE.ShapeGeometry(shape, 3);
+    if (lit) {
+        const pos = geo.attributes.position, colors = new Float32Array(pos.count * 3);
+        for (let i = 0; i < pos.count; i++) {
+            const t = (y1 - pos.getY(i)) / h; // 0 at the top
+            const k = t < 0.45 ? LIT[0] + (LIT[1] - LIT[0]) * (t / 0.45) : LIT[1] + (LIT[2] - LIT[1]) * ((t - 0.45) / 0.55);
+            colors[i * 3] = colors[i * 3 + 1] = colors[i * 3 + 2] = k;
+        }
+        geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    }
+    return geo;
+}
 
 const _pos = new THREE.Vector3();
 const _offset = new THREE.Vector3();
@@ -29,13 +61,14 @@ export class HealthBarSystem {
         this.bars = new Map();
 
         const onTop = { transparent: true, depthTest: false, depthWrite: false };
-        this.bgMat = new THREE.MeshBasicMaterial({ color: 0x000000, opacity: 0.5, ...onTop });
-        // white: each fill's colour is its instance colour
-        this.fgMat = new THREE.MeshBasicMaterial({ color: 0xffffff, opacity: 1.0, ...onTop });
+        // the player's bar's look (PlayerOverheadUI): a dark rounded track, the fill rounded and lit along its top
+        this.bgMat = new THREE.MeshBasicMaterial({ color: 0x040a0e, opacity: 0.82, ...onTop });
+        // white: each fill's colour is its instance colour, times its vertex colours (the lit top)
+        this.fgMat = new THREE.MeshBasicMaterial({ color: 0xffffff, opacity: 1.0, vertexColors: true, ...onTop });
 
-        this.bgGeo = new THREE.PlaneGeometry(BAR_W, BAR_H);
-        this.fgGeo = new THREE.PlaneGeometry(BAR_W - INSET, BAR_H - INSET);
-        this.fgGeo.translate((BAR_W - INSET) / 2, 0, 0); // pivot left: the fill shrinks toward its left end
+        this.bgGeo = roundedBar(BAR_W, BAR_H, -BAR_W / 2, false);
+        // pivot left: the fill shrinks toward its left end
+        this.fgGeo = roundedBar(BAR_W - INSET * 2, BAR_H - INSET * 2, 0, true);
 
         const pool = (geo, mat, order) => {
             const mesh = new THREE.InstancedMesh(geo, mat, MAX_BARS);
@@ -118,11 +151,12 @@ export class HealthBarSystem {
             this.bgMesh.setMatrixAt(n, _matrix);
 
             const pct = Math.max(0, enemy.health / enemy.maxHealth);
-            _offset.set(-(BAR_W - INSET) / 2, 0, 0.1).applyQuaternion(q).add(_pos);
+            _offset.set(-(BAR_W - INSET * 2) / 2, 0, 0.1).applyQuaternion(q).add(_pos);
             _matrix.compose(_offset, q, _scale.set(pct, 1, 1));
             this.fgMesh.setMatrixAt(n, _matrix);
-            // Green -> red. Lightness 0.4 keeps luminance under the bloom threshold so bars don't glow
-            this.fgMesh.setColorAt(n, _color.setHSL(pct * 0.3, 1, 0.4));
+            // Green -> red. Lightness 0.36 (0.41 at the lit top) keeps luminance under the bloom threshold so bars
+            // don't glow
+            this.fgMesh.setColorAt(n, _color.setHSL(pct * 0.3, 1, 0.36));
             n++;
         }
 

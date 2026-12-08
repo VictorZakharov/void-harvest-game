@@ -234,9 +234,9 @@ export function warmBadgePop(doc = globalThis.document) {
         position: 'absolute', left: '15px', bottom: '15px', width: '250px', display: 'flex',
         flexDirection: 'column', opacity: '0.01', pointerEvents: 'none'
     });
-    panel.innerHTML = '<div class="stat-bar xp"><span>XP</span><div class="bar-container"><div class="bar xp-bar"></div></div><span>Lv 1</span></div>';
+    panel.innerHTML = '<div class="lv-row"><span class="lv-badge">LV 1</span><div class="xp-frame"><div class="xp-track"><div class="xp-fill"></div></div></div></div>';
     (doc.getElementById('ui-overlay') || doc.body).appendChild(panel);
-    const badge = panel.querySelector('.stat-bar.xp > span:last-of-type');
+    const badge = panel.querySelector('.lv-badge');
     return new Promise((resolve) => {
         let timer = null;
         const done = () => { clearTimeout(timer); stopBadgeWarm = null; panel.remove(); resolve(); };
@@ -245,7 +245,7 @@ export function warmBadgePop(doc = globalThis.document) {
         win.requestAnimationFrame(() => {
             if (!panel.isConnected) return; // a run started first
             badge.style.animationDuration = `${0.7 * BADGE_POP_SLOWDOWN}s`;
-            badge.textContent = 'Lv 2';
+            badge.textContent = 'LV 2';
             badge.classList.add('level-pop');
             badge.addEventListener('animationend', done, { once: true });
             timer = setTimeout(done, 1000 * (0.7 * BADGE_POP_SLOWDOWN + 1)); // animations off
@@ -256,7 +256,7 @@ export function warmBadgePop(doc = globalThis.document) {
 /**
  * Fades the status message (DOMCache: grey text with a soft dark
  * text-shadow) in to 1 % and out again, once, while the menu shows. Its
- * first real showing, the autoshoot hint as a run appears, compiled a GPU
+ * first real showing (a [Q] or [M] toast in a run) compiled a GPU
  * program for the shadowed text in that frame (40 ms, traced: Graphite
  * "PerEdgeAAQuad + ImageShaderClamp + AlphaOnlyPaintColor"). Faded through
  * its own opacity transition, as it is for real: the browser runs that on

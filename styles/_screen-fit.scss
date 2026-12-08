@@ -5,15 +5,22 @@
 // phone) and zooms each menu by itself as far as it needs to fit.
 
 // The in-run HUD, offsets from the screen's edges included.
-.hud-panel,
-#game-stats-content,
 #minimap-container,
+#autoshoot-pill,
 #frozen-message,
 #weather-warning,
 #net-picks,
 .modal-close-btn,
 .gameover-show-pill {
     zoom: var(--hud, 1);
+}
+
+// The top bar, the vitals and the frame rate are short strips along the screen's edges: only its width limits them,
+// so a phone held sideways shows them larger. The minimap keeps --hud: the touch buttons stand under it.
+.hud-panel,
+#fps-counter,
+#game-stats-content {
+    zoom: var(--hud-top, var(--hud, 1));
 }
 
 // A menu taller than the screen starts at its top instead of past it.

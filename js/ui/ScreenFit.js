@@ -65,6 +65,9 @@ export class ScreenFit {
         if (w < 1 || h < 1) return;
         const hud = clamp(Math.min(w / REF_W, h / REF_H), HUD_FLOOR, 1);
         this.root.style.setProperty('--hud', String(Math.round(hud * 1000) / 1000));
+        // the top bar only needs the width (it is short), so it can stay larger on a phone held sideways
+        const top = clamp(w / REF_W, HUD_FLOOR, 1);
+        this.root.style.setProperty('--hud-top', String(Math.round(top * 1000) / 1000));
         const menu = clamp(Math.min(w / REF_W, h / REF_H), MENU_FLOOR, 1);
         for (const c of this.contents) {
             if (c.parentElement.classList.contains('hidden')) continue;

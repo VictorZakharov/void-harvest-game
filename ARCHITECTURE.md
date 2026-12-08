@@ -66,8 +66,8 @@ js/
 │   ├── ColorPicker.js       - Player colour picker: preset swatches plus a custom colour
 │   ├── FpsCounter.js        - The frame-rate overlay (Off / Mini / Full, set in the pause menu)
 │   ├── GpuTimer.js          - The GPU's time a frame for the FPS overlay (WebGL timer query; n/a where missing)
-│   ├── MinimapSystem.js     - The minimap: the biome's painted ground, players, enemies
-│   ├── PlayerOverheadUI.js  - Name and bars over each player, drawn into textures
+│   ├── MinimapSystem.js     - The minimap: a radar face (grid, props, pools), players, enemies
+│   ├── PlayerOverheadUI.js  - The thin health bar over each player, drawn into a texture
 │   ├── Pwa.js               - The installable app: service worker, Install offer, new-version toast (site build only)
 │   ├── ScreenFit.js         - Fits menus and the HUD to any screen (--hud scale)
 │   ├── SegmentedControl.js  - A row of buttons, one lit (.seg-control)
@@ -76,7 +76,7 @@ js/
 │   ├── UIStatItem.js        - Component for interactive stat rows/tooltips
 │   ├── UIUtils.js           - Shared UI formatting and helper functions
 │   ├── UI3DRenderer.js      - 3D rendering context for UI elements (cards)
-│   ├── HealthBarSystem.js   - Enemy health bars as two instanced pools (back + coloured fill), billboarded
+│   ├── HealthBarSystem.js   - Enemy health bars as two instanced pools (rounded back + lit coloured fill), billboarded
 │   ├── GameoverWorldView.js - Death menu's View Scene button: hides the menu to show the frozen world; pill, Esc or a tap brings it back
 │   ├── RunLoading.js        - The loading screen while a run gets ready: the biome's ground in the dark with a light wandering over it (drawn once, moved by transform), its name, a tip, and a bar that glides over the warm-up's time-weighted progress (speed-capped, no CSS animation) and the stage with its count; warmed in the menu so its first showing builds no GPU programs
 │   └── canvasRect.js        - The game canvas's page rect, cached until resize/scroll (reading it each frame forced a layout)

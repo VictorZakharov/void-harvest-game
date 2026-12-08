@@ -19,9 +19,9 @@ export const FPS_SIZES = ['off', 'mini', 'full'];
 const BUCKET_MS = 500;
 const WINDOW_MS = 15000;
 const BUCKETS = WINDOW_MS / BUCKET_MS;
-const GRAPH = { mini: [96, 24], full: [214, 40] };
+const GRAPH = { mini: [82, 17], full: [214, 40] }; // Mini as the HUD design draws it
 // the graph's colour by the latest frame rate (Last Stand's steady / dropping / low)
-const COLOUR = { steady: '#00e5ff', warn: '#ffb347', bad: '#ff5a5a' };
+const COLOUR = { steady: '#4fd0c6', warn: '#ffb347', bad: '#ff5a5a' }; // steady: the HUD design's teal
 const HINT = 'Click to copy a report';
 // Long animation frames: the browser's own account of a slow frame (Chrome and Edge)
 const LONG_FRAMES = 'long-animation-frame';
@@ -324,10 +324,20 @@ export class FpsCounter {
 
         // guides at the scale's top and middle, as the labels say
         ctx.lineWidth = 1;
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+        const mini = this.size === 'mini';
+        ctx.strokeStyle = mini ? 'rgba(255, 255, 255, 0.05)' : 'rgba(255, 255, 255, 0.1)';
         for (const g of [top, top / 2]) {
             const gy = Math.round(y(g)) + 0.5;
             ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke();
+        }
+        // Mini, as the design draws it: a faint column every 13 px and a dotted baseline under a thin line, no area
+        if (mini) {
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.035)';
+            ctx.beginPath();
+            for (let gx = W - 0.5; gx > 0; gx -= 13) { ctx.moveTo(gx, 0); ctx.lineTo(gx, H); }
+            ctx.stroke();
+            ctx.fillStyle = 'rgba(150, 210, 220, 0.18)';
+            for (let gx = W - 1; gx > 0; gx -= 3) ctx.fillRect(gx, H - 1, 1, 1);
         }
         if (h.length < 2) return;
 
@@ -340,11 +350,13 @@ export class FpsCounter {
         const fill = ctx.createLinearGradient(0, 0, 0, H);
         fill.addColorStop(0, `${colour}40`);
         fill.addColorStop(1, `${colour}05`);
+        if (!mini) {
+            ctx.beginPath(); trace();
+            ctx.lineTo(x0 + (h.length - 1) * step, H); ctx.lineTo(x0, H); ctx.closePath();
+            ctx.fillStyle = fill; ctx.fill();
+        }
         ctx.beginPath(); trace();
-        ctx.lineTo(x0 + (h.length - 1) * step, H); ctx.lineTo(x0, H); ctx.closePath();
-        ctx.fillStyle = fill; ctx.fill();
-        ctx.beginPath(); trace();
-        ctx.strokeStyle = colour; ctx.lineWidth = 1.5; ctx.lineJoin = 'round';
+        ctx.strokeStyle = colour; ctx.lineWidth = mini ? 1.25 : 1.5; ctx.lineJoin = 'round';
         ctx.stroke();
     }
 }
