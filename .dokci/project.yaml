@@ -32,6 +32,9 @@ spec:
           healthProbePath: /health
       deploymentPolicy:
         requireManualApproval: false
+      # Markdown-only pushes deploy nothing: production stays on its commit (Dokci ADR 0139, globs as GitHub's paths-ignore).
+      pathsIgnore:
+        - "**/*.md"
   # Each open PR's preview, built by Dokci from its head: the online game with its own relay (its rooms are its own),
   # at https://pr-N.vh.wellscoped.dev/, under the DNS's wildcard *.vh.wellscoped.dev. Dokci reads this policy from
   # main alone, builds only this repository's PRs by collaborators (no forks), links each ready preview from the PR's
@@ -44,6 +47,9 @@ spec:
         composeFiles:
           - server/compose.yaml
       hostTemplate: "pr-{{ pullRequest.number }}.vh.wellscoped.dev"
+      # Markdown-only PRs build no preview and get no "Dokci preview" check; only AGENTS.md size runs for them.
+      pathsIgnore:
+        - "**/*.md"
       # A commit build (`dokci previews build`): one commit without a PR, for 24 h by default (30 days at most).
       commitHostTemplate: "c-{{ commit.short }}.vh.wellscoped.dev"
       routes:
