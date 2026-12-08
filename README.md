@@ -4,10 +4,18 @@ A twin-stick shooter roguelite built with vanilla JavaScript and Three.js, featu
 
 **▶ [Play it in your browser](https://vh.wellscoped.dev/)** — deployed automatically from the latest commit, online co-op included. Also on [Cassette](https://cassette.gg/g/void-harvest).
 
-![Gameplay — surrounded by the swarm, mid-firefight](screenshots/gameplay.png)
+![Gameplay in the Tundra: the swarm closing in, mid-firefight](screenshots/gameplay-tundra.jpg)
 
 <details>
-<summary>Main menu</summary>
+<summary>More screenshots</summary>
+
+![Solo in the Wasteland](screenshots/gameplay-solo.jpg)
+
+![Two-player co-op in the Plains](screenshots/gameplay-coop-plains.jpg)
+
+![Level-up: pick a skill](screenshots/levelup.jpg)
+
+![On a phone: touch sticks in a sandstorm](screenshots/touch-sandstorm.jpg)
 
 ![Main menu](screenshots/menu.png)
 
