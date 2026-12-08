@@ -9,7 +9,7 @@ import { INITIAL_XP_REQUIRED, XP_LEVEL_MULTIPLIER, POLAR_VORTEX_RADIUS } from '.
 const skill = id => SKILLS.find(s => s.id === id);
 // The fields the balanced skills touch, as Player sets them
 const newPlayer = () => ({
-    skills: {}, armor: 0, damageReduction: 0, iceImmune: false, maxHealth: 100, health: 100, healthRegen: 0,
+    skills: {}, armor: 0, iceImmune: false, maxHealth: 100, health: 100, healthRegen: 0,
     splashDamageRatio: 0, splashRadius: 0, range: 300,
     currentSpread: 0.02, minSpread: 0.02, maxSpread: 0.35, spreadPerShot: 0.08, spreadRecovery: 0.005
 });
@@ -68,8 +68,7 @@ test('XP curve: a full run reaches about level 20, not 13', () => {
 
 test('Armor takes 15 / 30 / 45% off every hit, and level 3 makes ice shots harmless', () => {
     const p = newPlayer();
-    assert.deepEqual([1, 2, 3].map(() => pick(p, 'armor').damageReduction), [0.15, 0.30, 0.45]);
-    assert.equal(p.armor, 0, 'the flat armor the tests use stays untouched');
+    assert.deepEqual([1, 2, 3].map(() => pick(p, 'armor').armor), [0.15, 0.30, 0.45]);
     assert.equal(p.iceImmune, true);
     assert.equal(pick(newPlayer(), 'armor', 2).iceImmune, false);
 });

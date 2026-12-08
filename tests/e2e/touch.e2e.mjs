@@ -79,7 +79,7 @@ async function phone(viewport = PHONE) {
 async function startRun(page) {
     await page.tap('#start-btn');
     await page.waitForFunction(() => window.game.state === 'playing' && window.game.player, null, { timeout: 60000 });
-    await page.evaluate(() => { for (const p of window.game.players) p.armor = 999; });
+    await page.evaluate(() => { for (const p of window.game.players) p.armor = 1; });
     await page.waitForTimeout(500);
 }
 
@@ -458,7 +458,7 @@ test('death screen with a mouse: View Scene (summary and stats views), drag turn
         await page.goto(BASE);
         await page.waitForFunction(() => window.game && window.game.state === 'start');
         await page.click('#start-btn');
-        await page.evaluate(() => { for (const p of window.game.players) p.armor = 999; });
+        await page.evaluate(() => { for (const p of window.game.players) p.armor = 1; });
         await dieToMenu(page);
 
         await page.click('#gameover-view-scene-btn');

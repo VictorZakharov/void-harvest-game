@@ -99,7 +99,7 @@
         /** Keeps the run measurable: called before every lab frame. */
         hold() {
             const p = window.game.player;
-            p.armor = 999;
+            p.armor = 1; // takes no damage
             p.health = p.maxHealth;
             p.xp = 0;
             p.xpToLevel = 1e12; // a level-up round would pause the run mid-measure

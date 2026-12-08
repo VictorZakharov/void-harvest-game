@@ -70,8 +70,11 @@ function skillCard(skill) {
         description = `+${skill.baseValue}% health drop chance per level`;
     } else if (skill.levelValues) {
         const space = skill.unit.startsWith('%') ? '' : ' ';
-        const fmt = v => typeof v === 'string' ? v : `${v}${space}${skill.unit}`;
-        description = `${skill.levelValues.map(fmt).join(' / ')} at levels 1 / 2 / 3`;
+        // 15 / 30 / 45% less damage; with a word among them each number keeps its unit (100% / 300% / Whole map)
+        const hasWord = skill.levelValues.some(v => typeof v === 'string');
+        description = hasWord
+            ? skill.levelValues.map(v => typeof v === 'string' ? v : `${v}${space}${skill.unit}`).join(' / ')
+            : `${skill.levelValues.join(' / ')}${space}${skill.unit}`;
     } else {
         const space = skill.unit.startsWith('%') ? '' : ' ';
         description = `+${skill.baseValue}${space}${skill.unit}${skill.maxLevel > 1 ? ' per level' : ''}`;
@@ -83,6 +86,7 @@ function skillCard(skill) {
             <div class="guide-skill-body">
                 <h4>${skill.name}</h4>
                 <p>${description}</p>
+                <p class="guide-skill-desc">${skill.description}</p>
             </div>
             <div class="guide-skill-max">Max ${levels}</div>
         </div>`;

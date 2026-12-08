@@ -42,19 +42,26 @@ export class CustomGameUI {
         const currentLevel = customSkills[skill.id] || 0;
 
         // Build description showing values at each level
-        let description = '+';
-        const space = skill.unit === '%' ? '' : ' ';
+        // (skills with uneven steps list them in levelValues; a word, such as 'Whole map', carries its own meaning,
+        // so then each level gets its unit)
+        const space = skill.unit.startsWith('%') ? '' : ' ';
+        const values = skill.levelValues || Array.from({ length: skill.maxLevel }, (_, i) => skill.baseValue * (i + 1));
+        const hasWord = values.some(v => typeof v === 'string');
+        let description = hasWord ? '' : '+';
         for (let i = 1; i <= skill.maxLevel; i++) {
-          const value = skill.baseValue * i;
+          const value = values[i - 1];
           const isActive = i <= currentLevel;
           const colorClass = isActive ? 'active-value' : 'inactive-value';
 
           if (i > 1) {
-            description += `<span class="${colorClass}">/</span>`;
+            description += `<span class="${colorClass}">${hasWord ? ' / ' : '/'}</span>`;
           }
-          description += `<span class="${colorClass}">${value}</span>`;
+          const text = !hasWord ? value : typeof value === 'string' ? value : `+${value}${space}${skill.unit}`;
+          description += `<span class="${colorClass}">${text}</span>`;
         }
-        description += `<span class="${currentLevel > 0 ? 'active-value' : 'inactive-value'}">${space}${skill.unit}</span>`;
+        if (!hasWord) {
+          description += `<span class="${currentLevel > 0 ? 'active-value' : 'inactive-value'}">${space}${skill.unit}</span>`;
+        }
 
         const skillDiv = document.createElement('div');
         // Reuse existing item class

@@ -91,6 +91,10 @@ export function showLevelUpScreen(game, dom, player, onComplete, opts = {}) {
                 description = `${currentValue}${space}${skill.unit} → <span style="color: #00ff00; font-weight: bold;">${nextValue}${space}${skill.unit}</span>`;
             }
 
+            // What this level adds beyond the number (Armor 3's ice immunity, Deflect's reach)
+            const notes = skill.levelNotes;
+            const note = typeof notes === 'string' ? notes : (notes && notes[nextLevel - 1]) || '';
+
             const div = document.createElement('div');
             div.className = `skill-option ${skill.category || 'defensive'}`;
             div.innerHTML = `
@@ -101,6 +105,7 @@ export function showLevelUpScreen(game, dom, player, onComplete, opts = {}) {
                 <div class="skill-info">
                     <h3>${skill.name}</h3>
                     <p>${description}</p>
+                    ${note ? `<p class="skill-note">${note}</p>` : ''}
                 </div>
             `;
 

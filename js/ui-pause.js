@@ -50,7 +50,6 @@ export function showPauseScreen(game, dom) {
     const totalRangePercent = Math.round(rangeMult * 100);
     const rangeBonusPercent = totalRangePercent - 100;
 
-    const armor = game.player.armor || 0;
     const regen = game.player.healthRegen || 0;
 
     // Build the Pause Screen HTML
@@ -135,7 +134,7 @@ function renderStatsBlock(game, player, columns = 2) {
     const totalRangePercent = Math.round(rangeMult * 100);
     const rangeBonusPercent = totalRangePercent - 100;
 
-    const armor = Math.round((player.damageReduction || 0) * 100);
+    const armor = Math.round(Math.min(1, player.armor || 0) * 100);
     const regen = player.healthRegen || 0;
 
     const pierce = player.piercing || 0;

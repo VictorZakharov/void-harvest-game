@@ -129,7 +129,7 @@ function updatePlayerStats(player, game, dom, prefix) {
         }
         if (player.skills.armor > 0) {
             const skill = SKILLS.find(s => s.id === 'armor');
-            statusHtml += createPassiveBadge(skill, player.skills.armor, `Armor: ${Math.round((player.damageReduction || 0) * 100)}% less damage`);
+            statusHtml += createPassiveBadge(skill, player.skills.armor, `Armor: ${Math.round(Math.min(1, player.armor || 0) * 100)}% less damage`);
         }
 
         // Revive Progress (Downed State) — revive is 2P-only; in SP the

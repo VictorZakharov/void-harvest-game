@@ -3,7 +3,8 @@ import { ICONS } from './icons.js';
 export { ICONS };
 
 // Skills whose levels don't step evenly list `levelValues`: the value at levels 1, 2, 3, which the level-up
-// card and the guide show in place of baseValue × level.
+// card, the guide and Custom Game show in place of baseValue × level. `levelNotes` is an extra line the level-up
+// card shows: one text for every level, or one per level (null for none).
 export const ARMOR_REDUCTION_BY_LEVEL = [0.15, 0.30, 0.45]; // Armor: share of every hit's damage taken off
 export const EXPLOSIVE_BY_LEVEL = [
     { ratio: 0.20, radius: 40 },
@@ -56,6 +57,7 @@ export const SKILLS = [
         name: 'Movement Speed',
         description: 'Increases your movement speed by 8%.',
         baseValue: 8,
+        levelValues: [1, 2, 3].map(l => Math.round((1.08 ** l - 1) * 100)), // compounding: 8 / 17 / 26%
         unit: '%',
         maxLevel: MAX_SKILL_LEVEL,
         category: 'survival',
@@ -97,7 +99,7 @@ export const SKILLS = [
     {
         id: 'piercing',
         name: 'Piercing Shots',
-        description: 'Projectiles pass through one more enemy, then two, and at level 3 through every enemy in their path.',
+        description: 'Projectiles pass through enemies; at level 3, through every enemy in their path.',
         baseValue: 1,
         levelValues: [1, 2, 'Unlimited'],
         unit: 'pierce',
@@ -113,7 +115,7 @@ export const SKILLS = [
     {
         id: 'explosive',
         name: 'Explosive Rounds',
-        description: 'Bullets emit an explosion on impact, dealing area damage.',
+        description: "Hits explode, dealing a share of the hit's damage to enemies nearby.",
         baseValue: 20,
         levelValues: EXPLOSIVE_BY_LEVEL.map(l => Math.round(l.ratio * 100)),
         unit: '% Dmg',
@@ -135,8 +137,10 @@ export const SKILLS = [
     {
         id: 'range',
         name: 'Extended Range',
-        description: 'Increases the maximum distance projectiles travel by 50%, and tightens your aim to match: the cone of fire is as wide at the new range as it was at the old one.',
+        description: 'Projectiles fly further, and your aim tightens to match: the same cone of fire, further out.',
         baseValue: 50,
+        levelValues: [1, 2, 3].map(l => Math.round((1.5 ** l - 1) * 100)), // compounding: 50 / 125 / 238%
+        levelNotes: 'Your aim tightens to match: the same cone of fire, further out',
         unit: '%',
         maxLevel: MAX_SKILL_LEVEL,
         category: 'offensive',
@@ -195,16 +199,17 @@ export const SKILLS = [
     {
         id: 'armor',
         name: 'Armor',
-        description: 'Every hit you take does less damage: 15%, then 30%, then 45% less. At level 3, ice shots no longer slow or freeze you.',
+        description: 'Every hit you take does less damage. At level 3, ice shots no longer slow or freeze you.',
         baseValue: 15,
         levelValues: ARMOR_REDUCTION_BY_LEVEL.map(r => Math.round(r * 100)),
+        levelNotes: [null, null, 'Ice shots no longer slow or freeze you'],
         unit: '% less damage',
         maxLevel: MAX_SKILL_LEVEL,
         category: 'defensive',
         icon: ICONS.armor,
         apply: (player) => {
             const lvl = Math.min((player.skills.armor || 0) + 1, ARMOR_REDUCTION_BY_LEVEL.length);
-            player.damageReduction = ARMOR_REDUCTION_BY_LEVEL[lvl - 1];
+            player.armor = ARMOR_REDUCTION_BY_LEVEL[lvl - 1];
             player.skills.armor = lvl;
             if (lvl >= ARMOR_REDUCTION_BY_LEVEL.length) player.iceImmune = true;
         }
@@ -212,7 +217,7 @@ export const SKILLS = [
     {
         id: 'magnet',
         name: 'Magnet Range',
-        description: 'Pulls XP orbs and pickups in from further away: +100%, then +300%, and at level 3 from anywhere on the map.',
+        description: 'Pulls XP orbs and pickups in from further away; at level 3, from anywhere on the map.',
         baseValue: 100,
         levelValues: [100, 300, 'Whole map'],
         unit: '%',
@@ -276,6 +281,7 @@ export const SKILLS = [
         description: `A freezing storm surrounds you, slowing nearby enemies within ${POLAR_VORTEX_RADIUS} units. At Level 3, enemy projectiles freeze in mid-air inside it, and fly on once you move away.`,
         baseValue: 30,
         levelValues: POLAR_VORTEX_SLOW_BY_LEVEL.map(v => Math.round(v * 100)),
+        levelNotes: [null, null, 'Enemy shots freeze in mid-air inside it'],
         unit: "%",
         maxLevel: 3,
         category: 'defensive',
@@ -306,9 +312,10 @@ export const SKILLS = [
     {
         id: 'deflect',
         name: 'Deflect',
-        description: 'Charges up to 2 / 4 / 6 energy shields that deflect enemy projectiles back at their shooters, however far away.',
+        description: 'Energy shields that turn enemy projectiles from the front back at their shooters, however far away.',
         baseValue: DEFLECT_CHARGES_PER_LEVEL,
         unit: 'charges',
+        levelNotes: 'Sends shots back at their shooters, however far away',
         maxLevel: 3,
         category: 'defensive',
         icon: ICONS.shield,
