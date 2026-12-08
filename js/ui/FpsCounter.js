@@ -336,7 +336,7 @@ export class FpsCounter {
             ctx.beginPath();
             for (let gx = W - 0.5; gx > 0; gx -= 13) { ctx.moveTo(gx, 0); ctx.lineTo(gx, H); }
             ctx.stroke();
-            ctx.fillStyle = 'rgba(150, 210, 220, 0.28)';
+            ctx.fillStyle = 'rgba(150, 210, 220, 0.18)';
             for (let gx = W - 1; gx > 0; gx -= 3) ctx.fillRect(gx, H - 1, 1, 1);
         }
         if (h.length < 2) return;

@@ -11,7 +11,7 @@ $hud-line: rgba(140, 200, 215, 0.58);
 $hud-line-dim: rgba(125, 190, 205, 0.3);
 $hud-bracket: rgba(96, 214, 232, 0.85);
 $hud-fill: rgba(8, 16, 22, 0.8);
-$hud-slant: 17deg; // the bars' lean, top left to bottom right
+$hud-slant: 28.8deg; // the bars' lean, top left to bottom right: the design's 1 across for every 1.82 down
 
 // HUD Panels (P1 bottom left, P2 bottom right): skills, status effects, then the vitals at the foot
 .hud-panel {
@@ -90,6 +90,9 @@ $hud-slant: 17deg; // the bars' lean, top left to bottom right
         --hp-mid: color-mix(in srgb, var(--player-color) 70%, #04100e);
         --hp-lit: color-mix(in srgb, var(--player-color) 88%, #04100e);
         --hud-frame-line: color-mix(in srgb, var(--player-color) 45%, transparent);
+        --hud-bracket: color-mix(in srgb, var(--player-color) 62%, #ffffff);
+        --hud-dim-line: color-mix(in srgb, var(--player-color) 30%, transparent);
+        --hud-mid-line: color-mix(in srgb, var(--player-color) 55%, transparent);
         --hud-badge-line: color-mix(in srgb, var(--player-color) 60%, transparent);
     }
 
@@ -106,11 +109,15 @@ $hud-slant: 17deg; // the bars' lean, top left to bottom right
     --hp-dark: #26a58c;
     --hp-mid: #33c4a5;
     --hp-lit: #4fe6bf;
-    --hud-frame-line: #{$hud-line};
+    --hud-frame-line: rgba(135, 180, 195, 0.46);
     --hud-badge-line: rgba(150, 205, 215, 0.6);
+    --hud-bracket: #9ed6dd;
+    --hud-dim-line: rgba(150, 180, 200, 0.25);
+    --hud-mid-line: rgba(150, 185, 205, 0.58);
+    position: relative;
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 4px;
     width: 296px; // the XP frame's far end, leaning, included
     padding: 6px 0 5px 7px; // room for the brackets
 }
@@ -119,40 +126,51 @@ $hud-slant: 17deg; // the bars' lean, top left to bottom right
     position: relative;
     width: 270px;
     height: 32px;
+}
 
-    // the frame
-    &::before {
-        content: '';
-        position: absolute;
-        inset: 0;
-        background: $hud-fill;
-        border: 1px solid var(--hud-frame-line);
-        border-radius: 3px;
-        transform: skewX($hud-slant);
+// The vitals' fixed lines, drawn where the design draws them (its pixels, the vitals' top left at 0 0): the health
+// frame with its chevron end, its bright bracket and the dim line on along the top, and the level badge's bracket
+.vitals-lines {
+    position: absolute;
+    left: 0;
+    top: 0;
+    overflow: visible;
+    pointer-events: none;
+    fill: none;
+    stroke-width: 1;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+
+    .vl-plate {
+        fill: rgba(8, 40, 46, 0.78);
+        stroke: var(--hud-frame-line);
     }
 
-    // its bracket: a short top line turning down the left side, and a dim line on along the top
-    &::after {
-        content: '';
-        position: absolute;
-        left: -8px;
-        top: -6px;
-        width: 76px;
-        height: 40px;
-        background: var(--hud-accent);
-        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='76' height='40'%3E%3Cpath d='M28 1H6.3L1.2 12.1L15.4 38.4' fill='none' stroke='%23000' stroke-opacity='0.92' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M35 0.75H72.6' fill='none' stroke='%23000' stroke-opacity='0.38' stroke-width='1'/%3E%3C/svg%3E") no-repeat;
-        pointer-events: none;
+    // lit, as drawn: a soft halo of its own colour round the line
+    .vl-bracket {
+        stroke: var(--hud-bracket);
+        stroke-width: 1.4;
+        filter: drop-shadow(0 0 1.5px color-mix(in srgb, var(--hud-accent) 60%, transparent))
+            drop-shadow(0 0 5px color-mix(in srgb, var(--hud-accent) 30%, transparent));
+    }
+
+    .vl-dim {
+        stroke: var(--hud-dim-line);
+    }
+
+    .vl-mid {
+        stroke: var(--hud-mid-line);
     }
 }
 
 .hp-track {
     position: absolute;
-    left: 6px;
-    right: 6px;
+    left: 11.25px;
+    width: 249.7px;
     top: 6px;
-    bottom: 6px;
+    height: 20px;
     overflow: hidden;
-    border-radius: 2px;
+    border-radius: 3px;
     background: rgba(14, 40, 40, 0.65);
     transform: skewX($hud-slant);
 
@@ -166,7 +184,7 @@ $hud-slant: 17deg; // the bars' lean, top left to bottom right
     }
 
     .hp-icon {
-        left: 11px;
+        left: 5.7px;
         width: 19px;
         height: 20px;
         color: #52e6d6;
@@ -174,7 +192,7 @@ $hud-slant: 17deg; // the bars' lean, top left to bottom right
     }
 
     .hp-text {
-        left: 36px;
+        left: 30.7px;
         font-family: v.$font-ui;
         font-size: 17px;
         font-weight: 600;
@@ -193,60 +211,48 @@ $hud-slant: 17deg; // the bars' lean, top left to bottom right
     background:
         linear-gradient(180deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0.1) 40%, transparent 55%, rgba(0, 0, 0, 0.1) 100%),
         linear-gradient(90deg, var(--hp-dark) 0%, var(--hp-mid) 35%, var(--hp-lit) 100%);
+    // the design's lit rim: a light top row and a faint edge all round
+    box-shadow: inset 0 1px 0 rgba(215, 255, 245, 0.45), inset 0 0 0 1px rgba(185, 250, 232, 0.22);
+    border-radius: 3px;
     transition: width v.$transition-base;
 
-    // the segments, as the design notches them: a short dark tick down from the top edge and up from the bottom,
-    // every 37 px from past the numbers on (four of them), on the fill only (the empty track stays plain)
-    &::after {
-        content: '';
+    // the segments, as the design notches them: a short dark slash down from the top edge and up from the bottom,
+    // every 36.7 px from past the numbers on (four of them), drawn as lines in the fill (index.html), so they lean
+    // with it, smooth, and show on the fill only
+    .hp-ticks {
         position: absolute;
-        left: 103px;
-        width: 115px; // four ticks, as drawn
+        left: 0;
         top: 0;
-        bottom: 0;
-        background: repeating-linear-gradient(90deg, rgba(6, 70, 60, 0.6) 0 1.5px, transparent 1.5px 37px);
-        mask: linear-gradient(180deg, #000 0 26%, transparent 26% 74%, #000 74%);
+        overflow: visible;
         pointer-events: none;
+        fill: none;
+        stroke: rgba(0, 70, 72, 0.78);
+        stroke-width: 1.3;
     }
 }
 
 .lv-row {
     position: relative;
-    height: 23px;
-    margin-left: 16px;
-
-    // its bracket: down the left of the badge and along under it
-    &::after {
-        content: '';
-        position: absolute;
-        left: -4px;
-        top: 0;
-        width: 70px;
-        height: 31px;
-        background: var(--hud-accent);
-        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='70' height='31'%3E%3Cpath d='M1 8.6L14 28.6H67' fill='none' stroke='%23000' stroke-opacity='0.28' stroke-width='1.2' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat;
-        pointer-events: none;
-    }
+    height: 24px;
+    margin-left: 21.5px;
 }
 
 .xp-frame {
     position: absolute;
-    left: 57px;
+    left: 44.5px;
     top: 1.5px;
-    width: 213px;
-    height: 20px;
-    background: $hud-fill;
-    border: 1px solid $hud-line-dim;
-    border-radius: 2px;
+    width: 218px;
+    height: 21px;
+    border: 1px solid transparent; // its plate and outline are in .vitals-lines; this box only places the track
     transform: skewX($hud-slant);
 }
 
 .xp-track {
     position: absolute;
-    left: 10px;
-    right: 9px;
-    top: 5px;
-    bottom: 5px;
+    left: 17px;
+    right: 8.5px;
+    top: 6px;
+    height: 8px;
     overflow: hidden;
     background: rgba(70, 95, 105, 0.4);
 }
@@ -265,8 +271,8 @@ $hud-slant: 17deg; // the bars' lean, top left to bottom right
     z-index: 1;
     display: grid;
     place-items: center;
-    width: 67px;
-    height: 23px;
+    width: 55.5px;
+    height: 24px;
     isolation: isolate;
     font-family: v.$font-ui;
     font-size: 16px;
@@ -282,7 +288,7 @@ $hud-slant: 17deg; // the bars' lean, top left to bottom right
         position: absolute;
         inset: 0;
         z-index: -1;
-        background: rgba(44, 74, 84, 0.92);
+        background: rgb(41, 69, 79); // opaque: the XP frame's end runs under it
         border: 1px solid var(--hud-badge-line);
         border-radius: 3px;
         transform: skewX($hud-slant);
@@ -547,10 +553,14 @@ $hud-slant: 17deg; // the bars' lean, top left to bottom right
     isolation: isolate;
     display: flex;
     align-items: center;
-    height: 58px;
-    padding: 3px 27px 0 25px;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 470px; // even, so its centred box lands on whole pixels and its lines stay crisp
+    height: 60px;
+    padding: 1px 4px 0 0; // the stats 2 px left of the middle, as drawn
 
-    // the edge, then the fill 1 px inside it
+    // the edge, then the fill 1 px inside it. As the design draws it: the sides lean in 35.5 px over its height, and
+    // the middle 200 px of its foot stands 3 px higher, reached by 6 px slants
     &::before,
     &::after {
         content: '';
@@ -560,60 +570,63 @@ $hud-slant: 17deg; // the bars' lean, top left to bottom right
     }
 
     &::before {
-        background: rgba(125, 190, 210, 0.5);
-        clip-path: polygon(0 0, 100% 0, calc(100% - 29px) 100%, 29px 100%);
+        background: rgba(130, 172, 192, 0.42);
+        clip-path: polygon(0 0, 100% 0, calc(100% - 35.5px) 100%, calc(50% + 103px) 100%, calc(50% + 97px) calc(100% - 3px),
+            calc(50% - 97px) calc(100% - 3px), calc(50% - 103px) 100%, 35.5px 100%);
     }
 
     &::after {
         background: linear-gradient(180deg, rgba(10, 18, 26, 0.9), rgba(14, 26, 36, 0.82));
-        clip-path: polygon(1.4px 0, calc(100% - 1.4px) 0, calc(100% - 29.5px) calc(100% - 1px), 29.5px calc(100% - 1px));
+        clip-path: polygon(1.2px 0, calc(100% - 1.2px) 0, calc(100% - 36px) calc(100% - 1px), calc(50% + 102.3px) calc(100% - 1px),
+            calc(50% + 96.3px) calc(100% - 4px), calc(50% - 96.3px) calc(100% - 4px), calc(50% - 102.3px) calc(100% - 1px),
+            36px calc(100% - 1px));
     }
 
-    // the step under the middle, and its cyan line
+    // the lit line on the raised middle of the foot, 82 px, with a faint wash of its light above it
     .tb-step {
         position: absolute;
         left: 50%;
-        bottom: -4px;
-        width: 193px;
-        height: 5px;
-        transform: translateX(-50%);
-        background: rgba(125, 190, 210, 0.5);
-        clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 100%, 5px 100%);
+        bottom: 3px;
+        width: 86px;
+        height: 2px;
+        transform: translateX(calc(-50% + 2px)); // as drawn: 2 px right of the middle
 
+        // the wash of light above it, the line's length and 7 px tall
         &::before {
             content: '';
             position: absolute;
-            inset: 0 1.4px 1px;
-            background: rgba(14, 26, 36, 0.86);
-            clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 100%, 4px 100%);
+            left: 0;
+            right: 0;
+            bottom: 2px;
+            height: 7px;
+            background: linear-gradient(0deg, rgba(70, 185, 220, 0.56), rgba(70, 185, 220, 0.14) 70%, transparent);
+            mask: linear-gradient(90deg, transparent, #000 10%, #000 75%, transparent);
         }
 
+        // the line, as drawn: its upper row the brighter, its right end fading into the edge over 13 px
         &::after {
             content: '';
             position: absolute;
-            left: 50%;
-            bottom: 0;
-            width: 85px;
-            height: 2px;
-            transform: translateX(-50%);
-            background: rgba(110, 220, 240, 0.9);
-            box-shadow: 0 0 6px 1px rgba(80, 200, 230, 0.45); // the design's soft lit accent
+            inset: 0;
+            background: linear-gradient(180deg, rgb(135, 198, 220) 50%, rgb(108, 163, 185) 50%);
+            mask: linear-gradient(90deg, #000 84%, transparent);
         }
     }
 
     .tb-bracket {
         position: absolute;
-        bottom: -8px;
+        bottom: -6px;
         width: 116px;
-        height: 32px;
-        background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='116' height='32'%3E%3Cpath d='M1 1.5L18 31L50 31' fill='none' stroke='rgba(96,214,232,0.9)' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M50 31H94' fill='none' stroke='rgba(125,190,205,0.35)' stroke-width='1'/%3E%3C/svg%3E") no-repeat;
+        height: 34px;
+        background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='116' height='34'%3E%3Cpath d='M0.3 0.8L18 33L51 33' fill='none' stroke='rgba(140,188,208,0.88)' stroke-width='1.3' stroke-linejoin='round'/%3E%3Cpath d='M52 33H70.5M76 33H99M72 33.5L74 30.5' fill='none' stroke='rgba(125,170,190,0.38)' stroke-width='1'/%3E%3C/svg%3E") no-repeat;
+        filter: drop-shadow(0 0 1px rgba(80, 195, 230, 0.45)) drop-shadow(0 0 5px rgba(80, 195, 230, 0.25)); // lit, as drawn
 
         &.l {
-            left: 13px;
+            left: 14px;
         }
 
         &.r {
-            right: 13px;
+            right: 14px;
             transform: scaleX(-1);
         }
     }
@@ -692,6 +705,7 @@ $hud-slant: 17deg; // the bars' lean, top left to bottom right
     width: 1px;
     height: 32px;
     align-self: center;
+    margin-bottom: 4px; // as drawn: 2 px above the stats' middle
     background: rgba(125, 190, 210, 0.28);
 }
 
@@ -699,7 +713,7 @@ $hud-slant: 17deg; // the bars' lean, top left to bottom right
 #wave-icons {
     display: flex;
     gap: 6px;
-    margin-top: 11px;
+    margin-top: 5px; // the design's chip: 5 px under the bar's foot
 }
 
 // On a phone the top bar's small print grows, so it still reads at the phone's scale
@@ -722,10 +736,10 @@ body.touch #game-stats-content {
     display: flex;
     align-items: center;
     height: 36px;
-    padding: 0 15px 0 12px;
+    padding: 0 13px 0 9px;
     background: rgba(14, 26, 34, 0.85);
     border: 1px solid rgba(110, 170, 180, 0.4);
-    border-radius: 4px;
+    border-radius: 6px;
     pointer-events: none;
     font-family: v.$font-ui;
     font-size: 16px;
@@ -735,9 +749,9 @@ body.touch #game-stats-content {
     kbd {
         display: grid;
         place-items: center;
-        width: 23px;
-        height: 23px;
-        margin-right: 10px;
+        width: 22px;
+        height: 22px;
+        margin-right: 8px;
         background: rgba(36, 78, 88, 0.55);
         border: 1px solid rgba(110, 190, 200, 0.45);
         border-radius: 3px;
@@ -753,8 +767,11 @@ body.touch #game-stats-content {
         color: #f6f9fa;
     }
 
+    // one width for On and Off, so toggling never moves the pill's edge or its LED
     .as-state {
+        width: 1.5em;
         margin-left: 12px;
+        text-align: right;
         font-weight: 700;
         color: #7ce8c8;
     }
@@ -964,7 +981,7 @@ body.touch #autoshoot-pill {
         align-items: center;
         gap: 6px;
         height: 32px;
-        padding: 0 12px 0 5px;
+        padding: 0 19px 0 5px;
 
         .fps-value {
             font-size: 21px;
@@ -1010,8 +1027,8 @@ body.touch #autoshoot-pill {
 // Minimap Radar (top-right)
 // ============================================
 
-// The design's radar: a round scope with a thin light ring, a fine tick every 5 degrees just outside it, a brighter
-// mark across it at each diagonal, the quarters' letters outside, and a plate hung under it with the place's name.
+// The design's radar: a round scope with a thin light ring, a faint tick every 3.3 degrees just outside it, a brighter
+// mark beyond it at each diagonal, the quarters' letters outside, and a plate hung under it with the place's name.
 // The ticks and letters turn with the camera so its N stays on the world's north (the letters kept upright).
 $mm-size: 198px; // the letters' circle (r 92) and their own height
 $mm-face: 168px; // the scope (MinimapSystem.size)
@@ -1041,38 +1058,38 @@ $mm-inset: ($mm-size - $mm-face) * 0.5;
         &::after {
             content: '';
             position: absolute;
-            inset: $mm-inset - 1px;
+            inset: $mm-inset - 0.25px; // the line's middle at r 83.5, as drawn
             border-radius: 50%;
-            border: 1.5px solid rgba(160, 228, 238, 0.85);
-            // the bevel: a fainter second edge inside, and a soft sheen outside
-            box-shadow: inset 0 0 0 2px rgba(10, 20, 28, 0.6), inset 0 0 0 3px rgba(130, 205, 220, 0.3),
-                0 0 6px rgba(120, 210, 230, 0.25), 0 4px 14px rgba(0, 0, 0, 0.45);
+            border: 1.5px solid rgba(160, 228, 238, 0.68);
+            // a dark rim just inside, and a soft sheen outside
+            box-shadow: inset 0 0 0 2px rgba(10, 20, 28, 0.6), 0 0 6px rgba(120, 210, 230, 0.25), 0 4px 14px rgba(0, 0, 0, 0.45);
             pointer-events: none;
             z-index: 1;
         }
     }
 
-    // fine ticks outside the ring, and (::before) the diagonals' marks across it
+    // fine ticks outside the ring (none beside the letters) and the diagonals' longer marks, as lines (index.html)
     .mm-bezel {
         position: absolute;
         inset: 0;
+    }
 
-        &::before,
-        &::after {
-            content: '';
-            position: absolute;
-            inset: 0;
-            border-radius: 50%;
+    .mm-ticks {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        fill: none;
+        stroke-linecap: butt;
+
+        .mm-fine {
+            stroke: rgba(130, 195, 210, 0.3);
+            stroke-width: 0.9;
         }
 
-        &::before {
-            background: repeating-conic-gradient(from 44.5deg, rgba(200, 240, 246, 0.9) 0 1deg, transparent 1deg 90deg);
-            mask: radial-gradient(circle closest-side, transparent 80px, #000 80.5px, #000 90px, transparent 90.5px);
-        }
-
-        &::after {
-            background: repeating-conic-gradient(from -0.4deg, rgba(120, 200, 215, 0.55) 0 0.8deg, transparent 0.8deg 4deg);
-            mask: radial-gradient(circle closest-side, transparent 88px, #000 88.5px, #000 90.5px, transparent 91px);
+        .mm-diag {
+            stroke: rgba(205, 230, 238, 0.85);
+            stroke-width: 1.1;
         }
     }
 
@@ -1112,33 +1129,28 @@ $mm-inset: ($mm-size - $mm-face) * 0.5;
         border-radius: 50%;
     }
 
-    // the place's name on a plate narrowing downward: the edge, then the fill 1 px inside it
+    // the place's name on a plate narrowing downward
     .mm-plate {
         position: relative;
         isolation: isolate;
-        margin-top: 6px;
-        padding: 0 17px;
-        height: 19px;
+        margin-top: 3px;
+        padding: 0 19px;
+        height: 21px;
         display: grid;
         place-items: center;
 
-        &::before,
-        &::after {
+        // its slanted ends with rounded corners, as drawn, and the straight middle stretched to the name's width
+        &::before {
             content: '';
             position: absolute;
-            z-index: -1;
-        }
-
-        &::before {
             inset: 0;
-            background: rgba(140, 200, 212, 0.5);
-            clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 100%, 7px 100%);
-        }
-
-        &::after {
-            inset: 1px 1.2px;
-            background: rgba(30, 48, 58, 0.92);
-            clip-path: polygon(0 0, 100% 0, calc(100% - 6.4px) 100%, 6.4px 100%);
+            z-index: -1;
+            background:
+                url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='21'%3E%3Cg%3E%3Cpath d='M11 0.5H4.6Q0.5 0.5 1.9 3.6L9.1 18.3Q9.9 20.5 11.5 20.5Z' fill='rgba(22,36,44,0.92)'/%3E%3Cpath d='M11 0.5H4.6Q0.5 0.5 1.9 3.6L9.1 18.3Q9.9 20.5 11.5 20.5' fill='none' stroke='rgba(120,175,195,0.34)'/%3E%3C/g%3E%3C/svg%3E") left top / 11px 21px no-repeat,
+                url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='21'%3E%3Cg transform='translate(11 0) scale(-1 1)'%3E%3Cpath d='M11 0.5H4.6Q0.5 0.5 1.9 3.6L9.1 18.3Q9.9 20.5 11.5 20.5Z' fill='rgba(22,36,44,0.92)'/%3E%3Cpath d='M11 0.5H4.6Q0.5 0.5 1.9 3.6L9.1 18.3Q9.9 20.5 11.5 20.5' fill='none' stroke='rgba(120,175,195,0.34)'/%3E%3C/g%3E%3C/svg%3E") right top / 11px 21px no-repeat,
+                linear-gradient(rgba(120, 175, 195, 0.34), rgba(120, 175, 195, 0.34)) 11px 0 / calc(100% - 22px) 1px no-repeat,
+                linear-gradient(rgba(120, 175, 195, 0.34), rgba(120, 175, 195, 0.34)) 11px 100% / calc(100% - 22px) 1px no-repeat,
+                linear-gradient(rgba(22, 36, 44, 0.92), rgba(22, 36, 44, 0.92)) 11px 1px / calc(100% - 22px) calc(100% - 2px) no-repeat;
         }
 
         &[hidden] {
@@ -1155,7 +1167,7 @@ $mm-inset: ($mm-size - $mm-face) * 0.5;
         line-height: 1;
         margin-right: -1.2px; // the last letter's spacing, so the name sits centred
         text-transform: uppercase;
-        color: #c9dde5;
+        color: #a9c8da;
     }
 }
 
@@ -1168,20 +1180,23 @@ $mm-inset: ($mm-size - $mm-face) * 0.5;
 .enemy-indicator {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
     height: 27px;
-    padding: 0 10px 0 9px;
+    padding: 0 10px 0 10px;
     font-family: v.$font-ui;
     font-size: 17px;
     font-weight: 700;
     line-height: 1;
-    background: color-mix(in srgb, currentColor 16%, rgba(10, 8, 14, 0.85));
-    border: 1px solid color-mix(in srgb, currentColor 72%, transparent);
+    background: color-mix(in srgb, currentColor 16%, rgba(12, 8, 14, 0.85));
+    // the design's muted edge: the type's colour greyed, half seen
+    border: 1px solid color-mix(in srgb, color-mix(in srgb, currentColor 28%, #5a5f70) 60%, transparent);
     border-radius: 5px;
 
     .skull {
-        width: 17px;
-        height: 17px;
+        width: 18px;
+        height: 18px;
+        margin-top: -1px;
+        color: color-mix(in srgb, currentColor 85%, #7a8090);
     }
 
     // the game over screen's chips keep a dot
@@ -1192,8 +1207,13 @@ $mm-inset: ($mm-size - $mm-face) * 0.5;
         background: currentColor;
     }
 
+    // a pale tint of the type's colour, sat level with the skull's middle (the skull a pixel up, the figure at its box's own height)
     .count {
-        color: color-mix(in srgb, currentColor 22%, #f6eef0);
+        position: relative;
+        min-width: 10px; // a whole-pixel box for one figure, so the chip's sides stay crisp
+        text-align: center;
+        font-size: 15px;
+        color: color-mix(in srgb, currentColor 45%, #e8c8cc);
         font-variant-numeric: tabular-nums;
     }
 

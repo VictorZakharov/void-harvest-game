@@ -102,6 +102,10 @@ export class MinimapSystem {
             this.placeName = name;
             this.place.textContent = name;
             this.plate.hidden = !name;
+            // an even width, so the plate sits on whole pixels under the dial and its slanted ends stay smooth
+            // (read once a place, not every frame)
+            this.plate.style.width = '';
+            if (name) this.plate.style.width = `${Math.ceil(this.plate.offsetWidth / 2) * 2 + 2}px`;
         }
 
         // At most about 72 times a second (every other frame at 144 Hz, every frame at 60): each new picture of
@@ -229,6 +233,12 @@ export class MinimapSystem {
         }
         ctx.fillStyle = this.rim;
         ctx.fillRect(0, 0, size, size);
+        // and a faint inner rim, 5 px inside the bezel's ring, as drawn
+        ctx.strokeStyle = 'rgba(150, 200, 215, 0.2)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(half, half, half - 5.5, 0, Math.PI * 2);
+        ctx.stroke();
         // Players' facing cones, growing out of their dot, under the other dots (over them, the foe right in
         // front was the one dimmed). An arrowhead in their place was tried three ways (a swallow-tailed
         // chevron, a short triangle, a notched dart) and each read as pointing backwards at some angle; one fixed
