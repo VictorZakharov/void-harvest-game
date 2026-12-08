@@ -21,7 +21,6 @@ js/
 │   ├── EnemyInstancedGeometry.js  - Shared geometry definitions for instancing
 │   ├── EnemyInstancedRenderer.js  - High-perf InstancedMesh renderer (2500+ entities)
 │   ├── EnemyManager.js            - Logic manager for enemy updates/behavior
-│   ├── EnemyMeshFactory.js        - Unused: nothing imports it (the instanced renderer builds enemies)
 │   ├── Entity.js                  - Base class for all physical game objects
 │   ├── ExplosionRing.js           - Explosion ring state (drawn by particle-manager's ring pool)
 │   ├── item-manager.js            - Spawning and collection of XP/Health packs
@@ -191,14 +190,14 @@ Mesh generation complexity is extracted into Factories:
 - **Generated At**: 2026-12-08
 - **Total JS Files**: 102
 - **Total Project Size**: 1.1 MB
-- **Total Raw LOC**: 26475
-- **Total Logical LOC**: 19182
+- **Total Raw LOC**: 26155
+- **Total Logical LOC**: 18966
 
 - **Generating:** `node scripts/analyze-project-size.js` will recurse through the directory, count LOC, and generate the markdown table below.
 - **Why?** Keeping track of file bloat helps identify candidates for refactoring (like `js/world/ObstacleView.js`, the largest by far).
 
 ### Full File List (Sorted by Logic LOC)
-| File | Size | Raw LOC | Logic LOC ▼ |
+| File | Size | Raw LOC | Logic LOC в–ј |
 |---|---|---|---|
 | `js/world/ObstacleView.js` | 100.2 KB | 1894 | 1556 |
 | `js/ui.js` | 35.0 KB | 1003 | 743 |
@@ -218,7 +217,7 @@ Mesh generation complexity is extracted into Factories:
 | `js/world/obstacles.js` | 19.2 KB | 453 | 333 |
 | `js/audio/Sfx.js` | 16.7 KB | 399 | 332 |
 | `js/entities/bullet-manager.js` | 21.2 KB | 495 | 320 |
-| `js/entities/Player.js` | 14.3 KB | 479 | 303 |
+| `js/entities/Player.js` | 14.3 KB | 480 | 303 |
 | `js/net/LocalRooms.js` | 13.6 KB | 363 | 292 |
 | `js/ui-online.js` | 15.0 KB | 351 | 292 |
 | `js/ui/FpsCounter.js` | 17.5 KB | 351 | 290 |
@@ -229,9 +228,8 @@ Mesh generation complexity is extracted into Factories:
 | `js/net/protocol.js` | 12.6 KB | 320 | 249 |
 | `js/audio/AudioEngine.js` | 12.8 KB | 325 | 244 |
 | `js/net/NetLevelUp.js` | 10.2 KB | 282 | 230 |
+| `js/ui-templates.js` | 13.8 KB | 253 | 229 |
 | `js/ui/RunLoading.js` | 14.4 KB | 318 | 228 |
-| `js/ui-templates.js` | 13.7 KB | 252 | 228 |
-| `js/entities/EnemyMeshFactory.js` | 13.5 KB | 336 | 221 |
 | `js/LightingManager.js` | 13.6 KB | 315 | 214 |
 | `js/cassette/CassetteProgress.js` | 11.5 KB | 263 | 212 |
 | `js/entities/Item.js` | 11.5 KB | 303 | 211 |
@@ -258,7 +256,7 @@ Mesh generation complexity is extracted into Factories:
 | `js/ui/PlayerOverheadUI.js` | 7.1 KB | 197 | 118 |
 | `js/world/GrassField.js` | 6.9 KB | 144 | 117 |
 | `js/ui/ScreenFit.js` | 5.6 KB | 144 | 107 |
-| `js/entities/item-manager.js` | 6.9 KB | 184 | 106 |
+| `js/entities/item-manager.js` | 6.6 KB | 180 | 103 |
 | `js/audio/index.js` | 4.8 KB | 135 | 102 |
 | `js/input.js` | 6.1 KB | 153 | 99 |
 | `js/ui/UI3DRenderer.js` | 6.0 KB | 148 | 97 |
@@ -301,6 +299,7 @@ Mesh generation complexity is extracted into Factories:
 | `js/net/util.js` | 754 B | 20 | 12 |
 | `js/net/rooms.js` | 988 B | 22 | 9 |
 | `js/ui/UIUtils.js` | 443 B | 18 | 7 |
+| `js/xp.js` | 758 B | 18 | 7 |
 | `js/automation.js` | 482 B | 12 | 3 |
 
 ### How to Update This Report
