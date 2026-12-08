@@ -1,0 +1,26 @@
+# Markdown changes run no checks (Dokci skips its preview build when only *.md files change), except this one: every
+# agent's session loads AGENTS.md whole, so a PR that changes one fails here if any AGENTS.md is past 60,000 characters.
+# The check is scripts/check-agents-md.mjs, unit tested in tests/unit/checkAgentsMd.test.mjs: logic stays out of YAML.
+name: AGENTS.md size
+on:
+  pull_request:
+    paths:
+      - '**/AGENTS.md'
+      - 'scripts/check-agents-md.mjs'
+      - 'tests/unit/checkAgentsMd.test.mjs'
+      - '.github/workflows/agents-md-size.yml'
+permissions:
+  contents: read
+jobs:
+  size:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: The check's own tests
+        run: node --test tests/unit/checkAgentsMd.test.mjs
+      - name: Every AGENTS.md is under 60,000 characters
+        run: node scripts/check-agents-md.mjs

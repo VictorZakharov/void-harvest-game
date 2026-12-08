@@ -6,6 +6,10 @@ This file serves as a **Speed Supplement** covering recent refactors, critical s
 
 **Publishing a game to Cassette** (this one or another): [docs/cassette-publishing.md](docs/cassette-publishing.md).
 
+**Keep every AGENTS.md under 60,000 characters** (each agent's session loads it whole): a PR that changes one runs the `AGENTS.md size` check (`.github/workflows/agents-md-size.yml`), the only check a markdown-only PR runs. Move what doesn't fit into a note under `docs/` and link it in a line.
+
+**CI logic lives in scripts, never in workflow YAML.** A check is a script under `scripts/` that exports its functions and runs as `node scripts/<name>.mjs`, with a unit test in `tests/unit/` (so `npm test` covers it) that includes a canary: an input the check must fail. The workflow only checks out, sets up Node, runs the test, then the script; its `paths` include the script and its test, so a change to the check runs it. Example: `scripts/check-agents-md.mjs` and `tests/unit/checkAgentsMd.test.mjs`.
+
 ## 🛠️ Recent Architecture Changes (Dec 2025)
 
 ### 1. Pause Screen Refactor
