@@ -262,7 +262,7 @@ Most skills go to level 3. The level-up card shows what the next level gives.
 | Skill | Per Level | Max |
 |-------|-----------|-----|
 | **Increased Damage** | +50% damage (additive: 10 → 15 → 20 → 25 base) | 3 |
-| **Rapid Fire** | 15% less time between shots (multiplicative) | 3 |
+| **Rapid Fire** | Less time between shots: 17% / 33% / 44% less (15% a level, compounding, the delay rounded down) | 3 |
 | **Multi-Shot** | +1 projectile per shot (1 → 2 → 3 → 4) | 3 |
 | **Piercing Shots** | Bullets pass through 1, then 2 enemies; at level 3, through every enemy in their path | 3 |
 | **Explosive Rounds** | Hits explode, damaging nearby enemies: 20% / 35% / 50% of the hit's damage, in a radius growing with each level | 3 |
@@ -281,7 +281,7 @@ Most skills go to level 3. The level-up card shows what the next level gives.
 ### Utility
 | Skill | Per Level | Max |
 |-------|-----------|-----|
-| **Movement Speed** | +8% speed (multiplicative) | 3 |
+| **Movement Speed** | +8% speed a level, compounding: +8% / +17% / +26% | 3 |
 | **Freeze Chance** | +17% chance that a hit freezes the enemy in place for 2 seconds | 3 |
 | **Magnet Range** | Pickup pull range +100%, then +300%; at level 3 every pickup on the map flies to you | 3 |
 | **Lucky Drops** | +5% health pickup drop chance (5% → 10% → 15% → 20%) | 3 |
