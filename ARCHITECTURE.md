@@ -128,7 +128,7 @@ js/
 
 ---
 
-Tests live in `tests/`: `unit/` (node:test, no browser), `e2e/` (headless Edge driving several real games in iframes on one fake clock; `harness.browser.js` is the in-page helper) and `build/` (the production builds); the relay's own tests are in `server/test/`. See CASSETTE.md → *Automated tests*.
+Tests live in `tests/`: `unit/` (node:test, no browser), `e2e/` (headless Edge driving several real games in iframes on one fake clock; `harness.browser.js` is the in-page helper; `run.mjs` builds the game once and runs the files side by side, and `*-setup.mjs` hold what a group of files shares) and `build/` (the production builds); the relay's own tests are in `server/test/`. See CASSETTE.md → *Automated tests*.
 
 `server/` is the game's online server for Dokci (`.dokci/project.yaml`): `relay.mjs` serves the site's build and relays rooms at `/rooms`, `rooms.mjs` holds the room rules, `site.mjs` serves the files and answers `/health` for the plain build, plus `Dockerfile` and `compose.yaml`. See CASSETTE.md → *The online build on Dokci*.
 

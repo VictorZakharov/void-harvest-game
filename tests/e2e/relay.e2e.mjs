@@ -2,23 +2,17 @@
 // as Dokci deploys it: the site's production build (`npm run build`)
 // served by the relay, real games in iframes of one headless Edge page,
 // each with its own WebSocket to the relay. The same harness as
-// coop.e2e.mjs (harness.browser.js) steps the games on one fake clock;
+// the coop-*.e2e.mjs files (harness.browser.js) steps the games on one fake clock;
 // the sockets are real, on localhost.
 //
-//   npm run test:e2e
+//   npm run test:e2e -- relay
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
-import { chromium } from 'playwright-core';
+import { siteDir, launch, shutdown, HARNESS } from './setup.mjs';
 import { startRelay } from '../../server/relay.mjs';
 import { Relay } from '../../server/rooms.mjs';
 import { encodeFrame } from '../../js/net/relayFrame.mjs';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const PORT = Number(process.env.E2E_RELAY_PORT || 3124);
-const BASE = `http://localhost:${PORT}`;
 /** a WebSocket frame's own header, server to client (client frames add a 4-byte mask) */
 const WS_HEADER = 4;
 
@@ -46,24 +40,16 @@ Relay.prototype.connect = function (send) {
 };
 
 before(async () => {
-    const cli = join(ROOT, 'node_modules', 'webpack-cli', 'bin', 'cli.js');
-    execFileSync(process.execPath, [cli, '--mode', 'production'], { cwd: ROOT, stdio: 'pipe' });
-    server = await startRelay({ port: PORT, publicDir: join(ROOT, 'dist') });
-    browser = await chromium.launch({ channel: process.env.E2E_BROWSER || 'msedge', headless: true, args: ['--mute-audio'] });
+    // The site's build, made once for the run by tests/e2e/run.mjs; the relay on a free port
+    server = await startRelay({ port: 0, publicDir: siteDir() });
+    browser = await launch();
     page = await browser.newPage({ viewport: { width: 1300, height: 820 } });
     page.setDefaultTimeout(180000);
-    await page.goto(`${BASE}/health`); // a page on the game's origin (H.open clears it)
-    await page.addScriptTag({ path: join(ROOT, 'tests', 'e2e', 'harness.browser.js') });
+    await page.goto(`http://localhost:${server.port}/health`); // a page on the game's origin (H.open clears it)
+    await page.addScriptTag({ path: HARNESS });
 }, { timeout: 300000 });
 
-after(async () => {
-    try {
-        if (browser) await Promise.race([browser.close(), new Promise(r => setTimeout(r, 10000))]);
-    } finally {
-        if (server) await server.close();
-        setTimeout(() => process.exit(process.exitCode || 0), 15000).unref();
-    }
-});
+after(() => shutdown(browser, () => server && server.close()));
 
 const run = (fn, arg) => page.evaluate(fn, arg);
 

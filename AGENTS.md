@@ -4,13 +4,13 @@ A browser twin-stick roguelite: plain ES modules bundled by webpack 5, the world
 
 ## 🚀 Quick Start
 - **File map and design:** [ARCHITECTURE.md](ARCHITECTURE.md). Player-facing rules: [USER_GUIDE.md](USER_GUIDE.md).
-- **Commands:** `npm run dev` (http://localhost:3000, hot reload), `npm run build` (the site, `dist/`), `npm run build:cassette` (`dist-cassette/`), `npm test` (unit), `npm run test:build`, `npm run test:e2e` (browser), `npm run test:ci` (what CI runs), `npm run lab` (perf and looks, [tools/lab/AGENTS.md](tools/lab/AGENTS.md)).
+- **Commands:** `npm run dev` (http://localhost:3000, hot reload), `npm run build` (the site, `dist/`), `npm run build:cassette` (`dist-cassette/`), `npm test` (unit), `npm run test:build`, `npm run test:e2e` (browser; `npm run test:e2e -- touch coop-lobby` for the files whose names hold those words), `npm run test:ci` (what CI runs), `npm run lab` (perf and looks, [tools/lab/AGENTS.md](tools/lab/AGENTS.md)).
 
 **Publishing a game to Cassette** (this one or another): [docs/cassette-publishing.md](docs/cassette-publishing.md).
 
 **Keep every AGENTS.md under 60,000 characters** (each agent's session loads it whole): a PR that changes one runs the `AGENTS.md size` check (`.github/workflows/agents-md-size.yml`), the only check a markdown-only PR runs. Move what doesn't fit into a note under `docs/` and link it in a line.
 
-**Every code PR runs the smoke tests** (`.github/workflows/smoke-tests.yml`: `npm run test:ci`, the unit and build tests); the browser tests (`npm run test:e2e`) are still yours to run before a PR.
+**Every code PR runs the smoke tests** (`.github/workflows/smoke-tests.yml`: `npm run test:ci`, the unit and build tests); the browser tests (`npm run test:e2e`) are still yours to run before a PR. Their runner (`tests/e2e/run.mjs`) builds the game once and runs the files side by side, starting each only while the machine has cores and memory to spare, so a busy PC runs fewer at once and takes longer.
 
 **CI logic lives in scripts, never in workflow YAML.** A check is a script under `scripts/` that exports its functions and runs as `node scripts/<name>.mjs`, with a unit test in `tests/unit/` (so `npm test` covers it) that includes a canary: an input the check must fail. The workflow only checks out, sets up Node, runs the test, then the script; its `paths` include the script and its test, so a change to the check runs it. Example: `scripts/check-agents-md.mjs` and `tests/unit/checkAgentsMd.test.mjs`.
 
