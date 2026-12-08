@@ -305,7 +305,7 @@ Open **Upgrades** on the main menu or the game-over screen. Each level costs mor
 | **Base Damage I** | +10% starting damage | 5 | 10, 20, 30, 40, 50 |
 | **Base Health I** | +10 starting max HP | 5 | 15, 30, 45, 60, 75 |
 | **Base Speed I** | +5% starting speed | 3 | 20, 40, 60 |
-| **XP Boost** | More XP from every orb (shown in game as +20% per level) | 3 | 20, 40, 60 |
+| **XP Boost** | +20% XP from every orb | 3 | 20, 40, 60 |
 
 ### Reset Upgrades
 - **Reset All** in the Upgrades menu refunds every Soul spent on upgrades.

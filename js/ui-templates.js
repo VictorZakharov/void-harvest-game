@@ -67,7 +67,7 @@ const TIMELINE = [
 function skillCard(skill) {
     let description;
     if (skill.id === 'luck') {
-        description = '+2% health drop rate per level';
+        description = `+${skill.baseValue}% health drop chance per level`;
     } else {
         const space = skill.unit === '%' ? '' : ' ';
         description = `+${skill.baseValue}${space}${skill.unit}${skill.maxLevel > 1 ? ' per level' : ''}`;
@@ -144,7 +144,7 @@ export function getGuideHTML() {
                 <div class="guide-card">
                     <h4>Custom game</h4>
                     <p>Practice: choose which enemies spawn, the biome, and the skills you start with. Pick a single
-                    enemy type to study it. After a death you return to the setup to adjust and retry.</p>
+                    enemy type to study it, or none for Training mode. Play Again repeats the same setup.</p>
                 </div>
             </div>
         </section>
@@ -174,8 +174,8 @@ export function getGuideHTML() {
         <section class="guide-sec" id="guide-scaling">
             <h3>Difficulty Scaling</h3>
             <div class="callout">
-                <span class="callout-number">5×</span>
-                <span class="callout-text">Enemies have about five times their base stats by wave 40, which is where
+                <span class="callout-number">7.65×</span>
+                <span class="callout-text">Enemies have 7.65 times their base stats by wave 40, which is where
                 you win.</span>
             </div>
             <div class="rule-list">
@@ -201,17 +201,18 @@ export function getGuideHTML() {
                 <div class="guide-card">
                     <h4>Earning Souls</h4>
                     <div class="kv-list compact">
-                        <div class="kv"><span class="k">Defeat</span><span class="v">1 Soul per 5 kills</span></div>
-                        <div class="kv"><span class="k">Victory</span><span class="v">1 Soul per 3 kills, plus 50</span></div>
+                        <div class="kv"><span class="k">Every run</span><span class="v">1 Soul per 5 kills, 2 per level after the first, 1 per Tank</span></div>
+                        <div class="kv"><span class="k">Victory</span><span class="v">50 more</span></div>
+                        <div class="kv"><span class="k">Custom game</span><span class="v">None banked</span></div>
                     </div>
                 </div>
                 <div class="guide-card">
                     <h4>Permanent upgrades</h4>
                     <div class="kv-list compact">
                         <div class="kv"><span class="k">Base Damage I</span><span class="v">+10% damage per level, max 5</span></div>
-                        <div class="kv"><span class="k">Base Health I</span><span class="v">+20 max HP per level, max 5</span></div>
+                        <div class="kv"><span class="k">Base Health I</span><span class="v">+10 max HP per level, max 5</span></div>
                         <div class="kv"><span class="k">Base Speed I</span><span class="v">+5% speed per level, max 3</span></div>
-                        <div class="kv"><span class="k">XP Boost</span><span class="v">+10% XP per level, max 3</span></div>
+                        <div class="kv"><span class="k">XP Boost</span><span class="v">+20% XP per level, max 3</span></div>
                     </div>
                 </div>
             </div>
