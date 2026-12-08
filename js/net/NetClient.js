@@ -21,7 +21,7 @@ import { BulletManager } from '../entities/bullet-manager.js';
 import { Timeline, Playout } from './timeline.js';
 import { Enemy } from '../entities/Enemy.js';
 import { Bullet } from '../entities/Bullet.js';
-import { vortexHoldsShot, magnetTarget } from '../balance.js';
+import { vortexShotScale, vortexShotSpent, magnetTarget } from '../balance.js';
 import { Item } from '../entities/Item.js';
 import { PARTICLE_COUNT_DEATH, PARTICLE_COUNT_HIT, WEATHER_SLOW_AMOUNT, SHOOTER_STOP_RANGE } from '../constants.js';
 import { DEFAULT_FOG_DENSITY } from '../biomes.js';
@@ -580,9 +580,9 @@ export class NetClient {
         const list = g.bulletManager.bullets;
         for (let i = list.length - 1; i >= 0; i--) {
             const b = list[i];
-            // An enemy shot hangs in a level-3 Polar Vortex here as on the host (js/balance.js)
-            b.update(vortexHoldsShot(b, g.players) ? 0 : scale);
-            if (b.isOutOfBounds()) {
+            // An enemy shot hangs in a level-3 Polar Vortex here as on the host, and fades after 4 s held
+            b.update(vortexShotScale(b, g.players, scale));
+            if (b.isOutOfBounds() || vortexShotSpent(b)) {
                 list.splice(i, 1);
                 if (b.netId) this.bulletMap.delete(b.netId);
                 continue;

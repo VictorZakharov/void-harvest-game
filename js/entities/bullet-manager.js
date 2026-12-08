@@ -1,7 +1,7 @@
 import { BulletInstancedRenderer } from './BulletInstancedRenderer.js';
 import { Bullet } from './Bullet.js';
 import { PARTICLE_COUNT_HIT, PLAYER_GUN_OFFSET, CANVAS_WIDTH, CANVAS_HEIGHT } from '../constants.js';
-import { vortexHoldsShot } from '../balance.js';
+import { vortexShotScale, vortexShotSpent } from '../balance.js';
 import { EnemyInstancedAnimation } from './EnemyInstancedAnimation.js';
 import { audio } from '../audio/index.js';
 import { activeField } from '../world/obstacles.js';
@@ -367,14 +367,15 @@ export class BulletManager {
             const bullet = this.bullets[i];
 
             // Polar Vortex level 3: an enemy shot hangs still inside the storm (any player's),
-            // and flies on once it is outside every storm
+            // flies on once it is outside every storm, and fades after 4 s held
             const playerList = Array.isArray(players) ? players : [players];
-            const currentScale = vortexHoldsShot(bullet, playerList) ? 0 : timeScale;
+            const currentScale = vortexShotScale(bullet, playerList, timeScale);
 
             const fromX = bullet.x, fromY = bullet.y;
             bullet.update(currentScale);
 
-            if (bullet.isOutOfBounds()) {
+            if (bullet.isOutOfBounds() || vortexShotSpent(bullet)) {
+                if (vortexShotSpent(bullet)) this.callbacks.createParticles(bullet.x, bullet.y, '#aaddff', 4);
                 this._removeAt(i);
                 continue;
             }

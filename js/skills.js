@@ -297,10 +297,10 @@ export const SKILLS = [
     {
         id: "stasis",
         name: "Polar Vortex",
-        description: `A freezing storm surrounds you, slowing nearby enemies within ${POLAR_VORTEX_RADIUS} units. At Level 3, enemy projectiles freeze in mid-air inside it, and fly on once you move away.`,
+        description: `A freezing storm surrounds you, slowing nearby enemies within ${POLAR_VORTEX_RADIUS} units. At Level 3, enemy projectiles freeze in mid-air inside it, fly on once you move away, and fade after 4 seconds held.`,
         baseValue: 30,
         levelValues: POLAR_VORTEX_SLOW_BY_LEVEL.map(v => Math.round(v * 100)),
-        levelNotes: [null, null, 'Enemy shots freeze in mid-air inside it'],
+        levelNotes: [null, null, 'Enemy shots freeze in mid-air inside it, and fade after 4 s'],
         unit: "%",
         maxLevel: 3,
         category: 'defensive',

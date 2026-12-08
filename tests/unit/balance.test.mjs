@@ -123,3 +123,21 @@ test('Piercing Shots: 1, 2, then unlimited; Deflect holds 2 / 4 / 6 charges', ()
     assert.deepEqual([1, 2, 3].map(() => pick(d, 'deflect').deflectMaxCharges), [2, 4, 6]);
     assert.equal(d.deflectCharges, 6, 'filled on pick');
 });
+
+test('a shot held in a level-3 vortex fades after 4 s held all told; one that flies never does', async () => {
+    const { vortexShotScale, vortexShotSpent } = await import('../../js/balance.js');
+    const { POLAR_VORTEX_HOLD_TIME } = await import('../../js/constants.js');
+    const p = pick({ ...newPlayer(), x: 0, y: 0 }, 'stasis', 3);
+    const held = { x: 50, y: 0, isPlayer: false };
+    const flying = { x: 900, y: 0, isPlayer: false };
+    let ticks = 0;
+    while (!vortexShotSpent(held) && ticks < 10000) {
+        assert.equal(vortexShotScale(held, [p], 1), 0, 'held still');
+        assert.equal(vortexShotScale(flying, [p], 1), 1, 'flies at full speed');
+        ticks++;
+    }
+    assert.equal(ticks, POLAR_VORTEX_HOLD_TIME, 'spent after exactly 4 s of holding');
+    assert.equal(vortexShotSpent(flying), false);
+    // canary: a shot outside every storm is never counted as held
+    assert.equal(flying.heldTime, undefined);
+});

@@ -185,3 +185,4 @@ export const WEATHER_SLOW_AMOUNT = 0.15; // 15% slow
 export const POLAR_VORTEX_RADIUS = 150;
 export const POLAR_VORTEX_INNER_RADIUS_RATIO = 0.2; // 30/150
 export const POLAR_VORTEX_SLOW_BASE = 0.15; // 15% per level
+export const POLAR_VORTEX_HOLD_TIME = 4 * 60; // a shot held in a level-3 vortex fades after 4 s held (game-clock units)

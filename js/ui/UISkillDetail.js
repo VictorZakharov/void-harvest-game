@@ -90,7 +90,7 @@ export class UISkillDetail {
             case 'stasis':
                 currentBonusText = `${v}% Enemy Slow`;
                 scalingText = `Radius: ${POLAR_VORTEX_RADIUS} units`;
-                mechanicsText = level >= 3 ? 'Enemy shots freeze in mid-air inside it' : 'Level 3: holds enemy shots';
+                mechanicsText = level >= 3 ? 'Enemy shots freeze in mid-air inside it, fading after 4 s' : 'Level 3: holds enemy shots';
                 break;
             case 'deflect':
                 currentBonusText = `${v} Charges`;
