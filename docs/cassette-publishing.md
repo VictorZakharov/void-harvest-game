@@ -150,10 +150,10 @@ All through `scripts/cassette/api.mjs` (in Git Bash prefix `MSYS_NO_PATHCONV=1`)
 6. **Tell the human** the store link (`https://cassette.gg/g/<slug>`, the only one to share), the dashboard link,
    and what wasn't tested: online rooms between two real Cassette accounts, and cloud saves, need a person signed in.
 
-**Updates:** build, zip (no `media/` needed once approved), upload. An approved game's update goes live after the
+**Updates:** build, zip (no `media/` needed once approved), upload. **New store pictures:** put every page picture in the zip's `media/` at its live path, changed ones replaced; the upload sends the changed pictures to page review by itself (Void Harvest's build 13), while the approved ones stay up. An approved game's update goes live after the
 scan with no review; a changed store page waits for review. Roll back with `POST /games/<slug>/builds/<n>/promote`.
 
-**Keep the content answers true.** A build upload never touches the store page, so an update that adds chat, player
+**Keep the content answers true.** A build upload never touches the store page's copy or content answers, so an update that adds chat, player
 content, an outside host or purchases leaves the page claiming the old answers. Change `contentRating` in the same
 change: `GET /games/<slug>/metadata?view=both`, edit only those fields, `POST /v1/schema/game/validate` (it shows the
 derived age rating), then `PUT /games/<slug>/metadata`. The answer says `pendingReview`; the approved page stays live
