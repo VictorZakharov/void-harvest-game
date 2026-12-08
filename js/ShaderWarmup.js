@@ -27,6 +27,29 @@ const WARMUP_SLICE_MS = 2;
 const WARMUP_BATCH = 2;
 
 /**
+ * three's renderer.compileAsync, minus one flaw: it polls each material's program every 10 ms until
+ * ready, and a material disposed meanwhile (a run left while its shaders still compile, likelier on a
+ * slow or busy PC) has no program then, so the poll threw, uncaught, from a timer. Here such a
+ * material counts as done.
+ */
+function compileAsync(renderer, scene, camera, targetScene = null) {
+    const materials = renderer.compile(scene, camera, targetScene);
+    return new Promise((resolve) => {
+        const check = () => {
+            for (const m of materials) {
+                const program = renderer.properties.get(m).currentProgram;
+                if (!program || program.isReady()) materials.delete(m);
+            }
+            if (materials.size === 0) resolve(scene);
+            else setTimeout(check, 10);
+        };
+        // Without parallel compiling, asking a program whether it's ready waits for it: give them a moment first
+        if (renderer.extensions.has('KHR_parallel_shader_compile')) check();
+        else setTimeout(check, 10);
+    });
+}
+
+/**
  * Hands three's compile these objects alone: their own children aren't
  * walked (they're in the list themselves), and no lights come from them.
  * Given a part of the scene instead, three takes its lights twice (from the
@@ -57,7 +80,7 @@ function compileShadowDepth(renderer, scene, camera, async = true) {
     const fog = scene.fog;
     scene.fog = null;
     try {
-        return async ? renderer.compileAsync(depthSample, camera, scene) : renderer.compile(depthSample, camera, scene);
+        return async ? compileAsync(renderer, depthSample, camera, scene) : renderer.compile(depthSample, camera, scene);
     } finally {
         scene.fog = fog;
     }
@@ -188,7 +211,7 @@ export function warmPostProcessing(rendering) {
         const before = renderer.getRenderTarget();
         renderer.setRenderTarget(last ? null : composer.readBuffer);
         try {
-            jobs.push(renderer.compileAsync(scene, camera));
+            jobs.push(compileAsync(renderer, scene, camera));
         } catch (e) {
             console.warn('[warmup] post-processing compiles on first use instead', e);
         } finally {
@@ -527,7 +550,7 @@ export async function warmUpShaders(game) {
                 await new Promise(r => requestAnimationFrame(r));
                 slice = performance.now();
             }
-            compile(() => renderer.compileAsync(drawablesOnly(drawables.slice(i, i + WARMUP_BATCH)), camera, scene));
+            compile(() => compileAsync(renderer, drawablesOnly(drawables.slice(i, i + WARMUP_BATCH)), camera, scene));
             building(Math.min(i + WARMUP_BATCH, drawables.length), drawables.length);
         }
         compile(() => compileShadowDepth(renderer, scene, camera));

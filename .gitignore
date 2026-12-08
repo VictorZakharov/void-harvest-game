@@ -29,3 +29,6 @@ dist-cassette/
 
 # The lab's builds, pictures and sources of main (tools/lab)
 tools/lab/out/
+
+# The e2e tests' builds (tests/e2e/run.mjs)
+/out/e2e/
