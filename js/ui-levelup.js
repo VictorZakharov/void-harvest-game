@@ -1,6 +1,7 @@
 // ==================== LEVEL UP SCREEN ====================
 import { SKILLS } from './skills.js';
 import { SKILL_CHOICES_BASE, SKILL_CHOICES_WITH_EXTRA } from './constants.js';
+import { pickSkillOffer } from './skillOffer.js';
 
 /**
  * Whether a skill can be offered to this player at all. Local 2P splits
@@ -43,43 +44,11 @@ export function showLevelUpScreen(game, dom, player, onComplete, opts = {}) {
 
     const isOffered = (skill) => isSkillOffered(skill, player, !!game.net);
 
-    // Helper: Select Skills
-    // excludeIds: Set of skill IDs to exclude (used for reroll)
+    // Slot 1 upgrades a skill the player has; the rest are random (js/skillOffer.js).
+    // excludeIds: the skills shown before a reroll
     const selectSkills = (excludeIds = new Set()) => {
-        // Determine number of choices
         const numChoices = player.extraChoice ? SKILL_CHOICES_WITH_EXTRA : SKILL_CHOICES_BASE;
-
-        // Filter available skills
-        let available = SKILLS.filter(skill => {
-            if (!isOffered(skill)) return false;
-
-            const currentLevel = player.skills[skill.id] || 0;
-            // Check max level
-            if (currentLevel >= (skill.maxLevel || Infinity)) return false;
-            // Check exclusions
-            if (excludeIds.has(skill.id)) return false;
-            return true;
-        });
-
-        // Fallback: If not enough unique choices, try again without exclusions
-        // This ensures the player always gets options even if their pool is small
-        if (available.length < numChoices && excludeIds.size > 0) {
-            available = SKILLS.filter(skill => {
-                if (!isOffered(skill)) return false;
-                const currentLevel = player.skills[skill.id] || 0;
-                return currentLevel < (skill.maxLevel || Infinity);
-            });
-        }
-
-        // Random Selection
-        const choices = [];
-        const tempAvailable = [...available];
-        for (let i = 0; i < numChoices; i++) {
-            if (tempAvailable.length === 0) break;
-            const index = Math.floor(Math.random() * tempAvailable.length);
-            choices.push(tempAvailable.splice(index, 1)[0]);
-        }
-        return choices;
+        return pickSkillOffer(SKILLS.filter(isOffered), player, numChoices, excludeIds);
     };
 
     // [DELETED] Cleanup previous reroll button logic (handled by static HTML now)
@@ -93,10 +62,18 @@ export function showLevelUpScreen(game, dom, player, onComplete, opts = {}) {
             const nextLevel = currentLevel + 1;
 
             // Build description
-            const space = skill.unit === '%' ? '' : ' ';
+            const space = skill.unit.startsWith('%') ? '' : ' ';
             let description = `+${skill.baseValue}${space}${skill.unit}`;
 
-            if (skill.unit === 'projectile') {
+            if (skill.levelValues) {
+                // Uneven steps (Armor, Explosive Rounds, Polar Vortex): the values the levels give
+                // (a word, such as Magnet Range's 'Whole map', stands alone)
+                const fmt = v => typeof v === 'string' ? v : `${v}${space}${skill.unit}`;
+                const nextValue = skill.levelValues[nextLevel - 1];
+                description = currentLevel > 0
+                    ? `${fmt(skill.levelValues[currentLevel - 1])} → <span style="color: #00ff00; font-weight: bold;">${fmt(nextValue)}</span>`
+                    : `<span style="color: #00ff00; font-weight: bold;">${typeof nextValue === 'string' ? '' : '+'}${fmt(nextValue)}</span>`;
+            } else if (skill.unit === 'projectile') {
                 const currentValue = 1 + (currentLevel * skill.baseValue);
                 const nextValue = 1 + (nextLevel * skill.baseValue);
                 description = currentLevel > 0

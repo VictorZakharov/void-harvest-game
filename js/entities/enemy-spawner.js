@@ -4,8 +4,9 @@ import { activeField, insideBoundary } from '../world/obstacles.js';
 import {
     CANVAS_WIDTH, CANVAS_HEIGHT,
     WAVE_UNLOCK_FAST, WAVE_UNLOCK_SHOOTER, WAVE_UNLOCK_TANK, WAVE_UNLOCK_ICE,
-    WAVE_SCALING_BOOST_1, WAVE_SCALING_BOOST_2, ENEMY_SCALING_PER_WAVE
+    WAVE_SCALING_BOOST_1
 } from '../constants.js';
+import { enemyStatScale, enemySpeedScale, coopHealthScale } from '../balance.js';
 
 /**
  * Handles the spawning logic for enemies.
@@ -29,8 +30,9 @@ export class EnemySpawner {
      * @param {number} wave - The current game wave number.
      * @param {Player} player - The player entity to spawn around.
      * @param {Object} [customEnemies=null] - Optional configuration for allowed enemy types.
+     * @param {number} [standing=1] - Players standing (co-op): each beyond the first adds enemy health.
      */
-    spawn(wave, player, customEnemies = null) {
+    spawn(wave, player, customEnemies = null, standing = 1) {
         // Radial spawning with "Smart Bounds"
         // Calculate valid angular intervals where the spawn circle lies within map bounds
 
@@ -124,7 +126,7 @@ export class EnemySpawner {
         }
 
         const type = this.getEnemyType(wave, customEnemies);
-        this.createEnemy(x, y, type, wave);
+        this.createEnemy(x, y, type, wave, standing);
     }
 
     /**
@@ -134,30 +136,20 @@ export class EnemySpawner {
      * @param {number} y - Spawn Y coordinate.
      * @param {string} type - The type of enemy (e.g., 'basic', 'tank', 'shooter').
      * @param {number} wave - The current wave for scaling stats.
+     * @param {number} [standing=1] - Players standing (co-op health scaling).
      * @returns {Enemy} The created enemy instance.
      */
-    createEnemy(x, y, type, wave) {
+    createEnemy(x, y, type, wave, standing = 1) {
         const enemy = new Enemy(x, y, type);
 
-        // Scale enemy stats based on wave (10% HP and damage increase per wave after wave 1)
-        let scaleFactor = 1 + ((wave - 1) * ENEMY_SCALING_PER_WAVE);
-
-        // Extra scaling for extreme late game
-        if (wave >= WAVE_SCALING_BOOST_1) {
-            scaleFactor += (wave - WAVE_SCALING_BOOST_1) * 0.05;
-        }
-        if (wave >= WAVE_SCALING_BOOST_2) {
-            scaleFactor += (wave - WAVE_SCALING_BOOST_2) * 0.1;
-        }
-
-        enemy.maxHealth = Math.floor(enemy.maxHealth * scaleFactor);
+        // Health and damage rise with the wave (js/balance.js); health also with the co-op party
+        const scaleFactor = enemyStatScale(wave);
+        enemy.maxHealth = Math.floor(enemy.maxHealth * scaleFactor * coopHealthScale(standing));
         enemy.health = enemy.maxHealth;
         enemy.damage = Math.floor(enemy.damage * scaleFactor);
 
-        // Speed increases in late game
-        if (wave >= 12) {
-            enemy.speed *= 1 + ((wave - 12) * 0.04);
-        }
+        // Faster from wave 12, up to a cap
+        enemy.speed *= enemySpeedScale(wave);
 
         this.enemies.push(enemy);
         if (this.healthBarSystem) this.healthBarSystem.register(enemy);

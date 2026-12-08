@@ -29,7 +29,7 @@ export class PlayerVisuals {
     this.shieldMesh = null;
     this.shockwaveMesh = null;
     this.reviveRing = null;
-    this.orbitShields = []; // Array of 3 shield meshes
+    this.orbitShields = []; // Deflect's shield meshes, one per charge (up to 6)
     this.stasisParticles = [];
     this.shockwaveVisualTimer = 0;
     this.animTime = 0;
@@ -95,7 +95,7 @@ export class PlayerVisuals {
 
       const shieldMat = new THREE.MeshBasicMaterial({ color: 0x00ffff, transparent: true, opacity: 0.7 });
 
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 6; i++) {
         const s = new THREE.Mesh(shieldGeo, shieldMat);
         s.visible = false;
         // Initialize Scale 0 for transition
@@ -400,36 +400,24 @@ export class PlayerVisuals {
 
     // Orbiting Shields (Deflect Charges)
     if (this.orbitShields.length > 0) {
-      const charges = this.player.deflectCharges || 0;
-      const radius = 35;
+      const charges = Math.min(this.player.deflectCharges || 0, this.orbitShields.length);
+      const radius = charges > 3 ? 40 : 35;
 
       // Bobbing Effect (Sine wave based on time)
       const bobOffset = Math.sin(this.vfxAnimTime * 3.0) * 2.0;
 
-      // Frontal Arc layout
-      // Slot 0 (Center): 0 deg (Front)
-      // Slot 1 (Left): -35 deg
-      // Slot 2 (Right): +35 deg
+      // Frontal arc, centred ahead: 2 charges ±0.35 rad, 3 at 0.6 rad apart, closer as more fit (6: 0.4 apart)
+      const step = charges === 2 ? 0.7 : Math.min(0.6, 2.0 / Math.max(1, charges - 1));
 
       // Smooth Interpolation Factor
       const lerpFactor = 0.1;
 
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < this.orbitShields.length; i++) {
         const shield = this.orbitShields[i];
 
         // Determine Target State
-        let targetVisible = (i < charges);
-        let targetAngleOffset = 0;
-
-        if (targetVisible) {
-          if (charges === 1) targetAngleOffset = 0;
-          else if (charges === 2) targetAngleOffset = (i === 0 ? -0.35 : 0.35);
-          else { // 3
-            if (i === 0) targetAngleOffset = 0;
-            if (i === 1) targetAngleOffset = -0.6; // Wider spread for 3
-            if (i === 2) targetAngleOffset = 0.6;
-          }
-        }
+        const targetVisible = (i < charges);
+        const targetAngleOffset = targetVisible ? (i - (charges - 1) / 2) * step : 0;
 
         // Handle Visibility / Scale transition
         // If not visible, target scale is 0. If visible, target scale is 1.

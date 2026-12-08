@@ -21,6 +21,7 @@ import { BulletManager } from '../entities/bullet-manager.js';
 import { Timeline, Playout } from './timeline.js';
 import { Enemy } from '../entities/Enemy.js';
 import { Bullet } from '../entities/Bullet.js';
+import { vortexHoldsShot, magnetTarget } from '../balance.js';
 import { Item } from '../entities/Item.js';
 import { PARTICLE_COUNT_DEATH, PARTICLE_COUNT_HIT, WEATHER_SLOW_AMOUNT, SHOOTER_STOP_RANGE } from '../constants.js';
 import { DEFAULT_FOG_DENSITY } from '../biomes.js';
@@ -579,7 +580,8 @@ export class NetClient {
         const list = g.bulletManager.bullets;
         for (let i = list.length - 1; i >= 0; i--) {
             const b = list[i];
-            b.update(scale);
+            // An enemy shot hangs in a level-3 Polar Vortex here as on the host (js/balance.js)
+            b.update(vortexHoldsShot(b, g.players) ? 0 : scale);
             if (b.isOutOfBounds()) {
                 list.splice(i, 1);
                 if (b.netId) this.bulletMap.delete(b.netId);
@@ -621,13 +623,10 @@ export class NetClient {
                 if (hurt.length > 0) pool = hurt;
                 else attract = false;
             }
-            let closest = null;
-            let best = Infinity;
-            for (const p of pool) {
+            const closest = magnetTarget(item.x, item.y, pool.map(p => {
                 const b = p.getBounds();
-                const d = (item.x - b.centerX) ** 2 + (item.y - b.centerY) ** 2;
-                if (d < best) { best = d; closest = { p, b }; }
-            }
+                return { p, b, cx: b.centerX, cy: b.centerY };
+            }));
             item.update(closest.b.centerX, closest.b.centerY, closest.p.magnetBonus, closest.p.speed,
                 closest.p, null, null, scale, attract);
         }

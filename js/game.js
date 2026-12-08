@@ -7,11 +7,12 @@ import {
   PARTICLE_COUNT_HIT, PARTICLE_COUNT_DEATH,
   WEATHER_DURATION, WEATHER_FADE_TIME, WEATHER_WARNING_TIME,
   WEATHER_SLOW_AMOUNT,
-  HEALTH_DROP_BASE_RATE, HEALTH_RESTORE_AMOUNT,
+  HEALTH_DROP_BASE_RATE,
   POLAR_VORTEX_RADIUS, GAMEOVER_DOWNED_DELAY
 } from './constants.js';
 import { WEATHER_TYPES, DEFAULT_FOG_DENSITY } from './biomes.js';
 import { Enemy } from './entities/Enemy.js';
+import { standingPlayers } from './balance.js';
 import { EnemySpawner } from './entities/enemy-spawner.js';
 import { BulletManager } from './entities/bullet-manager.js';
 import { ItemManager } from './entities/item-manager.js';
@@ -594,7 +595,7 @@ export class Game {
         }
         if (aliveCount < maxEnemies) {
           const anchor = this.net ? this.net.host.spawnAnchor() : this.player;
-          this.enemySpawner.spawn(this.wave, anchor, this.customEnemies);
+          this.enemySpawner.spawn(this.wave, anchor, this.customEnemies, standingPlayers(this.players).length);
         }
       }
     }

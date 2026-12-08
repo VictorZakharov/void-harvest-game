@@ -70,6 +70,7 @@ Welcome to Void Harvest, a fast-paced 3D twin-stick roguelite where you fight wa
   - P1 moves with WASD and aims with the mouse (or autoshoot). P2 moves with the arrow keys and always fires automatically at the nearest enemy.
   - **Shared XP:** every XP orb either player picks up counts for both, so you level up together and each picks a skill in turn.
   - **Light skills:** P1 can take Light Radius; P2 gets **Personal Light** instead.
+  - **Tougher enemies:** an enemy spawns with **60% more health** for each player standing beyond the first.
   - **Downed, not dead:** at 0 HP a player is downed and a rescue marker shows where (with an edge arrow when off-screen). After **30 seconds** they bleed out and can no longer be revived or level up; the run goes on with one survivor.
   - **Revive:** stand next to your partner and hold **E** (P1) or **Right Ctrl** (P2) for **2 seconds**. They get up with 50% HP.
   - **Down at level-up:** a downed player still gains the level but skips the skill pick and the level-up heal.
@@ -83,6 +84,7 @@ Welcome to Void Harvest, a fast-paced 3D twin-stick roguelite where you fight wa
 - **Gameplay:**
   - Everyone has their own camera and moves with WASD and the mouse as in single player.
   - **Same skills for everyone:** Light Radius is offered to every player; the local-2P-only Personal Light is not.
+  - **Tougher enemies:** an enemy spawns with **60% more health** for each player standing beyond the first (+60% for two, +120% for three, +180% for four). Downed players don't count.
   - **Level-ups:** XP is shared, so everyone levels together. The world pauses for everyone and all players pick at the same time; once you have picked, a panel shows who is still choosing and what the others took. When the last pick is in, all picks show for 2 seconds, then the game eases back to full speed. A downed player skips the pick.
   - **Pause:** ESC opens the menu for you only; the world keeps running. Quick Freeze (Space) is off online.
   - **Revive:** stand by a downed teammate and hold **E**.
@@ -152,21 +154,21 @@ Choose **Slow**, **Med** or **Fast** on the start screen (or in the Custom Game 
 - Enemy health and damage rise by **10% per wave**.
 - From wave 15: a further 5% per wave beyond 15.
 - From wave 25: a further 10% per wave beyond 25.
-- From wave 12: enemies also move 4% faster per wave beyond 12.
+- From wave 12: enemies also move 4% faster per wave beyond 12, up to **60% faster** (reached at wave 27).
 
 ### Experience & Leveling
 - Enemies drop **XP orbs**; each orb is 1 XP.
 - Orbs are pulled to you when you get close (the Magnet Range skill extends the pull).
-- Level 2 needs 10 XP; each level after needs 1.5× the previous one.
+- Level 2 needs 10 XP; each level after needs 1.25× the previous one (rounded down). A full run reaches about level 20.
 - Extra XP carries over, so you can level up more than once at a time.
-- On level-up the game pauses and you **choose 1 of 3 random skills** (4 with Extra Choice).
-- **Reroll:** once per level-up, swap the offered skills for a new set.
+- On level-up the game pauses and you **choose 1 of 3 skills** (4 with Extra Choice). The first card always levels up a skill you already have (while one can still level up); the others are random.
+- **Reroll:** once per level-up, swap the offered skills for a new set. The first card is then another skill you already have, when you have one.
 - Leveling up **refills your health** to full.
 
 ### Health
 - Base max health: **100 HP**
 - Raised by the Max Health skill and the Base Health I upgrade
-- Health pickups restore **20 HP**. Each kill has a **5%** chance to drop one (more with Lucky Drops). A pickup stays on the ground while you are at full health.
+- Health pickups restore **20% of your max HP**. Each kill has a **5%** chance to drop one (more with Lucky Drops). A pickup stays on the ground while you are at full health.
 
 ### Shooting
 - **Autoshoot:** on by default (toggle with **Q**). Fires at the nearest enemy you can see within range.
@@ -213,6 +215,7 @@ Each run takes place in one of three biomes:
 - **Effect:** each hit slows you by **25%** for a moment; every hit adds its own stack with its own timer.
 - **Frozen solid:** at 4 stacks (100% slow) you cannot move, and you take 1 damage per stack five times a second until stacks wear off.
 - **Indicators:** a ❄ badge with the stack count by your health bar (hover it for the total slow), and the screen frosts over as stacks build.
+- **Immunity:** Armor at level 3 makes ice shots harmless: no stacks, no freeze.
 - **Counter-play:** keep moving, break line of sight behind obstacles, kill Ice Shooters early.
 
 ## Enemy Types
@@ -246,7 +249,7 @@ Health and damage below are wave-1 values; they scale up every wave. Speeds are 
 
 ### Ice Shooter Enemy
 - **HP:** 25 | **Contact Damage:** 5 | **Speed:** slow
-- **XP:** 5 orbs
+- **XP:** 4 orbs
 - **Behavior:** Same kneel, aim and 3-shot burst as the Shooter, with 3 seconds between bursts
 - **Bullet Effect:** no damage, but each hit adds an Ice Slow stack (see above); enough hits freeze you and let the rest of the swarm catch you
 - **First Appears:** Wave 8
@@ -261,26 +264,26 @@ Most skills go to level 3. The level-up card shows what the next level gives.
 | **Increased Damage** | +50% damage (additive: 10 → 15 → 20 → 25 base) | 3 |
 | **Rapid Fire** | 15% less time between shots (multiplicative) | 3 |
 | **Multi-Shot** | +1 projectile per shot (1 → 2 → 3 → 4) | 3 |
-| **Piercing Shots** | Bullets pass through +1 enemy | 3 |
-| **Explosive Rounds** | Hits explode, damaging nearby enemies: 10% / 20% / 30% of the hit's damage, in a radius growing with each level | 3 |
-| **Extended Range** | +50% bullet range (multiplicative) | 3 |
+| **Piercing Shots** | Bullets pass through 1, then 2 enemies; at level 3, through every enemy in their path | 3 |
+| **Explosive Rounds** | Hits explode, damaging nearby enemies: 20% / 35% / 50% of the hit's damage, in a radius growing with each level | 3 |
+| **Extended Range** | +50% bullet range (multiplicative), and tighter aim: the spread is as wide at the new range as it was at the old one | 3 |
 
 ### Defensive
 | Skill | Per Level | Max |
 |-------|-----------|-----|
-| **Max Health** | +30 max HP, and heals 30 when picked | 3 |
-| **Passive Heal** | +1 HP per second | 3 |
-| **Armor** | Every hit you take does 1 less damage (can block a hit entirely) | 3 |
-| **Polar Vortex** | A freezing storm around you slows nearby enemies by 30% / 45% / 60%; at level 3 it also slows enemy bullets | 3 |
+| **Max Health** | +40 max HP, and heals 40 when picked | 3 |
+| **Passive Heal** | +2 HP per second (2 → 4 → 6) | 3 |
+| **Armor** | Every hit you take does 1 / 3 / 6 less damage (can block a hit entirely); at level 3, ice shots no longer slow or freeze you | 3 |
+| **Polar Vortex** | A freezing storm around you slows nearby enemies by 30% / 45% / 60%; at level 3, enemy bullets freeze in mid-air inside it and fly on once you move away | 3 |
 | **Energy Shield** | Blocks one hit completely, then recharges for 10 seconds | 1 |
-| **Deflect** | Holds 1 / 2 / 3 charges (one recharges every second). A charge turns an enemy shot hitting you from the front back at the nearest enemy in the direction it came from, as your own shot; a deflected ice shot freezes what it hits | 3 |
+| **Deflect** | Holds 2 / 4 / 6 charges (one recharges every second). A charge turns an enemy shot hitting you from the front back at the nearest enemy in the direction it came from, however far away, as your own shot that flies far enough to reach it; a deflected ice shot freezes what it hits | 3 |
 
 ### Utility
 | Skill | Per Level | Max |
 |-------|-----------|-----|
 | **Movement Speed** | +8% speed (multiplicative) | 3 |
 | **Freeze Chance** | +17% chance that a hit freezes the enemy in place for 2 seconds | 3 |
-| **Magnet Range** | +50% pickup pull range (additive) | 3 |
+| **Magnet Range** | Pickup pull range +100%, then +300%; at level 3 every pickup on the map flies to you | 3 |
 | **Lucky Drops** | +5% health pickup drop chance (5% → 10% → 15% → 20%) | 3 |
 | **Light Radius** | +50% light size (your flashlight and cursor light) | 3 |
 | **Extra Choice** | A 4th skill option at every level-up | 1 |

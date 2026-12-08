@@ -1,5 +1,4 @@
 import {
-    XP_ITEM_BASE_VALUE,
     SHOOTER_STOP_RANGE
 } from '../constants.js';
 import { SpriteGenerator } from '../sprites.js';
@@ -55,7 +54,7 @@ export class Enemy extends Entity {
                 this.maxHealth = 25;
                 this.speed = 0.9;
                 this.damage = 5;
-                this.xpValue = XP_ITEM_BASE_VALUE;
+                this.xpValue = 4;
                 this.soulsValue = 0;
                 this.shootTimer = 0;
                 this.shootRate = 180;

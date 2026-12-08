@@ -1,6 +1,7 @@
 import { BulletInstancedRenderer } from './BulletInstancedRenderer.js';
 import { Bullet } from './Bullet.js';
-import { PARTICLE_COUNT_HIT, POLAR_VORTEX_RADIUS, PLAYER_GUN_OFFSET } from '../constants.js';
+import { PARTICLE_COUNT_HIT, PLAYER_GUN_OFFSET, CANVAS_WIDTH, CANVAS_HEIGHT } from '../constants.js';
+import { vortexHoldsShot } from '../balance.js';
 import { EnemyInstancedAnimation } from './EnemyInstancedAnimation.js';
 import { audio } from '../audio/index.js';
 import { activeField } from '../world/obstacles.js';
@@ -255,7 +256,7 @@ export class BulletManager {
 
     /**
      * Deflect: turns the enemy shot into `player`'s own shot, aimed at the
-     * nearest enemy in the 120° arc toward where it came from.
+     * nearest enemy in the 120° arc toward where it came from, however far away, and flies far enough to reach it.
      */
     deflectBullet(bullet, player) {
         player.deflectCharges--;
@@ -263,7 +264,7 @@ export class BulletManager {
         const checkAngle = Math.atan2(bullet.vy, bullet.vx);
         const sourceAngle = checkAngle + Math.PI;
         const halfArc = (120 * Math.PI / 180) / 2;
-        const deflectRange = 800;
+        const deflectRange = Math.max(CANVAS_WIDTH, CANVAS_HEIGHT); // the whole arena
         const nearby = this.spatialHash.query(
             player.x - deflectRange,
             player.y - deflectRange,
@@ -290,12 +291,14 @@ export class BulletManager {
 
         // Default: reflect straight back
         let targetAngle = sourceAngle;
+        let reach = 0;
         if (nearest) {
             const bx = bullet.x + bullet.width / 2;
             const by = bullet.y + bullet.height / 2;
             const ex = nearest.x + nearest.width / 2;
             const ey = nearest.y + nearest.height / 2;
             targetAngle = Math.atan2(ey - by, ex - bx);
+            reach = Math.hypot(ex - bx, ey - by) + nearest.width;
         }
 
         // Convert to a player bullet
@@ -314,8 +317,9 @@ export class BulletManager {
         bullet.freezeChance = player.freezeChance;
         bullet.splashRadius = player.splashRadius;
         bullet.splashDamageRatio = player.splashDamageRatio;
-        // Flies a full new range (maxDistance stays the enemy's)
+        // Flies a full new range, and at least far enough to reach its target
         bullet.distanceTraveled = 0;
+        bullet.maxDistance = Math.max(bullet.maxDistance, reach);
 
         // Online: peers drop the enemy shot and replay it as a player shot
         if (this.onRemove) this.onRemove(bullet);
@@ -330,8 +334,8 @@ export class BulletManager {
     /** An enemy shot strikes `player`: ice slows, others deal damage. */
     applyEnemyShot(bullet, player) {
         if (bullet.enemyType === 'ice') {
-            // Ice bullets deal no damage, only slow stacks (DoT in Player.js)
-            if (!bullet.fromDummy) {
+            // Ice bullets deal no damage, only slow stacks (DoT in Player.js); Armor level 3 shrugs them off
+            if (!bullet.fromDummy && !player.iceImmune) {
                 player.slowEffects.push({ amount: 0.25, timer: 120 });
                 audio.sfx.playerHurt('ice');
             }
@@ -362,27 +366,10 @@ export class BulletManager {
         for (let i = this.bullets.length - 1; i >= 0; i--) {
             const bullet = this.bullets[i];
 
-            let currentScale = timeScale;
-            // Check for Polar Vortex Bullet Slow (Level 3+)
-            // Check against ALL players with Stasis unlocked
-            // Ensure players is/are iterable
+            // Polar Vortex level 3: an enemy shot hangs still inside the storm (any player's),
+            // and flies on once it is outside every storm
             const playerList = Array.isArray(players) ? players : [players];
-
-            if (!bullet.isPlayer) {
-                for (const p of playerList) {
-                    if (p.stasisBulletSlow && p.health > 0 && !p.isDowned) {
-                        const dx = bullet.x - p.x;
-                        const dy = bullet.y - p.y;
-                        const radIs = p.stasisRadius || POLAR_VORTEX_RADIUS;
-                        if (dx * dx + dy * dy < radIs * radIs) {
-                            currentScale *= (1 - p.stasisSlow);
-                            // Don't stack multiple slows from multiple players? 
-                            // Or do? safe to break after one application for now to prevent 0 speed
-                            break;
-                        }
-                    }
-                }
-            }
+            const currentScale = vortexHoldsShot(bullet, playerList) ? 0 : timeScale;
 
             const fromX = bullet.x, fromY = bullet.y;
             bullet.update(currentScale);

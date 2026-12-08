@@ -93,6 +93,7 @@ export class Player extends Entity {
 
     // Defense
     this.armor = 0;
+    this.iceImmune = false; // Armor level 3: ice shots don't slow or freeze
     this.shieldUnlocked = false;
     this.shieldActive = false;
     this.shieldTimer = 0;
@@ -102,6 +103,7 @@ export class Player extends Entity {
     this.stasisUnlocked = false;
     this.stasisRadius = POLAR_VORTEX_RADIUS;
     this.stasisSlow = 0;
+    this.stasisBulletFreeze = false;
 
     // Deflect
     this.deflectUnlocked = false;

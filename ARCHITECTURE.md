@@ -86,6 +86,7 @@ js/
 │   ├── ObstacleView.js          - Draws a layout: one instanced low-poly mesh per prop kind, vertex-coloured, shadowed; props between the camera and a player are cut away in a fixed dither
 │   └── terrain.js               - The plains' gentle swells, seeded per run, for the look only (movement stays flat)
 ├── automation.js            - Whether a script drives the page (navigator.webdriver); unit-tested
+├── balance.js               - Enemy scaling by wave and co-op party, Polar Vortex's shot hold, magnet reach; unit-tested
 ├── biomes.js                - Environment configuration (fog, ground, weather)
 ├── ShaderWarmup.js          - Readies a run before its first drawn frame, a slice (2 ms) a frame: compiles its shader programs, uploads its textures, reads each program's uniforms and draws each object once offscreen (no first-enemy/pickup stalls, a 5 ms first frame); in the menu it makes the warm-up's samples in idle time and plays the level badge's pop and the level-up dust unseen (no first level-up stall: the browser compiles its own GPU programs for CSS filters and 2D canvases on first draw); reports its stage, counts and time-weighted progress (WARMUP_STAGES, game.warmupStatus/warmupProgress/warmupTimings) for the loading screen; in the online lobby compiles the run's programs for its teammates' lights (prewarmTeammates)
 ├── visibility.js            - Fog of war: where enemies show (cursor light + teammates' lights)
@@ -102,6 +103,7 @@ js/
 ├── PostChain.js             - The post chain: bloom levels, then one pass that adds them, vignettes, tone maps
 ├── RenderingManager.js      - Encapsulates Three.js scene/camera setup
 ├── skills.js                - Skill definitions, descriptions, and effects
+├── skillOffer.js            - Which skills a level-up offers (slot 1 levels up an owned skill, also on reroll); unit-tested
 ├── sprites.js               - 2D Canvas sprite generation for UI/FX
 ├── stats.js                 - Lower-level statistics persistence logic
 ├── texture-generator.js     - Procedural ground and noise texture generation
