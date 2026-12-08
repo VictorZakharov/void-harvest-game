@@ -235,12 +235,14 @@ test('lobby: a name typed, a colour picked, Ready, a notice and chat lines redra
         online.setName('Hosty');
         await H.wait(() => /Hosty/.test(H.text(host, '#online-roster') || ''), 'the new name', 5000);
         out.rename = { redrawn: redrawn(), entering: entering(), name: H.text(host, '#online-roster .online-card') };
-        // Typed in the box: the host's own card follows each key at once (no wait for the pause); the room hears it after
+        // Typed in the box: the host's own card follows each key at once, and the room's with the next message
         const nameInput = doc.getElementById('online-name-input');
         nameInput.value = 'Hosty2';
         nameInput.dispatchEvent(new host.Event('input'));
-        out.typed = { own: H.text(host, '#online-roster .online-card'), ann: H.text(ann, '#online-roster'), entering: entering() };
+        out.typed = { own: H.text(host, '#online-roster .online-card'), entering: entering() };
+        const t0 = performance.now();
         await H.wait(() => /Hosty2/.test(H.text(ann, '#online-roster') || ''), 'Ann to hear the typed name', 5000);
+        out.typed.annMs = performance.now() - t0;
         // Ann's Ready off and on, a colour picked, a notice: the other cards stay the same nodes
         ann.document.getElementById('online-ready-btn').click();
         ann.document.getElementById('online-ready-btn').click();
@@ -278,7 +280,7 @@ test('lobby: a name typed, a colour picked, Ready, a notice and chat lines redra
     assert.equal(r.rename.entering, 0, 'and with no entrance');
     assert.match(r.rename.name, /Hosty/);
     assert.match(r.typed.own, /Hosty2/, 'a typed name shows on your own card as you type');
-    assert.doesNotMatch(r.typed.ann, /Hosty2/, 'the room hears it once you pause');
+    assert.ok(r.typed.annMs < 300, `the room sees it with the next message, no waiting for a pause (${Math.round(r.typed.annMs)} ms)`);
     assert.equal(r.typed.entering, 0, 'with no entrance replayed');
     assert.equal(r.changes.entering, 0, 'Ready and a colour replay no entrance');
     assert.equal(r.changes.annSame, true);

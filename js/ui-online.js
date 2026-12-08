@@ -69,16 +69,9 @@ export class OnlineUI {
             e.stopPropagation(); // typing a name must not mute (M) or pause
             if (e.key === 'Enter') e.target.blur();
         };
-        // Your card shows it as you type; the room hears it when you stop
-        nameInput.oninput = () => {
-            this._ensureSession().setNickname(nameInput.value, false);
-            clearTimeout(this._nameTimer);
-            this._nameTimer = setTimeout(() => this.setName(nameInput.value), 400);
-        };
-        nameInput.onchange = () => {
-            clearTimeout(this._nameTimer);
-            this.setName(nameInput.value);
-        };
+        // Every key: your card and the room's show it as you type (a few small messages a second at most)
+        nameInput.oninput = () => this.setName(nameInput.value);
+        nameInput.onchange = () => this.setName(nameInput.value);
         // Your colour: kept with the permanent upgrades; the room hears it when you let go
         const colorInput = this.el('online-color-input');
         colorInput.value = cleanColor(this.game.metaProgress.onlineColor) || SEAT_COLORS[0];
