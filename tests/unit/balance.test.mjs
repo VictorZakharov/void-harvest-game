@@ -136,7 +136,8 @@ test('a shot held in a level-3 vortex fades after 4 s held all told; one that fl
         assert.equal(vortexShotScale(flying, [p], 1), 1, 'flies at full speed');
         ticks++;
     }
-    assert.equal(ticks, POLAR_VORTEX_HOLD_TIME, 'spent after exactly 4 s of holding');
+    assert.equal(ticks, POLAR_VORTEX_HOLD_TIME, 'spent after exactly its hold time');
+    assert.equal(POLAR_VORTEX_HOLD_TIME, 4 * 144, `4 real seconds: game time runs 144 a second (the HUD clock's 60 a "second" would be 1.7 s)`);
     assert.equal(vortexShotSpent(flying), false);
     // canary: a shot outside every storm is never counted as held
     assert.equal(flying.heldTime, undefined);
