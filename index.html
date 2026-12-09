@@ -182,32 +182,42 @@
                             <h2>Game Paused</h2>
                             <div class="pause-subtitle" id="pause-subtitle"></div>
                         </div>
-                        <div class="pause-settings">
-                        <!-- the frame-rate overlay's size (js/ui/FpsCounter.js), after Last Stand's Performance stats -->
-                        <div class="setting-row">
-                            <span class="setting-label" id="fps-counter-label">FPS counter</span>
-                            <div class="seg-control" id="fps-counter-size" role="radiogroup" aria-labelledby="fps-counter-label" title="Frame-rate overlay, top-left: Mini is the rate and its graph, Full adds the game&#39;s work a frame, the 1% low and the slowest frame. Click it to copy a performance report">
-                                <button type="button" class="btn" role="radio" data-value="off">Off</button>
-                                <button type="button" class="btn" role="radio" data-value="mini">Mini</button>
-                                <button type="button" class="btn" role="radio" data-value="full">Full</button>
+                        <!-- the settings, behind a Settings pill styled as Sound's, opening them as a dropdown (js/ui.js setupPauseSettingsMenu) -->
+                        <div class="settings-menu">
+                            <div class="settings-split">
+                                <button type="button" class="btn btn-small settings-toggle" aria-haspopup="true" aria-expanded="false" title="Settings: FPS counter, quality, performance">
+                                    <svg class="settings-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>
+                                    <span class="sound-menu-label">Settings</span>
+                                    <svg class="sound-chevron" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6" /></svg>
+                                </button>
                             </div>
-                        </div>
-                        <!-- the render quality (js/Quality.js), kept in this browser -->
-                        <div class="setting-row">
-                            <span class="setting-label" id="render-quality-label">Quality</span>
-                            <div class="seg-control" id="render-quality" role="radiogroup" aria-labelledby="render-quality-label" title="Render quality. Auto starts High and turns Low when frames stay under 30 fps. Low draws the world at fewer pixels, with plainer ground, harder shadows and no glow. A change mid-run applies at once, after a short loading screen">
-                                <button type="button" class="btn" role="radio" data-value="auto">Auto</button>
-                                <button type="button" class="btn" role="radio" data-value="high">High</button>
-                                <button type="button" class="btn" role="radio" data-value="low">Low</button>
+                            <div class="pause-settings">
+                            <!-- the frame-rate overlay's size (js/ui/FpsCounter.js), after Last Stand's Performance stats -->
+                            <div class="setting-row">
+                                <span class="setting-label" id="fps-counter-label">FPS counter</span>
+                                <div class="seg-control" id="fps-counter-size" role="radiogroup" aria-labelledby="fps-counter-label" title="Frame-rate overlay, top-left: Mini is the rate and its graph, Full adds the game&#39;s work a frame, the 1% low and the slowest frame. Click it to copy a performance report">
+                                    <button type="button" class="btn" role="radio" data-value="off">Off</button>
+                                    <button type="button" class="btn" role="radio" data-value="mini">Mini</button>
+                                    <button type="button" class="btn" role="radio" data-value="full">Full</button>
+                                </div>
                             </div>
-                        </div>
-                        <!-- Profile this spot (js/ui/SpotProfiler.js): the device times each part of its frame -->
-                        <div class="setting-row">
-                            <span class="setting-label">Performance</span>
-                            <div class="seg-control profile-pill">
-                                <button type="button" class="btn" id="profile-spot-btn" title="Times this spot's frame on this device with each part taken out in turn (about 40 s), then shows a report to copy and send">Profile this spot</button>
+                            <!-- the render quality (js/Quality.js), kept in this browser -->
+                            <div class="setting-row">
+                                <span class="setting-label" id="render-quality-label">Quality</span>
+                                <div class="seg-control" id="render-quality" role="radiogroup" aria-labelledby="render-quality-label" title="Render quality. Auto starts High and turns Low when frames stay under 30 fps. Low draws the world at fewer pixels, with plainer ground, harder shadows and no glow. A change mid-run applies at once, after a short loading screen">
+                                    <button type="button" class="btn" role="radio" data-value="auto">Auto</button>
+                                    <button type="button" class="btn" role="radio" data-value="high">High</button>
+                                    <button type="button" class="btn" role="radio" data-value="low">Low</button>
+                                </div>
                             </div>
-                        </div>
+                            <!-- Profile this spot (js/ui/SpotProfiler.js): the device times each part of its frame -->
+                            <div class="setting-row">
+                                <span class="setting-label">Performance</span>
+                                <div class="seg-control profile-pill">
+                                    <button type="button" class="btn" id="profile-spot-btn" title="Times this spot's frame on this device with each part taken out in turn (about 40 s), then shows a report to copy and send">Profile this spot</button>
+                                </div>
+                            </div>
+                            </div>
                         </div>
                     </div>
                     <div id="pause-stats"></div>

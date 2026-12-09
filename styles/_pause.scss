@@ -145,13 +145,64 @@
             justify-self: start;
         }
 
-        // the FPS counter and the render quality, one under the other, labels and controls in columns
-        .pause-settings {
+        // the settings (FPS counter, quality, performance): a dropdown under the Settings pill, as Sound's popover
+        .settings-menu {
             justify-self: end;
+            position: relative;
+        }
+
+        // Sound's quiet pill, the same style, but one button (one action): [ cog Settings chevron ]
+        // (.sound-menu.quiet in _buttons.scss)
+        .settings-split {
+            @include hud.quiet-pill;
+
+            .settings-toggle {
+                flex: 1;
+                justify-content: center;
+                gap: 6px;
+            }
+
+            .sound-chevron {
+                margin-left: 2px;
+            }
+
+            .sound-chevron {
+                transition: transform 0.2s ease;
+            }
+        }
+
+        // Sound's pill, widened to match Settings', keeps its label centred in the wider segment
+        .sound-split .sound-mute-toggle {
+            flex: 1;
+            justify-content: center;
+        }
+
+        .settings-menu.open .settings-toggle {
+            background: rgba(v.$color-primary, 0.2);
+        }
+
+        // labels and controls in columns, one setting under the other
+        .pause-settings {
+            position: absolute;
+            top: calc(100% + 14px); // clear of the subtitle beside the pill
+            right: 0;
+            z-index: 50;
             display: grid;
             grid-template-columns: auto auto;
             align-items: center;
-            gap: 6px 10px;
+            gap: 10px 12px;
+            padding: 12px 14px;
+            white-space: nowrap;
+            // solid: the stats under it must not show through
+            background: linear-gradient(180deg, rgb(6, 12, 20), rgb(10, 18, 28));
+            border-radius: v.$border-radius-lg;
+            border: 1px solid rgba(v.$color-primary, 0.45);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+            opacity: 0;
+            visibility: hidden;
+            transform: translateY(-6px);
+            transform-origin: top right;
+            transition: opacity 0.15s ease, transform 0.15s ease, visibility 0s linear 0.15s;
 
             .setting-row {
                 display: contents;
@@ -160,7 +211,32 @@
             .setting-label {
                 justify-self: end;
             }
+
+            // a control is never squeezed below its own width (one that clips its overflow shrank to a sliver once:
+            // an upright tablet showed "OFF" and "AUTO" cut to 30 px)
+            .seg-control {
+                min-width: max-content;
+            }
         }
+
+        .settings-menu.open .pause-settings {
+            opacity: 1;
+            visibility: visible;
+            transform: none;
+            transition: opacity 0.15s ease, transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+    }
+
+    // Both dropdowns here open downward, so their chevrons point down while closed and up while open
+    // (the start screen's Sound opens upward and keeps the opposite)
+    .sound-menu-pause .sound-chevron,
+    .settings-menu .sound-chevron {
+        transform: rotate(180deg);
+    }
+
+    .sound-menu-pause.open .sound-chevron,
+    .settings-menu.open .sound-chevron {
+        transform: none;
     }
 
     // at the top, the Sound popover opens downward

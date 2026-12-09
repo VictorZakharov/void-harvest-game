@@ -271,6 +271,61 @@ export class UIManager {
     }, true);
 
     this.closeSoundMenus = closeAll;
+    this.setupPauseSettingsMenu();
+  }
+
+  // The pause menu's settings (FPS counter, quality, performance) sit behind a Settings pill across the title from
+  // Sound, which opens them as a dropdown. The two pills are matched in width each time the menu shows.
+  setupPauseSettingsMenu() {
+    const menu = document.querySelector('#pause-modal .settings-menu');
+    if (!menu) return;
+    const toggles = [...menu.querySelectorAll('.settings-toggle')];
+    const setOpen = (open) => {
+      menu.classList.toggle('open', open);
+      toggles.forEach(t => t.setAttribute('aria-expanded', String(open)));
+    };
+    toggles.forEach(t => t.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (this.closeSoundMenus) this.closeSoundMenus();
+      setOpen(!menu.classList.contains('open'));
+    }));
+    document.addEventListener('pointerdown', (e) => {
+      if (!e.target.closest || !e.target.closest('#pause-modal .settings-menu')) setOpen(false);
+    });
+    // Esc closes the dropdown first, not the menu
+    window.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !menu.classList.contains('open')) return;
+      setOpen(false);
+      e.stopImmediatePropagation();
+      e.preventDefault();
+    }, true);
+    window.addEventListener('resize', () => this.matchPausePills());
+    // a pill's content can still change width (fonts arriving, the menu's zoom settling): match again,
+    // a frame later so the observer never loops
+    if (window.ResizeObserver) {
+      let queued = false;
+      const again = new ResizeObserver(() => {
+        if (queued) return;
+        queued = true;
+        requestAnimationFrame(() => { queued = false; this.matchPausePills(); });
+      });
+      menu.querySelectorAll('.settings-split .btn').forEach(b => again.observe(b));
+      document.querySelectorAll('#pause-modal .sound-split .btn').forEach(b => again.observe(b));
+    }
+    this.closePauseSettings = () => setOpen(false);
+  }
+
+  /** The Settings pill matches the Sound pill across the title (one style, so one height): both take the wider's width. */
+  matchPausePills() {
+    const header = document.querySelector('#pause-modal .pause-header');
+    const modal = this.dom.pauseModal;
+    if (!header || !modal || modal.classList.contains('hidden')) return;
+    const pills = [header.querySelector('.sound-split'), header.querySelector('.settings-split')].filter(Boolean);
+    if (pills.length !== 2) return;
+    pills.forEach(p => { p.style.minWidth = ''; });
+    // the computed width: fractional, in the same box min-width sets, and untouched by the menu's tilt
+    const w = Math.max(...pills.map(p => parseFloat(getComputedStyle(p).width)));
+    pills.forEach(p => { p.style.minWidth = `${w}px`; });
   }
 
   updateSoundButtons() {
@@ -706,13 +761,16 @@ export class UIManager {
     // Keep the death banner from floating over the pause menu
     if (this.dom.gameoverBanner) this.dom.gameoverBanner.style.visibility = 'hidden';
     showPauseScreen(this.game, this.dom);
+    this.matchPausePills();
   }
 
   hidePauseScreen() {
+    if (this.closePauseSettings) this.closePauseSettings();
     this.dom.hide(this.dom.pauseModal);
   }
 
   resumeGame() {
+    if (this.closePauseSettings) this.closePauseSettings();
     if (this.dom.gameoverBanner) this.dom.gameoverBanner.style.visibility = '';
     resumeGame(this.game, this.dom);
   }
