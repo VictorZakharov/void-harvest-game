@@ -51,6 +51,7 @@ import { DownedLevelUpDustSystem } from './systems/DownedLevelUpDustSystem.js';
 import { GameSessionManager } from './GameSessionManager.js';
 import { RunLoading } from './ui/RunLoading.js';
 import { warmStatusMessage } from './ShaderWarmup.js';
+import { SpotProfiler } from './ui/SpotProfiler.js';
 import { GpuTimer } from './ui/GpuTimer.js';
 import { TouchControls } from './ui/TouchControls.js';
 import { ScreenFit } from './ui/ScreenFit.js';
@@ -111,6 +112,7 @@ export class Game {
     // Initialize Managers
     this.rendering = new RenderingManager(this.canvas, CANVAS_WIDTH, CANVAS_HEIGHT);
     if (this.ui && this.ui.setupQualitySetting) this.ui.setupQualitySetting();
+    this.spotProfiler = new SpotProfiler(this); // the pause menu's Profile this spot
     this.scene = this.rendering.scene; // Helper reference
 
     this.lighting = new LightingManager(this.scene, this.rendering.quality);
@@ -345,6 +347,7 @@ export class Game {
     // Auto render quality: frames that stay slow, in the menu or a run, choose Low (js/Quality.js); a hitch moves
     // no median, and the shader warm-up's frames don't count
     if (!this.warmingShaders && !document.hidden && dt < 1000 && this.rendering && this.rendering.qualityAuto
+      && !(this.spotProfiler && this.spotProfiler.active)
       && this.rendering.quality !== 'low') {
       if (!this.slowWatch) this.slowWatch = new SlowWatch();
       if (this.slowWatch.frame(dt)) this.rendering.lowerQualityNow();
@@ -371,6 +374,8 @@ export class Game {
       if (made && this.state !== 'start' && !this.warmingShaders) this.lateShaders = (this.lateShaders || 0) + made;
       this.ui.fpsCounter.work(t1 && t2 ? t2 - t1 : 0, t2 && t3 ? t3 - t2 : 0, made);
     }
+    // Profile this spot: each frame's interval and the game's own work in it
+    if (this.spotProfiler && this.spotProfiler.active && t3) this.spotProfiler.frame(now, dt, t3 - (t1 || t2));
 
     // Accumulate stats if playing (ignore paused frames for stats usually, but here we capture everything)
     if (t1 && t3) {

@@ -67,6 +67,7 @@ js/
 │   ├── ChatPanel.js         - Online co-op chat on the page (its lines: net/chat.js)
 │   ├── ColorPicker.js       - Player colour picker: preset swatches plus a custom colour
 │   ├── FpsCounter.js        - The frame-rate overlay (Off / Mini / Full, set in the pause menu)
+│   ├── SpotProfiler.js      - The pause menu's Profile this spot: takes each part of the frame out in turn (no shader compiled), its card and report
 │   ├── GpuTimer.js          - The GPU's time a frame for the FPS overlay (WebGL timer query; n/a where missing)
 │   ├── MinimapSystem.js     - The minimap: a radar face (grid, props, pools), players, enemies
 │   ├── PlayerOverheadUI.js  - The thin health bar over each player, drawn into a texture
@@ -108,6 +109,7 @@ js/
 ├── PostChain.js             - The post chain: bloom levels, then one pass that adds them, vignettes, tone maps
 ├── Quality.js               - Render quality High/Low: the pause menu's Auto/High/Low; Auto turns Low on slow frames (ratio 1, Lambert ground, no bloom, hard shadows)
 ├── framePace.js             - The world's step a frame: a late frame moves it at most twice the mean frame, never a dash
+├── spotProfile.js           - Profile this spot's measuring: the steps, each step's frame median, each part judged against the whole frame either side, the report
 ├── RenderingManager.js      - Encapsulates Three.js scene/camera setup
 ├── skills.js                - Skill definitions, descriptions, and effects
 ├── skillOffer.js            - Which skills a level-up offers (slot 1 levels up an owned skill, also on reroll); unit-tested
