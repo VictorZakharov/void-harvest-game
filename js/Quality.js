@@ -10,9 +10,9 @@
 // Auto is measured, never guessed from the device: it boots High, and frames that stay slow (SlowWatch below, in
 // the menu or a run) choose Low, remembered for this browser's later visits. High and Low are the player's and
 // never change by themselves.
-// A switch changes what costs no new shader program at once (the pixel ratio, the bloom); the ground and the
-// shadows, which are in every program, change at the next run's start, behind its loading screen and before its
-// shader warm-up.
+// A switch changes all of it at once. The pixel ratio and the bloom need no new shader program; the ground and the
+// shadows are in every program, so mid-run they change behind the loading screen while the run holds still
+// (game.applyQualityNow), and in the menu at the next run's start, before its shader warm-up.
 //   ?quality=low|high   forces it for this load (tests)
 
 /** Auto's finding: 'low' once this browser's frames stayed slow. */

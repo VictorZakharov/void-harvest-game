@@ -227,6 +227,7 @@ export class UIManager {
       value: rendering.qualitySetting,
       onChange: (setting) => {
         rendering.setQualitySetting(setting);
+        this.game.applyQualityNow(); // the ground and shadows too, behind the loading screen
         this.game.slowWatch = null; // Auto measures afresh
       }
     });

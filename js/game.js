@@ -50,7 +50,7 @@ import { SkillCardEffectSystem } from './systems/SkillCardEffectSystem.js';
 import { DownedLevelUpDustSystem } from './systems/DownedLevelUpDustSystem.js';
 import { GameSessionManager } from './GameSessionManager.js';
 import { RunLoading } from './ui/RunLoading.js';
-import { warmStatusMessage } from './ShaderWarmup.js';
+import { warmStatusMessage, warmUpShaders } from './ShaderWarmup.js';
 import { GpuTimer } from './ui/GpuTimer.js';
 import { TouchControls } from './ui/TouchControls.js';
 import { ScreenFit } from './ui/ScreenFit.js';
@@ -337,7 +337,7 @@ export class Game {
     let t1, t2, t3;
 
     // (a phone held upright mid-run: js/ui/TouchControls.js holdForTurn, off line only)
-    if (this.state === 'playing' && !(this.turnHold && !this.net)) {
+    if (this.state === 'playing' && !(this.turnHold && !this.net) && !this.qualityHold) {
       t1 = performance.now();
       this.update(step);
       t2 = performance.now();
@@ -347,7 +347,7 @@ export class Game {
     if (!this.warmingShaders && !document.hidden && dt < 1000 && this.rendering && this.rendering.qualityAuto
       && this.rendering.quality !== 'low') {
       if (!this.slowWatch) this.slowWatch = new SlowWatch();
-      if (this.slowWatch.frame(dt)) this.rendering.lowerQualityNow();
+      if (this.slowWatch.frame(dt)) { this.rendering.lowerQualityNow(); this.applyQualityNow(); }
     }
 
     const gl = this.rendering && this.rendering.renderer;
@@ -644,6 +644,26 @@ export class Game {
   }
 
 
+
+  /**
+   * The render quality changed mid-run (Auto found the frames slow, or the pause menu's Quality): all of it now,
+   * the ground, the shadows and the direct draw too, not at the next run. Every program changes, so off line the
+   * run holds still behind the loading screen while they compile; online the world goes on, so they compile as
+   * they are first drawn (a hitch, once). A tablet Auto turned Low mid-run kept High's ground and shadows and
+   * played at 15 fps, where a run started on Low held 68.
+   */
+  applyQualityNow() {
+    const r = this.rendering;
+    if (!r || !r.applyShading || r.shading === r.quality) return;
+    if (!['playing', 'paused', 'frozen'].includes(this.state) || this.warmingShaders) return; // at the next run's start
+    r.applyShading(this);
+    if (this.net) return;
+    this.qualityHold = true;
+    this.shaderWarmup = warmUpShaders(this).finally(() => {
+      this.qualityHold = false;
+      this.lastTime = performance.now(); // the hold's time is not the world's
+    });
+  }
 
   /**
    * Renders the 3D scene, updating fog, camera, and all visible meshes.
