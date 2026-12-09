@@ -30,6 +30,7 @@ const { values, positionals } = parseArgs({
         parts: { type: 'string' },
         debug: { type: 'boolean', default: false },
         screen: { type: 'string' },
+        quality: { type: 'string' },
         canary: { type: 'boolean', default: false },
         ab: { type: 'boolean', default: false },
         dump: { type: 'boolean', default: false },
@@ -85,16 +86,19 @@ try {
     const tree = values['no-build'] ? { name: 'this', dir: join(OUT, 'build-tree') } : buildTree(log);
     sides.push(tree);
     if (values.ab) sides.push(buildMain(log));
-    for (const s of sides) { const srv = await serve(s.dir); servers.push(srv); s.url = srv.url; }
+    // --quality low|high: the game's render quality (js/Quality.js) forced, as ?quality= does; unset, the game picks
+    const quality = values.quality === 'low' || values.quality === 'high' ? values.quality : null;
+    if (values.quality && !quality) throw new Error(`--quality ${values.quality}: low or high`);
+    for (const s of sides) { const srv = await serve(s.dir); servers.push(srv); s.url = srv.url + (quality ? `?quality=${quality}` : ''); }
     browser = await launch();
     const pages = [];
     for (const s of sides) {
         const p = await openGame(browser, s.url, opts.screen);
         pages.push(p);
-        log(`${s.name}: booted on ${p.gpu} at ${opts.screen.width}x${opts.screen.height}@${opts.screen.ratio} (window ${p.drawn.css}, canvas ${p.drawn.w}x${p.drawn.h}, scene target ${p.drawn.tw}x${p.drawn.th})`);
+        log(`${s.name}: ${quality || 'game-picked'} quality, booted on ${p.gpu} at ${opts.screen.width}x${opts.screen.height}@${opts.screen.ratio} (window ${p.drawn.css}, canvas ${p.drawn.w}x${p.drawn.h}, scene target ${p.drawn.tw}x${p.drawn.th})`);
         // the game's box stops at 2400x1600 css px ($game-max-width/height) and its ratio at 2: a screen past them
         // draws no more pixels (a "16x" run at 7680x4320 was 4800x3200)
-        const r = Math.min(opts.screen.ratio, 2);
+        const r = quality === 'low' ? 1 : Math.min(opts.screen.ratio, 2); // Low draws the scene at ratio 1
         const wantW = Math.round(Math.min(opts.screen.width, 2400) * r);
         if (Math.abs(p.drawn.tw - wantW) > 2) sizeProblems.push(`${s.name}: the scene is drawn at ${p.drawn.tw}x${p.drawn.th}, expected ${wantW} wide for ${opts.screen.width}x${opts.screen.height}@${opts.screen.ratio}`);
         else if (wantW < opts.screen.width * opts.screen.ratio) log(`  (the game's box caps the drawn size: ${p.drawn.tw}x${p.drawn.th} = ${(p.drawn.tw * p.drawn.th / 1e6).toFixed(1)} Mpx)`);

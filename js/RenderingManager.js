@@ -4,6 +4,8 @@ import { groundH } from './world/terrain.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { BloomLevels, FinalPass } from './PostChain.js';
+import { easeShare } from './systems/CameraSystem.js';
+import { pickQuality, sceneRatio, readSetting, QUALITY_KEY, QUALITY_SETTING_KEY } from './Quality.js';
 
 /**
  * Manages the Three.js rendering pipeline, including scene setup,
@@ -48,14 +50,29 @@ export class RenderingManager {
         // no antialias: the scene is drawn into the composer's own target (one sample a pixel), and the canvas only
         // takes the final pass's full-screen quad, whose edges are the screen's: 4 samples bought nothing
         this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false });
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        // High or Low (js/Quality.js), chosen before anything compiles: the shadow type and the ground's
+        // material are in every program
+        this.forced = readQuery();
+        this.qualitySetting = readSetting(readStored(QUALITY_SETTING_KEY));
+        this.quality = pickQuality({ query: this.forced, setting: this.qualitySetting, saved: readStored(QUALITY_KEY) });
+        this.qualityWhy = this.forced ? 'address' : this.qualitySetting !== 'auto' ? 'set'
+            : (this.quality === 'low' ? 'auto, slow before' : 'auto');
+        /** The quality the ground, the shadows and the drawing path are built for: they follow `quality` at a run's
+         * start (applyShading). */
+        this.shading = this.quality;
+        /** Low draws the scene straight to the screen, three's tone mapping in each material: no offscreen
+         * half-float image and no full-screen pass after it (memory traffic a phone's GPU pays for every frame). */
+        this.direct = this.shading === 'low';
+        this.renderer.setPixelRatio(sceneRatio(this.quality, window.devicePixelRatio));
         this.renderer.setSize(this.canvas.clientWidth, this.canvas.clientHeight, false);
         // Checking each new shader program for errors (getProgramInfoLog) waits
         // for the driver to finish it: a frame stall per program. Dev builds only.
         /* global __DEV__ */
         this.renderer.debug.checkShaderErrors = typeof __DEV__ === 'undefined' || __DEV__;
         this.renderer.shadowMap.enabled = true;
-        this.renderer.shadowMap.type = THREE.PCFShadowMap; // (three r182 turns PCFSoft into this anyway, with a warning; its blur is each light's shadow.radius)
+        this.renderer.shadowMap.type = this.quality === 'low'
+            ? THREE.BasicShadowMap // Low: one tap a pixel
+            : THREE.PCFShadowMap; // (three r182 turns PCFSoft into this anyway, with a warning; its blur is each light's shadow.radius)
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
         this.renderer.toneMappingExposure = 1.15;
 
@@ -74,7 +91,7 @@ export class RenderingManager {
         const height = this.canvas.clientHeight;
 
         this.composer = new EffectComposer(this.renderer);
-        this.composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        this.composer.setPixelRatio(sceneRatio(this.quality, window.devicePixelRatio));
         this.composer.setSize(width, height);
 
         this.composer.addPass(new RenderPass(this.scene, this.camera3D));
@@ -86,11 +103,86 @@ export class RenderingManager {
             0.85    // threshold: only genuinely bright pixels bloom
         );
         this.composer.addPass(this.bloomPass);
+        this.bloomPass.enabled = this.quality !== 'low';
 
         this.finalPass = new FinalPass(this.renderer, this.bloomPass);
         this.composer.addPass(this.finalPass);
         // Their programs compile in the background now, not on the first run's first frame
         warmPostProcessing(this);
+    }
+
+    /** Auto is on: frames are watched (game.js), and slow ones choose Low. */
+    get qualityAuto() {
+        return !this.forced && this.qualitySetting === 'auto';
+    }
+
+    /**
+     * Draw at `quality` from now: the pixel ratio and the bloom change at once (no new program); the ground and
+     * the shadows at the next run's start (applyShading).
+     */
+    setQuality(quality, why) {
+        this.qualityWhy = why;
+        if (quality === this.quality) return;
+        this.quality = quality;
+        const r = sceneRatio(quality, window.devicePixelRatio);
+        this.renderer.setPixelRatio(r);
+        this.composer.setPixelRatio(r);
+        if (this.bloomPass) this.bloomPass.enabled = quality !== 'low';
+        this.onResize();
+    }
+
+    /** Auto: frames stayed slow (js/Quality.js SlowWatch). Low from now, remembered for this browser. */
+    lowerQualityNow() {
+        if (!this.qualityAuto || this.quality === 'low') return;
+        try { localStorage.setItem(QUALITY_KEY, 'low'); } catch { /* storage off: this load only */ }
+        this.setQuality('low', 'auto, slow');
+    }
+
+    /**
+     * The pause menu's Render quality: 'auto' | 'high' | 'low', kept in this browser. Auto goes back to what it
+     * found before (Low if frames were slow here); High and Low are the player's and stay.
+     */
+    setQualitySetting(setting) {
+        this.qualitySetting = readSetting(setting);
+        try { localStorage.setItem(QUALITY_SETTING_KEY, this.qualitySetting); } catch { /* storage off: this load only */ }
+        if (this.forced) return; // ?quality= holds this load
+        const q = pickQuality({ setting: this.qualitySetting, saved: readStored(QUALITY_KEY) });
+        this.setQuality(q, this.qualitySetting === 'auto' ? (q === 'low' ? 'auto, slow before' : 'auto') : 'set');
+    }
+
+    /**
+     * The ground and the shadows for the quality chosen, at a run's start before its shader warm-up
+     * (GameSessionManager.start): every program changes, so it never happens mid-run. Low's ground is Lambert
+     * with its colour map, High's Standard (the biome's maps are set after this); Low's shadows one tap on
+     * half-size maps.
+     */
+    applyShading(game) {
+        // Low: the hero's own light casts no shadow (the cursor's does), one shadow pass over the scene fewer
+        if (this.shading === 'low' || this.quality === 'low') {
+            for (const p of game.players || []) {
+                if (p.netRemote) continue; // a partner's light never casts here (NetSession)
+                if (p.visuals && p.visuals.spotLight) p.visuals.spotLight.castShadow = this.quality !== 'low';
+            }
+        }
+        if (this.shading === this.quality) return;
+        this.shading = this.quality;
+        const low = this.quality === 'low';
+        this.direct = low; // the warm-up after this compiles for the screen
+        const old = game.groundMaterial;
+        if (old && game.groundMesh) {
+            game.groundMaterial = low
+                ? new THREE.MeshLambertMaterial({ color: 0x224422 })
+                : new THREE.MeshStandardMaterial({ color: 0x224422, roughness: 0.8, metalness: 0.1 });
+            game.groundMesh.material = game.groundMaterial;
+            old.dispose();
+        }
+        this.renderer.shadowMap.type = low ? THREE.BasicShadowMap : THREE.PCFShadowMap;
+        if (game.lighting) game.lighting.setShadowMaps(this.quality);
+        // the shadow type is in every lit program
+        this.scene.traverse((o) => {
+            const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+            for (const m of mats) m.needsUpdate = true;
+        });
     }
 
     /**
@@ -155,7 +247,7 @@ export class RenderingManager {
      * @param {number} targetZ - The target center Z (Y in 2D).
      * @param {Object} input - The input handler.
      */
-    updateCamera(targetX, targetZ, input) {
+    updateCamera(targetX, targetZ, input, dt) {
         if (!input) return;
 
         // Handle Camera Rotation
@@ -182,7 +274,7 @@ export class RenderingManager {
 
         // over the ground's height there (the plains' swells), eased so the camera never bobs
         const gy = groundH(targetX, targetZ);
-        this._camGy = this._camGy === undefined ? gy : this._camGy + (gy - this._camGy) * 0.08;
+        this._camGy = this._camGy === undefined ? gy : this._camGy + (gy - this._camGy) * easeShare(0.08, dt);
         const hRadius = this.camDist * Math.cos(this.camPitch);
         const camY = this.camDist * Math.sin(this.camPitch) + this._camGy;
         const camX = targetX + hRadius * Math.sin(this.camYaw);
@@ -224,6 +316,24 @@ export class RenderingManager {
      * Renders the current frame through the post-processing chain.
      */
     render() {
-        this.composer.render();
+        if (this.direct) {
+            this.renderer.setRenderTarget(null);
+            this.renderer.render(this.scene, this.camera3D);
+        } else {
+            this.composer.render();
+        }
     }
+}
+
+/** ?quality=low|high, or null. */
+function readQuery() {
+    try {
+        const q = new URLSearchParams(window.location.search).get('quality');
+        return q === 'low' || q === 'high' ? q : null;
+    } catch { return null; }
+}
+
+/** A value kept in this browser, or null. */
+function readStored(key) {
+    try { return localStorage.getItem(key); } catch { return null; }
 }

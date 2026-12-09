@@ -134,7 +134,9 @@ ESC (or the pause button on touch) pauses the game and shows your run's stats an
 - **Main Menu:** return to the start screen (the run is lost)
 - **Fullscreen**
 - **Resume (Esc)**
-- **FPS counter:** Off, Mini or Full
+- **FPS counter:** Off, Mini or Full (Full's Canvas row says the render quality: High or Low)
+- **Quality:** Auto, High or Low, kept in this browser across visits. **Low** draws the world at fewer pixels (the HUD stays sharp), with plainer ground, harder shadows (the light's alone, not the hero's), no glow and no vignette. **Auto** (the default) starts High and turns Low when frames stay under 30 fps for a few seconds, and remembers that for this browser; **High** and **Low** stay as picked. The resolution and glow change at once, the ground and shadows at the next run's start. `?quality=high` or `?quality=low` in the address forces one for that visit.
+- **A frame that comes late** (the device stalls for a moment) moves the game on by at most two usual frames' time, so the hero never jumps ahead out of your control; the game slows for that moment instead (solo and local 2P; online co-op keeps real time).
 - The sound settings
 
 ### Quick Freeze (Spacebar)

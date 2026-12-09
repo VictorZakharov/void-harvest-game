@@ -179,7 +179,7 @@ export class UIManager {
           late: game.lateShaders || 0,
           geo: info.memory.geometries,
           tex: info.memory.textures,
-          canvas: `${gl.drawingBufferWidth}×${gl.drawingBufferHeight} @${r.getPixelRatio().toFixed(2)}`,
+          canvas: `${gl.drawingBufferWidth}×${gl.drawingBufferHeight} @${r.getPixelRatio().toFixed(2)} · ${game.rendering.quality === 'low' ? 'Low' : 'High'} (${game.rendering.qualityWhy})`,
           ents: `${count(game.enemies)} / ${count(game.bulletManager?.bullets)} / ${count(game.particleManager?.particles)}`,
           gpuName: `WebGL 2 · ${this.gpuName}`
         };
@@ -196,7 +196,8 @@ export class UIManager {
             + ` | draw calls ${draws.calls} | triangles ${draws.tris}`);
           lines.push(`Shader programs ${info.programs?.length ?? '?'} (compiled mid-run ${game.lateShaders || 0})`
             + ` | geometries ${info.memory.geometries} | textures ${info.memory.textures}`);
-          lines.push(`Canvas ${gl.drawingBufferWidth}x${gl.drawingBufferHeight} | pixel ratio ${r.getPixelRatio()} | GPU ${gpu}`);
+          lines.push(`Canvas ${gl.drawingBufferWidth}x${gl.drawingBufferHeight} | pixel ratio ${r.getPixelRatio()} | GPU ${gpu}`
+            + ` | quality ${game.rendering.quality} (${game.rendering.qualityWhy})`);
         }
         lines.push(`State ${game.state} | biome ${game.currentBiome?.name ?? '-'} | wave ${game.wave ?? '-'}`
           + ` | players ${count(game.players)} | online ${game.net ? 'yes' : 'no'} | speed ${game.timeScale ?? '-'}`);
@@ -213,6 +214,20 @@ export class UIManager {
         this.fpsCounter.setSize(size);
         this.game.metaProgress.fpsCounter = this.fpsCounter.size;
         this.game.saveMetaProgress();
+      }
+    });
+  }
+
+  // The pause menu's Render quality (js/Quality.js): Auto | High | Low, kept in this browser by the renderer,
+  // which is made after the UI (game.js calls this once it is)
+  setupQualitySetting() {
+    const rendering = this.game.rendering;
+    if (!rendering || this.qualitySeg) return;
+    this.qualitySeg = new SegmentedControl(document.getElementById('render-quality'), {
+      value: rendering.qualitySetting,
+      onChange: (setting) => {
+        rendering.setQualitySetting(setting);
+        this.game.slowWatch = null; // Auto measures afresh
       }
     });
   }

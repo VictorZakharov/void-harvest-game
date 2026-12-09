@@ -106,6 +106,8 @@ js/
 ├── particles.js             - Individual particle logic and visuals
 ├── PersistenceManager.js    - Clean interface for save/load operations
 ├── PostChain.js             - The post chain: bloom levels, then one pass that adds them, vignettes, tone maps
+├── Quality.js               - Render quality High/Low: the pause menu's Auto/High/Low; Auto turns Low on slow frames (ratio 1, Lambert ground, no bloom, hard shadows)
+├── framePace.js             - The world's step a frame: a late frame moves it at most twice the mean frame, never a dash
 ├── RenderingManager.js      - Encapsulates Three.js scene/camera setup
 ├── skills.js                - Skill definitions, descriptions, and effects
 ├── skillOffer.js            - Which skills a level-up offers (slot 1 levels up an owned skill, also on reroll); unit-tested

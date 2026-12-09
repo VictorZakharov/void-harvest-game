@@ -1,3 +1,15 @@
+/** A tick at the game's 144 Hz baseline (ms), as game.update's TARGET_DT. */
+const TICK_MS = 1000 / 144;
+
+/**
+ * The share of a gap an ease closes in `dt` ms when it closes `perTick` of it each 1/144 s tick: the same
+ * motion at any frame rate. dt is held to 0-100 ms (a hidden tab's return is not one long ease).
+ */
+export function easeShare(perTick, dt) {
+    const ticks = Math.min(Math.max(Number.isFinite(dt) ? dt : TICK_MS, 0), 100) / TICK_MS;
+    return 1 - Math.pow(1 - perTick, ticks);
+}
+
 export class CameraSystem {
     constructor(renderingManager, inputHandler) {
         this.rendering = renderingManager;
@@ -41,13 +53,16 @@ export class CameraSystem {
             this._initialized = true;
         }
 
-        // 3. Apply LERP Smoothing
-        const lerpFactor = 0.1;
-        this._smoothCamX += (camX - this._smoothCamX) * lerpFactor;
-        this._smoothCamZ += (camZ - this._smoothCamZ) * lerpFactor;
+        // 3. Ease after them by time, not by frame: 10% of the gap a 1/144 s tick, as many ticks as the frame
+        // lasted. A fixed share a frame left the camera further behind on a long frame than on a short one, so
+        // at an uneven frame rate (a tablet's 39 fps mixing one- and two-refresh frames) the hero jumped about
+        // the screen; this way the camera trails a moving hero by the same distance at any frame rate.
+        const k = easeShare(0.1, dt);
+        this._smoothCamX += (camX - this._smoothCamX) * k;
+        this._smoothCamZ += (camZ - this._smoothCamZ) * k;
 
         // 4. Update Rendering Manager
-        this.rendering.updateCamera(this._smoothCamX, this._smoothCamZ, this.input);
+        this.rendering.updateCamera(this._smoothCamX, this._smoothCamZ, this.input, dt);
 
         // 5. Apply Shake
         if (this.shake > 0) {

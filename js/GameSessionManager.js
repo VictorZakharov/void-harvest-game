@@ -66,6 +66,8 @@ export class GameSessionManager {
             game.customMaxEnemies
         );
 
+        // the render quality changed since the last run: its ground and shadows now, before the warm-up (js/Quality.js)
+        if (game.rendering && game.rendering.applyShading) game.rendering.applyShading(game);
         this.applyBiomeVisuals();
         this.buildObstacles();
         // The loading screen's backdrop: this biome's ground, its name, a tip
@@ -108,7 +110,7 @@ export class GameSessionManager {
             // Initial Input State
             game.lastQ = false;
             // From the next frame: run in the click, the run's first frame made it ~13 ms longer
-            requestAnimationFrame(() => game.gameLoop());
+            requestAnimationFrame((t) => game.gameLoop(t));
         }
     }
 
@@ -341,12 +343,14 @@ export class GameSessionManager {
             if (game.rendering && game.rendering.renderer) setGroundAnisotropy(maps, game.rendering.renderer);
 
             game.groundMaterial.map = maps.map;
-            game.groundMaterial.normalMap = maps.normalMap;
-            game.groundMaterial.normalScale = new THREE.Vector2(0.8, 0.8);
-            game.groundMaterial.roughnessMap = maps.roughnessMap;
             game.groundMaterial.color.setHex(0xffffff);
-            game.groundMaterial.roughness = 1.0;
-            game.groundMaterial.metalness = 0.0;
+            if (game.groundMaterial.isMeshStandardMaterial) { // Low quality's Lambert takes the colour map only
+                game.groundMaterial.normalMap = maps.normalMap;
+                game.groundMaterial.normalScale = new THREE.Vector2(0.8, 0.8);
+                game.groundMaterial.roughnessMap = maps.roughnessMap;
+                game.groundMaterial.roughness = 1.0;
+                game.groundMaterial.metalness = 0.0;
+            }
             game.groundMaterial.needsUpdate = true;
         }
         if (game.scene && game.scene.fog) {

@@ -1,4 +1,6 @@
 // ==================== GAME CLASS ====================
+import { SlowWatch } from './Quality.js';
+import { FramePace } from './framePace.js';
 import { LATE_MS as LATE_FRAME_MS } from './net/steadySteps.js';
 import { lightSources } from './visibility.js';
 import {
@@ -108,9 +110,10 @@ export class Game {
 
     // Initialize Managers
     this.rendering = new RenderingManager(this.canvas, CANVAS_WIDTH, CANVAS_HEIGHT);
+    if (this.ui && this.ui.setupQualitySetting) this.ui.setupQualitySetting();
     this.scene = this.rendering.scene; // Helper reference
 
-    this.lighting = new LightingManager(this.scene);
+    this.lighting = new LightingManager(this.scene, this.rendering.quality);
     // Initialize Instanced Renderer
     // Capacity 15000 to handle high spawn rate stress tests without buffer overflow
     this.spatialHash = new SpatialHash(150); // Cell size approx max enemy size + speed buffer
@@ -163,11 +166,15 @@ export class Game {
     // Create Ground
     // (segments so the plains' swells can shape it: js/world/terrain.js, applyTerrain)
     const groundGeo = groundGeometry(); // a grid where the swells reach, flat quads round it (js/world/GroundMesh.js)
-    this.groundMaterial = new THREE.MeshStandardMaterial({
-      color: 0x224422,
-      roughness: 0.8,
-      metalness: 0.1
-    });
+    // Low quality (js/Quality.js): Lambert, its colour map only. The ground's pixels lit by every light were
+    // half of a GPU-bound frame with the PBR maps
+    this.groundMaterial = this.rendering.quality === 'low'
+      ? new THREE.MeshLambertMaterial({ color: 0x224422 })
+      : new THREE.MeshStandardMaterial({
+        color: 0x224422,
+        roughness: 0.8,
+        metalness: 0.1
+      });
     const ground = new THREE.Mesh(groundGeo, this.groundMaterial);
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
@@ -285,10 +292,21 @@ export class Game {
     }, 0));
   }
 
-  gameLoop() {
-    const now = performance.now();
-    const dt = now - this.lastTime;
-    this.lastTime = now;
+  /**
+   * One frame. `stamp` is requestAnimationFrame's: the frame's own time, on the screen's refresh. Stepping by it
+   * (not by performance.now() when the callback happens to run) moves the world by exactly the time each frame
+   * stays on screen, so movement looks as smooth at 39 fps as at 144: a frame held for two refreshes moves two
+   * refreshes' worth. Callers without one (the lab, tests) get performance.now().
+   */
+  gameLoop(stamp) {
+    const now = Number.isFinite(stamp) ? stamp : performance.now();
+    // never backwards: lastTime may come from performance.now() (a resume, a run's start), later than the stamp
+    const dt = Math.max(0, now - this.lastTime);
+    this.lastTime = Math.max(now, this.lastTime);
+    // the world's step: a late frame moves it at most twice a usual frame's time, never a dash (js/framePace.js);
+    // online every game keeps real time
+    if (!this.framePace) this.framePace = new FramePace();
+    const step = this.net ? dt : this.framePace.next(dt);
     this.lastFrameAt = now;
 
     audio.update(this, dt);
@@ -321,8 +339,15 @@ export class Game {
     // (a phone held upright mid-run: js/ui/TouchControls.js holdForTurn, off line only)
     if (this.state === 'playing' && !(this.turnHold && !this.net)) {
       t1 = performance.now();
-      this.update(dt);
+      this.update(step);
       t2 = performance.now();
+    }
+    // Auto render quality: frames that stay slow, in the menu or a run, choose Low (js/Quality.js); a hitch moves
+    // no median, and the shader warm-up's frames don't count
+    if (!this.warmingShaders && !document.hidden && dt < 1000 && this.rendering && this.rendering.qualityAuto
+      && this.rendering.quality !== 'low') {
+      if (!this.slowWatch) this.slowWatch = new SlowWatch();
+      if (this.slowWatch.frame(dt)) this.rendering.lowerQualityNow();
     }
 
     const gl = this.rendering && this.rendering.renderer;
@@ -332,7 +357,7 @@ export class Game {
       // over at every render() call, and post-processing makes several)
       if (gl) { gl.info.autoReset = false; gl.info.reset(); }
       if (this.ui && !this.ui.gpuTimer && gl && this.ui.fpsCounter) this.ui.gpuTimer = new GpuTimer(gl.getContext());
-      this.render3D(dt);
+      this.render3D(step);
       t3 = performance.now();
       if (gl) this.frameDraws = { calls: gl.info.render.calls, tris: gl.info.render.triangles };
     }
@@ -354,7 +379,7 @@ export class Game {
       this.perfStats.count++;
     }
 
-    requestAnimationFrame(() => this.gameLoop());
+    requestAnimationFrame((t) => this.gameLoop(t));
   }
 
   /**

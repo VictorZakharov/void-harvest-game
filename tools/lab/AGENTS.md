@@ -4,7 +4,7 @@ Headless measurements and pictures of the game on this machine's real GPU, so fr
 judged without anyone's browser. Modelled on Last Stand's `tools/lab`.
 
 ```
-npm run lab -- perf [--biome neutral,snow,desert] [--enemies 150,300,600] [--wave 35] [--frames 600] [--rounds 2] [--canary] [--ab] [--screen 1920x1080@1] [--skills firerate:3,multishot:3]
+npm run lab -- perf [--biome neutral,snow,desert] [--enemies 150,300,600] [--wave 35] [--frames 600] [--rounds 2] [--canary] [--ab] [--screen 1920x1080@1] [--skills firerate:3,multishot:3] [--quality low|high]
 npm run lab -- look [--biome ...] [--only overview,props,edge,cut,shadow,slopes] [--canary]
 npm run lab -- parts [--biome neutral] [--scene stand,walk,horde600] [--rounds 3] [--parts a,b] [--canary] [--list] [--debug]
 npm run lab -- figures [--only front,walk,back,kneel,downed,death,game,icons] [--screen 1600x900@1]
@@ -19,6 +19,8 @@ command exits 1.
 - **Never measure in the desktop app's browser pane or the owner's browser.** The pane can't be muted, and
   anything else running on the machine (other agents, the owner's games) moves timings. The lab runs its
   own headless Edge (`LAB_BROWSER` to choose another), muted, below normal priority.
+- **Render quality** (`js/Quality.js`): every command takes `--quality low|high` (as `?quality=`); unset, the page's
+  setting (Auto, a fresh profile: High). Low draws the scene at ratio 1, so the drawn-size check expects that.
 - **A real GPU only.** The lab boots ANGLE on D3D11 and refuses SwiftShader or any software renderer.
 - **The lab owns the clock.** `requestAnimationFrame` is stubbed and `performance.now` is fixed; each frame
   is `game.gameLoop()` stepped by 1/144 s and timed whole, the GPU waited out by a 1-pixel `readPixels`, the

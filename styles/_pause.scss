@@ -145,8 +145,21 @@
             justify-self: start;
         }
 
-        .setting-row {
+        // the FPS counter and the render quality, one under the other, labels and controls in columns
+        .pause-settings {
             justify-self: end;
+            display: grid;
+            grid-template-columns: auto auto;
+            align-items: center;
+            gap: 6px 10px;
+
+            .setting-row {
+                display: contents;
+            }
+
+            .setting-label {
+                justify-self: end;
+            }
         }
     }
 
