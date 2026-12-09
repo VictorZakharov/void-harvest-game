@@ -69,7 +69,7 @@ What Cassette's frame needs from the build, and where the build provides it:
    npm run build:cassette
    Compress-Archive -Path dist-cassette\* -DestinationPath void-harvest-cassette.zip -Force
    ```
-   The zip must have `index.html` and `cassette.json` at its root (zip the folder's contents, not the folder). Source maps can be left out to save space.
+   The zip must have `index.html` and `cassette.json` at its root (zip the folder's contents, not the folder). Source maps can be left out to save space. Run it in PowerShell 7 (`pwsh`), not Windows PowerShell 5 (`powershell`): 5 writes backslashes into the entries' paths and the upload is refused with `unsafe_path`.
 
 2. **Pair and get a token.** Pair an agent link from your Cassette developer dashboard, then exchange it for an API token (`POST /v1/auth/token`). Keep the token out of the repo.
 
