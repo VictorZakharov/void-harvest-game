@@ -57,8 +57,8 @@ export class RenderingManager {
         this.quality = pickQuality({ query: this.forced, setting: this.qualitySetting, saved: readStored(QUALITY_KEY) });
         this.qualityWhy = this.forced ? 'address' : this.qualitySetting !== 'auto' ? 'set'
             : (this.quality === 'low' ? 'auto, slow before' : 'auto');
-        /** The quality the ground, the shadows and the drawing path are built for: they follow `quality` at a run's
-         * start (applyShading). */
+        /** The quality the ground, the shadows and the drawing path are built for: they follow `quality` in
+         * applyShading (mid-run at once, game.applyQualityNow; else at a run's start). */
         this.shading = this.quality;
         /** Low draws the scene straight to the screen, three's tone mapping in each material: no offscreen
          * half-float image and no full-screen pass after it (memory traffic a phone's GPU pays for every frame). */
@@ -117,8 +117,8 @@ export class RenderingManager {
     }
 
     /**
-     * Draw at `quality` from now: the pixel ratio and the bloom change at once (no new program); the ground and
-     * the shadows at the next run's start (applyShading).
+     * Draw at `quality` from now: the pixel ratio and the bloom change here (no new program); the ground and the
+     * shadows in applyShading, which game.applyQualityNow calls at once mid-run and a run's start otherwise.
      */
     setQuality(quality, why) {
         this.qualityWhy = why;
@@ -151,8 +151,8 @@ export class RenderingManager {
     }
 
     /**
-     * The ground and the shadows for the quality chosen, at a run's start before its shader warm-up
-     * (GameSessionManager.start): every program changes, so it never happens mid-run. Low's ground is Lambert
+     * The ground and the shadows for the quality chosen, before a shader warm-up: at a run's start
+     * (GameSessionManager.start), or mid-run with the run held still (game.applyQualityNow): every program changes. Low's ground is Lambert
      * with its colour map, High's Standard (the biome's maps are set after this); Low's shadows one tap on
      * half-size maps.
      */

@@ -1,6 +1,6 @@
 // The pause menu's Render quality (js/Quality.js) end to end in the dev build: Auto, High or Low, kept in this
-// browser across loads; a switch changes the resolution and the glow at once and the ground and the shadows at
-// the next run's start; Auto turns Low when frames stay slow, a fixed High never does.
+// browser across loads; a switch mid-run changes all of it at once (the ground and the shadows behind the loading
+// screen, the run held still meanwhile); Auto turns Low when frames stay slow, a fixed High never does.
 //
 //   npm run test:e2e -- quality         (E2E_BROWSER=chrome for Chrome)
 import { test } from 'node:test';
@@ -44,6 +44,9 @@ async function startRun(page) {
     await page.waitForFunction(() => window.game.state === 'playing' && !window.game.warmingShaders, null, { timeout: 60000 });
 }
 
+/** The mid-run switch's warm-up done: the run no longer held. */
+const settled = (page) => page.waitForFunction(() => !window.game.warmingShaders && !window.game.qualityHold, null, { timeout: 60000 });
+
 async function pause(page) {
     await page.keyboard.press('Escape');
     await page.waitForSelector('#pause-modal:not(.hidden) #render-quality', { state: 'visible', timeout: 10000 });
@@ -59,16 +62,24 @@ const slowFrames = (page) => page.evaluate(async () => {
     return 'filled';
 });
 
-test('Low from the pause menu: resolution and glow at once, ground and shadows at the next run, kept after a reload', { timeout: 180000 }, async () => {
+test('Low from the pause menu: all of it at once, mid-run, kept after a reload', { timeout: 180000 }, async () => {
     const { ctx, page, errors } = await open();
     try {
         assert.deepEqual(await drawn(page), { quality: 'high', setting: 'auto', ratio: 2, bloom: true, ground: 'MeshStandardMaterial', shadows: 1, direct: false, heroShadow: null, lit: 'auto' });
         await startRun(page);
         await pause(page);
+        const before = await page.evaluate(() => window.game.gameTime);
         await page.click('#render-quality [data-value="low"]');
-        // now: the ratio and the bloom; the run's ground and shadows stay (a switch mid-run would recompile everything)
-        assert.deepEqual(await drawn(page), { quality: 'low', setting: 'low', ratio: 1, bloom: false, ground: 'MeshStandardMaterial', shadows: 1, direct: false, heroShadow: true, lit: 'low' });
-        // the next run: Low's ground and shadows
+        // now, mid-run: the ratio, the bloom, the ground, the shadows and the direct draw (a tablet Auto turned Low
+        // mid-run kept High's ground and shadows and played at 15 fps)
+        await settled(page);
+        assert.deepEqual(await drawn(page), { quality: 'low', setting: 'low', ratio: 1, bloom: false, ground: 'MeshLambertMaterial', shadows: 0, direct: true, heroShadow: false, lit: 'low' });
+        // and the run held still while the programs compiled, Resume played on from there
+        await page.keyboard.press('Escape');
+        await page.waitForFunction((t) => window.game.state === 'playing' && window.game.gameTime > t, before, { timeout: 10000 });
+        assert.equal(await page.evaluate(() => window.game.lateShaders), 0, 'every new program compiled behind the loading screen');
+        await pause(page);
+        // the next run starts the same
         await page.click('#restart-pause-btn');
         await page.waitForFunction(() => window.game.state === 'playing' && !window.game.warmingShaders, null, { timeout: 60000 });
         assert.deepEqual(await drawn(page), { quality: 'low', setting: 'low', ratio: 1, bloom: false, ground: 'MeshLambertMaterial', shadows: 0, direct: true, heroShadow: false, lit: 'low' });
@@ -80,8 +91,7 @@ test('Low from the pause menu: resolution and glow at once, ground and shadows a
         await startRun(page);
         await pause(page);
         await page.click('#render-quality [data-value="high"]');
-        await page.click('#restart-pause-btn');
-        await page.waitForFunction(() => window.game.state === 'playing' && !window.game.warmingShaders, null, { timeout: 60000 });
+        await settled(page);
         assert.deepEqual(await drawn(page), { quality: 'high', setting: 'high', ratio: 2, bloom: true, ground: 'MeshStandardMaterial', shadows: 1, direct: false, heroShadow: true, lit: 'high' });
         assert.deepEqual(errors, []);
     } finally { await ctx.close(); }
@@ -98,6 +108,10 @@ test('Auto turns Low when frames stay slow and remembers it; a fixed High never 
         assert.equal(auto.setting, 'auto', 'Auto stays the setting');
         assert.equal(auto.ratio, 1);
         assert.equal(auto.bloom, false);
+        // all of Low, not only what changes without new programs
+        await settled(page);
+        const full = await drawn(page);
+        assert.deepEqual([full.ground, full.shadows, full.direct, full.heroShadow], ['MeshLambertMaterial', 0, true, false]);
         assert.equal(await page.evaluate(() => localStorage.getItem('vh_quality')), 'low');
 
         // canary: the same slow frames under a fixed High change nothing
