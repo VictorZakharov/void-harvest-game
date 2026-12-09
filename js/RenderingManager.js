@@ -57,8 +57,12 @@ export class RenderingManager {
         this.quality = pickQuality({ query: this.forced, setting: this.qualitySetting, saved: readStored(QUALITY_KEY) });
         this.qualityWhy = this.forced ? 'address' : this.qualitySetting !== 'auto' ? 'set'
             : (this.quality === 'low' ? 'auto, slow before' : 'auto');
-        /** The quality the ground and the shadows are built for: they follow `quality` at a run's start (applyShading). */
+        /** The quality the ground, the shadows and the drawing path are built for: they follow `quality` at a run's
+         * start (applyShading). */
         this.shading = this.quality;
+        /** Low draws the scene straight to the screen, three's tone mapping in each material: no offscreen
+         * half-float image and no full-screen pass after it (memory traffic a phone's GPU pays for every frame). */
+        this.direct = this.shading === 'low';
         this.renderer.setPixelRatio(sceneRatio(this.quality, window.devicePixelRatio));
         this.renderer.setSize(this.canvas.clientWidth, this.canvas.clientHeight, false);
         // Checking each new shader program for errors (getProgramInfoLog) waits
@@ -153,9 +157,17 @@ export class RenderingManager {
      * half-size maps.
      */
     applyShading(game) {
+        // Low: the hero's own light casts no shadow (the cursor's does), one shadow pass over the scene fewer
+        if (this.shading === 'low' || this.quality === 'low') {
+            for (const p of game.players || []) {
+                if (p.netRemote) continue; // a partner's light never casts here (NetSession)
+                if (p.visuals && p.visuals.spotLight) p.visuals.spotLight.castShadow = this.quality !== 'low';
+            }
+        }
         if (this.shading === this.quality) return;
         this.shading = this.quality;
         const low = this.quality === 'low';
+        this.direct = low; // the warm-up after this compiles for the screen
         const old = game.groundMaterial;
         if (old && game.groundMesh) {
             game.groundMaterial = low
@@ -304,7 +316,12 @@ export class RenderingManager {
      * Renders the current frame through the post-processing chain.
      */
     render() {
-        this.composer.render();
+        if (this.direct) {
+            this.renderer.setRenderTarget(null);
+            this.renderer.render(this.scene, this.camera3D);
+        } else {
+            this.composer.render();
+        }
     }
 }
 

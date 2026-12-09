@@ -32,6 +32,9 @@ const drawn = (page) => page.evaluate(() => {
         bloom: r.bloomPass.enabled,
         ground: window.game.groundMaterial.type,
         shadows: r.renderer.shadowMap.type, // three: 0 Basic, 1 PCF
+        direct: r.direct, // Low draws straight to the screen
+        // the hero's own light's shadow, set at a run's start (null in the menu)
+        heroShadow: ['playing', 'paused'].includes(window.game.state) ? !!window.game.player?.visuals?.spotLight?.castShadow : null,
         lit: document.querySelector('#render-quality .btn.active, #render-quality [aria-checked="true"]')?.dataset.value ?? null,
     };
 });
@@ -59,27 +62,27 @@ const slowFrames = (page) => page.evaluate(async () => {
 test('Low from the pause menu: resolution and glow at once, ground and shadows at the next run, kept after a reload', { timeout: 180000 }, async () => {
     const { ctx, page, errors } = await open();
     try {
-        assert.deepEqual(await drawn(page), { quality: 'high', setting: 'auto', ratio: 2, bloom: true, ground: 'MeshStandardMaterial', shadows: 1, lit: 'auto' });
+        assert.deepEqual(await drawn(page), { quality: 'high', setting: 'auto', ratio: 2, bloom: true, ground: 'MeshStandardMaterial', shadows: 1, direct: false, heroShadow: null, lit: 'auto' });
         await startRun(page);
         await pause(page);
         await page.click('#render-quality [data-value="low"]');
         // now: the ratio and the bloom; the run's ground and shadows stay (a switch mid-run would recompile everything)
-        assert.deepEqual(await drawn(page), { quality: 'low', setting: 'low', ratio: 1, bloom: false, ground: 'MeshStandardMaterial', shadows: 1, lit: 'low' });
+        assert.deepEqual(await drawn(page), { quality: 'low', setting: 'low', ratio: 1, bloom: false, ground: 'MeshStandardMaterial', shadows: 1, direct: false, heroShadow: true, lit: 'low' });
         // the next run: Low's ground and shadows
         await page.click('#restart-pause-btn');
         await page.waitForFunction(() => window.game.state === 'playing' && !window.game.warmingShaders, null, { timeout: 60000 });
-        assert.deepEqual(await drawn(page), { quality: 'low', setting: 'low', ratio: 1, bloom: false, ground: 'MeshLambertMaterial', shadows: 0, lit: 'low' });
+        assert.deepEqual(await drawn(page), { quality: 'low', setting: 'low', ratio: 1, bloom: false, ground: 'MeshLambertMaterial', shadows: 0, direct: true, heroShadow: false, lit: 'low' });
         // kept in this browser: a new load boots Low
         await page.reload();
         await page.waitForFunction(() => window.game && window.game.rendering && window.game.ui, null, { timeout: 60000 });
-        assert.deepEqual(await drawn(page), { quality: 'low', setting: 'low', ratio: 1, bloom: false, ground: 'MeshLambertMaterial', shadows: 0, lit: 'low' });
+        assert.deepEqual(await drawn(page), { quality: 'low', setting: 'low', ratio: 1, bloom: false, ground: 'MeshLambertMaterial', shadows: 0, direct: true, heroShadow: null, lit: 'low' });
         // and back to High, the same way round
         await startRun(page);
         await pause(page);
         await page.click('#render-quality [data-value="high"]');
         await page.click('#restart-pause-btn');
         await page.waitForFunction(() => window.game.state === 'playing' && !window.game.warmingShaders, null, { timeout: 60000 });
-        assert.deepEqual(await drawn(page), { quality: 'high', setting: 'high', ratio: 2, bloom: true, ground: 'MeshStandardMaterial', shadows: 1, lit: 'high' });
+        assert.deepEqual(await drawn(page), { quality: 'high', setting: 'high', ratio: 2, bloom: true, ground: 'MeshStandardMaterial', shadows: 1, direct: false, heroShadow: true, lit: 'high' });
         assert.deepEqual(errors, []);
     } finally { await ctx.close(); }
 });

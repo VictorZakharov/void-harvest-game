@@ -1,5 +1,6 @@
 // ==================== GAME CLASS ====================
 import { SlowWatch } from './Quality.js';
+import { FramePace } from './framePace.js';
 import { LATE_MS as LATE_FRAME_MS } from './net/steadySteps.js';
 import { lightSources } from './visibility.js';
 import {
@@ -302,6 +303,10 @@ export class Game {
     // never backwards: lastTime may come from performance.now() (a resume, a run's start), later than the stamp
     const dt = Math.max(0, now - this.lastTime);
     this.lastTime = Math.max(now, this.lastTime);
+    // the world's step: a late frame moves it at most twice a usual frame's time, never a dash (js/framePace.js);
+    // online every game keeps real time
+    if (!this.framePace) this.framePace = new FramePace();
+    const step = this.net ? dt : this.framePace.next(dt);
     this.lastFrameAt = now;
 
     audio.update(this, dt);
@@ -334,7 +339,7 @@ export class Game {
     // (a phone held upright mid-run: js/ui/TouchControls.js holdForTurn, off line only)
     if (this.state === 'playing' && !(this.turnHold && !this.net)) {
       t1 = performance.now();
-      this.update(dt);
+      this.update(step);
       t2 = performance.now();
     }
     // Auto render quality: frames that stay slow, in the menu or a run, choose Low (js/Quality.js); a hitch moves
@@ -352,7 +357,7 @@ export class Game {
       // over at every render() call, and post-processing makes several)
       if (gl) { gl.info.autoReset = false; gl.info.reset(); }
       if (this.ui && !this.ui.gpuTimer && gl && this.ui.fpsCounter) this.ui.gpuTimer = new GpuTimer(gl.getContext());
-      this.render3D(dt);
+      this.render3D(step);
       t3 = performance.now();
       if (gl) this.frameDraws = { calls: gl.info.render.calls, tris: gl.info.render.triangles };
     }

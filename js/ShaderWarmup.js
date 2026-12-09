@@ -519,7 +519,7 @@ export async function warmUpShaders(game) {
         // fog, so the same programs), never more than WARMUP_SLICE_MS a frame
         // (all at once, the Start click took ~20 ms more).
         const composer = rendering.composer;
-        const target = composer ? composer.readBuffer : null;
+        const target = composer && !rendering.direct ? composer.readBuffer : null; // Low draws to the screen
         const scene = rendering.scene;
         const camera = rendering.camera3D;
         const jobs = [];

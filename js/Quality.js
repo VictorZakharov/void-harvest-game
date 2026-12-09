@@ -2,7 +2,8 @@
 // Pure: tests/unit/quality.test.mjs runs it in Node.
 //
 // Low draws the 3D scene at pixel ratio 1 (the HUD is HTML and stays sharp), the ground without its PBR maps
-// (Lambert), no bloom, and hard 1-tap shadows on smaller maps. The scene's ground pixels lit by every light were
+// (Lambert), no bloom, hard 1-tap shadows on smaller maps from the cursor's light alone (not the hero's), and the
+// scene straight to the screen (no offscreen half-float image, no final pass: memory traffic a phone's GPU pays). The scene's ground pixels lit by every light were
 // half the frame on a GPU-bound screen, the bloom a third (`npm run lab -- parts --screen 3840x2160@2`).
 //
 // The pause menu's Render quality setting: Auto (the default), High or Low, kept in this browser (localStorage).
