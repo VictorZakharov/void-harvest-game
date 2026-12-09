@@ -1,31 +1,39 @@
-// Render quality: High everywhere a GPU holds it, Low for weak ones (a tablet's Mali-G57 drew 6 fps at High).
+// Render quality: High wherever frames keep up, Low where they don't (a tablet's Mali-G57 drew 6 fps at High).
 // Pure: tests/unit/quality.test.mjs runs it in Node.
 //
 // Low draws the 3D scene at pixel ratio 1 (the HUD is HTML and stays sharp), the ground without its PBR maps
 // (Lambert), no bloom, and hard 1-tap shadows on smaller maps. The scene's ground pixels lit by every light were
 // half the frame on a GPU-bound screen, the bloom a third (`npm run lab -- parts --screen 3840x2160@2`).
 //
-// Chosen before the first frame, since the ground's material and the shadow type compile into every program:
-//   ?quality=low|high   forces it (tests, a player who wants it)
-//   saved 'low'         a run that stayed slow on this device (SlowWatch below) chose it for next time
-//   the GPU's name      Mali, PowerVR and older Adreno start Low
-// Mid-run, sustained slow frames drop what costs no new program: the pixel ratio and the bloom.
+// The pause menu's Render quality setting: Auto (the default), High or Low, kept in this browser (localStorage).
+// Auto is measured, never guessed from the device: it boots High, and frames that stay slow (SlowWatch below, in
+// the menu or a run) choose Low, remembered for this browser's later visits. High and Low are the player's and
+// never change by themselves.
+// A switch changes what costs no new shader program at once (the pixel ratio, the bloom); the ground and the
+// shadows, which are in every program, change at the next run's start, behind its loading screen and before its
+// shader warm-up.
+//   ?quality=low|high   forces it for this load (tests)
 
+/** Auto's finding: 'low' once this browser's frames stayed slow. */
 export const QUALITY_KEY = 'vh_quality';
+/** The player's setting: 'auto' | 'high' | 'low'. */
+export const QUALITY_SETTING_KEY = 'vh_quality_setting';
 
-/** GPUs that can't hold High at a tablet's resolution: Mali, PowerVR, Adreno up to the 640s. */
-export const WEAK_GPU = /\bMali\b|PowerVR|Adreno \(TM\) ([1-5]\d\d|6[0-4]\d)\b/i;
+/** A stored setting read back: anything but 'high' or 'low' is Auto. */
+export function readSetting(v) {
+    return v === 'high' || v === 'low' ? v : 'auto';
+}
 
 /**
- * The quality to boot with.
- * @param {{query?: string|null, saved?: string|null, gpu?: string|null}} from
+ * The quality to draw at.
+ * @param {{query?: string|null, setting?: string|null, saved?: string|null}} from
  * @returns {'high'|'low'}
  */
-export function pickQuality({ query = null, saved = null, gpu = null } = {}) {
+export function pickQuality({ query = null, setting = null, saved = null } = {}) {
     if (query === 'low' || query === 'high') return query;
-    if (saved === 'low') return 'low';
-    if (gpu && WEAK_GPU.test(gpu)) return 'low';
-    return 'high';
+    const s = readSetting(setting);
+    if (s !== 'auto') return s;
+    return saved === 'low' ? 'low' : 'high';
 }
 
 /** The pixel ratio the 3D scene draws at: the screen's (up to 2) on High, 1 on Low. */
@@ -34,7 +42,7 @@ export function sceneRatio(quality, devicePixelRatio = 1) {
 }
 
 /**
- * Sustained slow frames while playing: true once the median of the last `window` frames is over `slowMs`
+ * Sustained slow frames: true once the median of the last `window` frames is over `slowMs`
  * (33 ms: under 30 fps). A single hitch (a shader compile, a level-up) moves no median.
  */
 export class SlowWatch {
@@ -45,7 +53,7 @@ export class SlowWatch {
         this.tripped = false;
     }
 
-    /** One playing frame's length (ms). @returns {boolean} true on the frame it trips (once). */
+    /** One frame's length (ms). @returns {boolean} true on the frame it trips (once). */
     frame(ms) {
         if (this.tripped || !(ms > 0)) return false;
         this.times.push(ms);

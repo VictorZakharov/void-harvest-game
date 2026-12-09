@@ -135,7 +135,7 @@ ESC (or the pause button on touch) pauses the game and shows your run's stats an
 - **Fullscreen**
 - **Resume (Esc)**
 - **FPS counter:** Off, Mini or Full (Full's Canvas row says the render quality: High or Low)
-- **Render quality** is picked for you. Weak tablet and phone GPUs (Mali, PowerVR, older Adreno) play on **Low**: the world drawn at fewer pixels (the HUD stays sharp), plainer ground, harder shadows and no glow. Any device whose frames stay under 30 fps for a few seconds of play drops to Low at once, and keeps Low on its next visits. `?quality=high` or `?quality=low` in the address forces one.
+- **Quality:** Auto, High or Low, kept in this browser across visits. **Low** draws the world at fewer pixels (the HUD stays sharp), with plainer ground, harder shadows and no glow. **Auto** (the default) starts High and turns Low when frames stay under 30 fps for a few seconds, and remembers that for this browser; **High** and **Low** stay as picked. The resolution and glow change at once, the ground and shadows at the next run's start. `?quality=high` or `?quality=low` in the address forces one for that visit.
 - The sound settings
 
 ### Quick Freeze (Spacebar)

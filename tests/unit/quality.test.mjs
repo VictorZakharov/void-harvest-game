@@ -1,23 +1,29 @@
-// Render quality (js/Quality.js): which devices boot Low, the scene's pixel ratio, and the slow-frame watch.
+// Render quality (js/Quality.js): what a device boots with, the scene's pixel ratio, and the slow-frame watch.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pickQuality, sceneRatio, SlowWatch, WEAK_GPU } from '../../js/Quality.js';
+import { pickQuality, sceneRatio, readSetting, SlowWatch } from '../../js/Quality.js';
 
-const MALI = 'ANGLE (ARM, Mali-G57 MC2, OpenGL ES 3.2)';
-
-test('weak GPUs boot Low, the rest High', () => {
-    for (const gpu of [MALI, 'Mali-G52', 'PowerVR Rogue GE8320', 'Adreno (TM) 610', 'Adreno (TM) 506', 'Adreno (TM) 640'])
-        assert.equal(pickQuality({ gpu }), 'low', gpu);
-    for (const gpu of ['ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Apple GPU',
-        'Adreno (TM) 650', 'Adreno (TM) 740', 'Adreno (TM) 830', 'ANGLE (Intel, Intel(R) UHD Graphics 620, D3D11)', '', null])
-        assert.equal(pickQuality({ gpu }), 'high', String(gpu));
+test('every device boots High until its frames have been slow', () => {
+    assert.equal(pickQuality(), 'high');
+    assert.equal(pickQuality({ query: null, saved: null }), 'high');
+    // nothing about the device decides it: no GPU name is read
+    assert.equal(pickQuality({ gpu: 'ANGLE (ARM, Mali-G57 MC2, OpenGL ES 3.2)' }), 'high');
 });
 
-test('?quality wins, then a slow run saved on this device, then the GPU', () => {
-    assert.equal(pickQuality({ query: 'high', saved: 'low', gpu: MALI }), 'high');
-    assert.equal(pickQuality({ query: 'low', gpu: 'Apple GPU' }), 'low');
-    assert.equal(pickQuality({ saved: 'low', gpu: 'Apple GPU' }), 'low');
-    assert.equal(pickQuality({ query: 'ultra', saved: 'nonsense', gpu: 'Apple GPU' }), 'high');
+test('a High or Low setting wins over what Auto found; ?quality over both', () => {
+    assert.equal(pickQuality({ setting: 'high', saved: 'low' }), 'high');
+    assert.equal(pickQuality({ setting: 'low' }), 'low');
+    assert.equal(pickQuality({ setting: 'auto', saved: 'low' }), 'low');
+    assert.equal(pickQuality({ setting: 'auto' }), 'high');
+    assert.equal(pickQuality({ query: 'high', setting: 'low', saved: 'low' }), 'high');
+    assert.equal(pickQuality({ query: 'low', setting: 'high' }), 'low');
+    assert.equal(pickQuality({ query: 'ultra', setting: 'nonsense', saved: 'nonsense' }), 'high');
+});
+
+test('a stored setting reads back as Auto unless it is High or Low', () => {
+    assert.equal(readSetting('high'), 'high');
+    assert.equal(readSetting('low'), 'low');
+    for (const v of [null, undefined, '', 'auto', 'ultra', 'LOW']) assert.equal(readSetting(v), 'auto', String(v));
 });
 
 test('the scene draws at the screen\'s ratio (up to 2) on High, at 1 on Low', () => {
@@ -40,6 +46,11 @@ test('the watch trips once on frames that stay slow, never on hitches', () => {
     assert.equal(w.tripped, true);
 });
 
+test('canary: a High setting ignored would leave a slow device stuck on Low', () => {
+    const ignoringSetting = ({ saved }) => (saved === 'low' ? 'low' : 'high');
+    assert.notEqual(ignoringSetting({ setting: 'high', saved: 'low' }), pickQuality({ setting: 'high', saved: 'low' }));
+});
+
 test('canary: a watch reading the mean, not the median, trips on hitches alone', () => {
     const times = [];
     for (let i = 0; i < 180; i++) times.push(i % 10 === 0 ? 500 : 16.7);
@@ -47,9 +58,4 @@ test('canary: a watch reading the mean, not the median, trips on hitches alone',
     assert.ok(mean > 33, `mean ${mean.toFixed(1)} ms`);
     const w = new SlowWatch(180, 33);
     assert.equal(times.some((t) => w.frame(t)), false);
-});
-
-test('canary: the weak-GPU list is not just any GPU', () => {
-    assert.equal(WEAK_GPU.test('Malibu Graphics'), false);
-    assert.equal(WEAK_GPU.test('Adreno (TM) 650'), false);
 });

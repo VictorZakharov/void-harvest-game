@@ -4,7 +4,8 @@ import { groundH } from './world/terrain.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { BloomLevels, FinalPass } from './PostChain.js';
-import { pickQuality, sceneRatio, QUALITY_KEY } from './Quality.js';
+import { easeShare } from './systems/CameraSystem.js';
+import { pickQuality, sceneRatio, readSetting, QUALITY_KEY, QUALITY_SETTING_KEY } from './Quality.js';
 
 /**
  * Manages the Three.js rendering pipeline, including scene setup,
@@ -51,9 +52,13 @@ export class RenderingManager {
         this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false });
         // High or Low (js/Quality.js), chosen before anything compiles: the shadow type and the ground's
         // material are in every program
-        this.gpuName = readGpuName(this.renderer);
-        this.quality = pickQuality({ query: readQuery(), saved: readSaved(), gpu: this.gpuName });
-        this.qualityWhy = readQuery() ? 'set' : (readSaved() === 'low' ? 'slow before' : (this.quality === 'low' ? 'GPU' : 'auto'));
+        this.forced = readQuery();
+        this.qualitySetting = readSetting(readStored(QUALITY_SETTING_KEY));
+        this.quality = pickQuality({ query: this.forced, setting: this.qualitySetting, saved: readStored(QUALITY_KEY) });
+        this.qualityWhy = this.forced ? 'address' : this.qualitySetting !== 'auto' ? 'set'
+            : (this.quality === 'low' ? 'auto, slow before' : 'auto');
+        /** The quality the ground and the shadows are built for: they follow `quality` at a run's start (applyShading). */
+        this.shading = this.quality;
         this.renderer.setPixelRatio(sceneRatio(this.quality, window.devicePixelRatio));
         this.renderer.setSize(this.canvas.clientWidth, this.canvas.clientHeight, false);
         // Checking each new shader program for errors (getProgramInfoLog) waits
@@ -102,20 +107,70 @@ export class RenderingManager {
         warmPostProcessing(this);
     }
 
+    /** Auto is on: frames are watched (game.js), and slow ones choose Low. */
+    get qualityAuto() {
+        return !this.forced && this.qualitySetting === 'auto';
+    }
+
     /**
-     * Frames stayed slow mid-run (js/Quality.js SlowWatch): drop what needs no new program now (the pixel
-     * ratio, the bloom) and remember Low for this device's next load, which also takes the cheaper ground and
-     * shadows.
+     * Draw at `quality` from now: the pixel ratio and the bloom change at once (no new program); the ground and
+     * the shadows at the next run's start (applyShading).
      */
-    lowerQualityNow() {
-        if (this.quality === 'low') return;
-        this.quality = 'low';
-        this.qualityWhy = 'slow';
-        try { localStorage.setItem(QUALITY_KEY, 'low'); } catch { /* storage off: this load only */ }
-        this.renderer.setPixelRatio(1);
-        this.composer.setPixelRatio(1);
-        if (this.bloomPass) this.bloomPass.enabled = false;
+    setQuality(quality, why) {
+        this.qualityWhy = why;
+        if (quality === this.quality) return;
+        this.quality = quality;
+        const r = sceneRatio(quality, window.devicePixelRatio);
+        this.renderer.setPixelRatio(r);
+        this.composer.setPixelRatio(r);
+        if (this.bloomPass) this.bloomPass.enabled = quality !== 'low';
         this.onResize();
+    }
+
+    /** Auto: frames stayed slow (js/Quality.js SlowWatch). Low from now, remembered for this browser. */
+    lowerQualityNow() {
+        if (!this.qualityAuto || this.quality === 'low') return;
+        try { localStorage.setItem(QUALITY_KEY, 'low'); } catch { /* storage off: this load only */ }
+        this.setQuality('low', 'auto, slow');
+    }
+
+    /**
+     * The pause menu's Render quality: 'auto' | 'high' | 'low', kept in this browser. Auto goes back to what it
+     * found before (Low if frames were slow here); High and Low are the player's and stay.
+     */
+    setQualitySetting(setting) {
+        this.qualitySetting = readSetting(setting);
+        try { localStorage.setItem(QUALITY_SETTING_KEY, this.qualitySetting); } catch { /* storage off: this load only */ }
+        if (this.forced) return; // ?quality= holds this load
+        const q = pickQuality({ setting: this.qualitySetting, saved: readStored(QUALITY_KEY) });
+        this.setQuality(q, this.qualitySetting === 'auto' ? (q === 'low' ? 'auto, slow before' : 'auto') : 'set');
+    }
+
+    /**
+     * The ground and the shadows for the quality chosen, at a run's start before its shader warm-up
+     * (GameSessionManager.start): every program changes, so it never happens mid-run. Low's ground is Lambert
+     * with its colour map, High's Standard (the biome's maps are set after this); Low's shadows one tap on
+     * half-size maps.
+     */
+    applyShading(game) {
+        if (this.shading === this.quality) return;
+        this.shading = this.quality;
+        const low = this.quality === 'low';
+        const old = game.groundMaterial;
+        if (old && game.groundMesh) {
+            game.groundMaterial = low
+                ? new THREE.MeshLambertMaterial({ color: 0x224422 })
+                : new THREE.MeshStandardMaterial({ color: 0x224422, roughness: 0.8, metalness: 0.1 });
+            game.groundMesh.material = game.groundMaterial;
+            old.dispose();
+        }
+        this.renderer.shadowMap.type = low ? THREE.BasicShadowMap : THREE.PCFShadowMap;
+        if (game.lighting) game.lighting.setShadowMaps(this.quality);
+        // the shadow type is in every lit program
+        this.scene.traverse((o) => {
+            const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+            for (const m of mats) m.needsUpdate = true;
+        });
     }
 
     /**
@@ -180,7 +235,7 @@ export class RenderingManager {
      * @param {number} targetZ - The target center Z (Y in 2D).
      * @param {Object} input - The input handler.
      */
-    updateCamera(targetX, targetZ, input) {
+    updateCamera(targetX, targetZ, input, dt) {
         if (!input) return;
 
         // Handle Camera Rotation
@@ -207,7 +262,7 @@ export class RenderingManager {
 
         // over the ground's height there (the plains' swells), eased so the camera never bobs
         const gy = groundH(targetX, targetZ);
-        this._camGy = this._camGy === undefined ? gy : this._camGy + (gy - this._camGy) * 0.08;
+        this._camGy = this._camGy === undefined ? gy : this._camGy + (gy - this._camGy) * easeShare(0.08, dt);
         const hRadius = this.camDist * Math.cos(this.camPitch);
         const camY = this.camDist * Math.sin(this.camPitch) + this._camGy;
         const camX = targetX + hRadius * Math.sin(this.camYaw);
@@ -253,15 +308,6 @@ export class RenderingManager {
     }
 }
 
-/** The GPU's name as the browser gives it ('' where it hides it). */
-function readGpuName(renderer) {
-    try {
-        const gl = renderer.getContext();
-        const ext = gl.getExtension('WEBGL_debug_renderer_info');
-        return String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '');
-    } catch { return ''; }
-}
-
 /** ?quality=low|high, or null. */
 function readQuery() {
     try {
@@ -270,7 +316,7 @@ function readQuery() {
     } catch { return null; }
 }
 
-/** What a slow run saved for this device, or null. */
-function readSaved() {
-    try { return localStorage.getItem(QUALITY_KEY); } catch { return null; }
+/** A value kept in this browser, or null. */
+function readStored(key) {
+    try { return localStorage.getItem(key); } catch { return null; }
 }

@@ -182,6 +182,7 @@
                             <h2>Game Paused</h2>
                             <div class="pause-subtitle" id="pause-subtitle"></div>
                         </div>
+                        <div class="pause-settings">
                         <!-- the frame-rate overlay's size (js/ui/FpsCounter.js), after Last Stand's Performance stats -->
                         <div class="setting-row">
                             <span class="setting-label" id="fps-counter-label">FPS counter</span>
@@ -190,6 +191,16 @@
                                 <button type="button" class="btn" role="radio" data-value="mini">Mini</button>
                                 <button type="button" class="btn" role="radio" data-value="full">Full</button>
                             </div>
+                        </div>
+                        <!-- the render quality (js/Quality.js), kept in this browser -->
+                        <div class="setting-row">
+                            <span class="setting-label" id="render-quality-label">Quality</span>
+                            <div class="seg-control" id="render-quality" role="radiogroup" aria-labelledby="render-quality-label" title="Render quality. Auto starts High and turns Low when frames stay under 30 fps. Low draws the world at fewer pixels, with plainer ground, harder shadows and no glow. Resolution and glow change at once, ground and shadows at the next run">
+                                <button type="button" class="btn" role="radio" data-value="auto">Auto</button>
+                                <button type="button" class="btn" role="radio" data-value="high">High</button>
+                                <button type="button" class="btn" role="radio" data-value="low">Low</button>
+                            </div>
+                        </div>
                         </div>
                     </div>
                     <div id="pause-stats"></div>

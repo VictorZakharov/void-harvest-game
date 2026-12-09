@@ -66,6 +66,8 @@ export class GameSessionManager {
             game.customMaxEnemies
         );
 
+        // the render quality changed since the last run: its ground and shadows now, before the warm-up (js/Quality.js)
+        if (game.rendering && game.rendering.applyShading) game.rendering.applyShading(game);
         this.applyBiomeVisuals();
         this.buildObstacles();
         // The loading screen's backdrop: this biome's ground, its name, a tip
@@ -108,7 +110,7 @@ export class GameSessionManager {
             // Initial Input State
             game.lastQ = false;
             // From the next frame: run in the click, the run's first frame made it ~13 ms longer
-            requestAnimationFrame(() => game.gameLoop());
+            requestAnimationFrame((t) => game.gameLoop(t));
         }
     }
 

@@ -109,6 +109,7 @@ export class Game {
 
     // Initialize Managers
     this.rendering = new RenderingManager(this.canvas, CANVAS_WIDTH, CANVAS_HEIGHT);
+    if (this.ui && this.ui.setupQualitySetting) this.ui.setupQualitySetting();
     this.scene = this.rendering.scene; // Helper reference
 
     this.lighting = new LightingManager(this.scene, this.rendering.quality);
@@ -290,10 +291,17 @@ export class Game {
     }, 0));
   }
 
-  gameLoop() {
-    const now = performance.now();
-    const dt = now - this.lastTime;
-    this.lastTime = now;
+  /**
+   * One frame. `stamp` is requestAnimationFrame's: the frame's own time, on the screen's refresh. Stepping by it
+   * (not by performance.now() when the callback happens to run) moves the world by exactly the time each frame
+   * stays on screen, so movement looks as smooth at 39 fps as at 144: a frame held for two refreshes moves two
+   * refreshes' worth. Callers without one (the lab, tests) get performance.now().
+   */
+  gameLoop(stamp) {
+    const now = Number.isFinite(stamp) ? stamp : performance.now();
+    // never backwards: lastTime may come from performance.now() (a resume, a run's start), later than the stamp
+    const dt = Math.max(0, now - this.lastTime);
+    this.lastTime = Math.max(now, this.lastTime);
     this.lastFrameAt = now;
 
     audio.update(this, dt);
@@ -328,11 +336,13 @@ export class Game {
       t1 = performance.now();
       this.update(dt);
       t2 = performance.now();
-      // frames that stay slow drop the render quality (js/Quality.js): a hitch moves no median
-      if (!this.warmingShaders && !document.hidden && dt < 1000 && this.rendering && this.rendering.quality !== 'low') {
-        if (!this.slowWatch) this.slowWatch = new SlowWatch();
-        if (this.slowWatch.frame(dt)) this.rendering.lowerQualityNow();
-      }
+    }
+    // Auto render quality: frames that stay slow, in the menu or a run, choose Low (js/Quality.js); a hitch moves
+    // no median, and the shader warm-up's frames don't count
+    if (!this.warmingShaders && !document.hidden && dt < 1000 && this.rendering && this.rendering.qualityAuto
+      && this.rendering.quality !== 'low') {
+      if (!this.slowWatch) this.slowWatch = new SlowWatch();
+      if (this.slowWatch.frame(dt)) this.rendering.lowerQualityNow();
     }
 
     const gl = this.rendering && this.rendering.renderer;
@@ -364,7 +374,7 @@ export class Game {
       this.perfStats.count++;
     }
 
-    requestAnimationFrame(() => this.gameLoop());
+    requestAnimationFrame((t) => this.gameLoop(t));
   }
 
   /**

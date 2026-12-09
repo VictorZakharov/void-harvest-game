@@ -48,6 +48,17 @@ export class LightingManager {
         this.init();
     }
 
+    /** The quality changed (RenderingManager.applyShading, at a run's start): Low's shadow maps are half-size. */
+    setShadowMaps(quality) {
+        this.quality = quality;
+        const low = quality === 'low';
+        for (const [light, size] of [[this.cursorLight, low ? 1024 : 2048], [this.p2Light, low ? 512 : 1024]]) {
+            if (!light) continue;
+            light.shadow.mapSize.set(size, size);
+            if (light.shadow.map) { light.shadow.map.dispose(); light.shadow.map = null; }
+        }
+    }
+
     /**
      * Initializes all light sources and visual reticle elements.
      */
@@ -60,7 +71,7 @@ export class LightingManager {
         this.cursorLight.decay = 1.0;
         this.cursorLight.distance = 3000;
         this.cursorLight.castShadow = true;
-        const map = this.quality === 'low' ? 1024 : 2048;
+        const map = this.quality === 'low' ? 1024 : 2048; // as setShadowMaps
         this.cursorLight.shadow.mapSize.width = map;
         this.cursorLight.shadow.mapSize.height = map;
         this.cursorLight.shadow.bias = -0.0005;

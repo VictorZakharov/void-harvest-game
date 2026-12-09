@@ -19,8 +19,8 @@ command exits 1.
 - **Never measure in the desktop app's browser pane or the owner's browser.** The pane can't be muted, and
   anything else running on the machine (other agents, the owner's games) moves timings. The lab runs its
   own headless Edge (`LAB_BROWSER` to choose another), muted, below normal priority.
-- **Render quality** (`js/Quality.js`): every command takes `--quality low|high` (as `?quality=`); unset, the game
-  picks, which is High on this PC. Low draws the scene at ratio 1, so the drawn-size check expects that.
+- **Render quality** (`js/Quality.js`): every command takes `--quality low|high` (as `?quality=`); unset, the page's
+  setting (Auto, a fresh profile: High). Low draws the scene at ratio 1, so the drawn-size check expects that.
 - **A real GPU only.** The lab boots ANGLE on D3D11 and refuses SwiftShader or any software renderer.
 - **The lab owns the clock.** `requestAnimationFrame` is stubbed and `performance.now` is fixed; each frame
   is `game.gameLoop()` stepped by 1/144 s and timed whole, the GPU waited out by a 1-pixel `readPixels`, the

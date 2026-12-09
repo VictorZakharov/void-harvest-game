@@ -179,7 +179,7 @@ export class UIManager {
           late: game.lateShaders || 0,
           geo: info.memory.geometries,
           tex: info.memory.textures,
-          canvas: `${gl.drawingBufferWidth}×${gl.drawingBufferHeight} @${r.getPixelRatio().toFixed(2)} · ${game.rendering.quality === 'low' ? 'Low' : 'High'}`,
+          canvas: `${gl.drawingBufferWidth}×${gl.drawingBufferHeight} @${r.getPixelRatio().toFixed(2)} · ${game.rendering.quality === 'low' ? 'Low' : 'High'} (${game.rendering.qualityWhy})`,
           ents: `${count(game.enemies)} / ${count(game.bulletManager?.bullets)} / ${count(game.particleManager?.particles)}`,
           gpuName: `WebGL 2 · ${this.gpuName}`
         };
@@ -214,6 +214,20 @@ export class UIManager {
         this.fpsCounter.setSize(size);
         this.game.metaProgress.fpsCounter = this.fpsCounter.size;
         this.game.saveMetaProgress();
+      }
+    });
+  }
+
+  // The pause menu's Render quality (js/Quality.js): Auto | High | Low, kept in this browser by the renderer,
+  // which is made after the UI (game.js calls this once it is)
+  setupQualitySetting() {
+    const rendering = this.game.rendering;
+    if (!rendering || this.qualitySeg) return;
+    this.qualitySeg = new SegmentedControl(document.getElementById('render-quality'), {
+      value: rendering.qualitySetting,
+      onChange: (setting) => {
+        rendering.setQualitySetting(setting);
+        this.game.slowWatch = null; // Auto measures afresh
       }
     });
   }
