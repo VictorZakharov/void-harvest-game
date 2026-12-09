@@ -1,4 +1,5 @@
 // ==================== GAME CLASS ====================
+import { SlowWatch } from './Quality.js';
 import { LATE_MS as LATE_FRAME_MS } from './net/steadySteps.js';
 import { lightSources } from './visibility.js';
 import {
@@ -110,7 +111,7 @@ export class Game {
     this.rendering = new RenderingManager(this.canvas, CANVAS_WIDTH, CANVAS_HEIGHT);
     this.scene = this.rendering.scene; // Helper reference
 
-    this.lighting = new LightingManager(this.scene);
+    this.lighting = new LightingManager(this.scene, this.rendering.quality);
     // Initialize Instanced Renderer
     // Capacity 15000 to handle high spawn rate stress tests without buffer overflow
     this.spatialHash = new SpatialHash(150); // Cell size approx max enemy size + speed buffer
@@ -163,11 +164,15 @@ export class Game {
     // Create Ground
     // (segments so the plains' swells can shape it: js/world/terrain.js, applyTerrain)
     const groundGeo = groundGeometry(); // a grid where the swells reach, flat quads round it (js/world/GroundMesh.js)
-    this.groundMaterial = new THREE.MeshStandardMaterial({
-      color: 0x224422,
-      roughness: 0.8,
-      metalness: 0.1
-    });
+    // Low quality (js/Quality.js): Lambert, its colour map only. The ground's pixels lit by every light were
+    // half of a GPU-bound frame with the PBR maps
+    this.groundMaterial = this.rendering.quality === 'low'
+      ? new THREE.MeshLambertMaterial({ color: 0x224422 })
+      : new THREE.MeshStandardMaterial({
+        color: 0x224422,
+        roughness: 0.8,
+        metalness: 0.1
+      });
     const ground = new THREE.Mesh(groundGeo, this.groundMaterial);
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
@@ -323,6 +328,11 @@ export class Game {
       t1 = performance.now();
       this.update(dt);
       t2 = performance.now();
+      // frames that stay slow drop the render quality (js/Quality.js): a hitch moves no median
+      if (!this.warmingShaders && !document.hidden && dt < 1000 && this.rendering && this.rendering.quality !== 'low') {
+        if (!this.slowWatch) this.slowWatch = new SlowWatch();
+        if (this.slowWatch.frame(dt)) this.rendering.lowerQualityNow();
+      }
     }
 
     const gl = this.rendering && this.rendering.renderer;

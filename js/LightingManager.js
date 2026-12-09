@@ -30,9 +30,11 @@ function reticleGeometry(inner, outer, tickIn, tickOut, w) {
 export class LightingManager {
     /**
      * @param {THREE.Scene} scene - The Three.js scene to add lights and reticles to.
+     * @param {'high'|'low'} [quality='high'] - Low (js/Quality.js): smaller shadow maps.
      */
-    constructor(scene) {
+    constructor(scene, quality = 'high') {
         this.scene = scene;
+        this.quality = quality;
         this.cursorLight = null;
         this.cursorGlow = null;
         this.p2Light = null; // New P2 Light
@@ -58,8 +60,9 @@ export class LightingManager {
         this.cursorLight.decay = 1.0;
         this.cursorLight.distance = 3000;
         this.cursorLight.castShadow = true;
-        this.cursorLight.shadow.mapSize.width = 2048;
-        this.cursorLight.shadow.mapSize.height = 2048;
+        const map = this.quality === 'low' ? 1024 : 2048;
+        this.cursorLight.shadow.mapSize.width = map;
+        this.cursorLight.shadow.mapSize.height = map;
         this.cursorLight.shadow.bias = -0.0005;
         this.cursorLight.shadow.normalBias = 1; // world units: at 0.02 rock faces turned from the light showed acne (a stipple of dark hatching)
         // The shadow camera's near plane sets how far its depth bias reaches: at three's default 0.5 (far
@@ -86,8 +89,8 @@ export class LightingManager {
         this.p2Light.decay = 1.0;
         this.p2Light.distance = 3000;
         this.p2Light.castShadow = true;
-        this.p2Light.shadow.mapSize.width = 1024; // Lower res for secondary light
-        this.p2Light.shadow.mapSize.height = 1024;
+        this.p2Light.shadow.mapSize.width = this.quality === 'low' ? 512 : 1024; // Lower res for secondary light
+        this.p2Light.shadow.mapSize.height = this.quality === 'low' ? 512 : 1024;
         this.p2Light.shadow.radius = 3; // half the map's texels: about the cursor light's softness
         this.p2Light.shadow.intensity = 0.85;
         this.p2Light.shadow.bias = -0.0005;

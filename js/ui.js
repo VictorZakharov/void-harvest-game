@@ -179,7 +179,7 @@ export class UIManager {
           late: game.lateShaders || 0,
           geo: info.memory.geometries,
           tex: info.memory.textures,
-          canvas: `${gl.drawingBufferWidth}×${gl.drawingBufferHeight} @${r.getPixelRatio().toFixed(2)}`,
+          canvas: `${gl.drawingBufferWidth}×${gl.drawingBufferHeight} @${r.getPixelRatio().toFixed(2)} · ${game.rendering.quality === 'low' ? 'Low' : 'High'}`,
           ents: `${count(game.enemies)} / ${count(game.bulletManager?.bullets)} / ${count(game.particleManager?.particles)}`,
           gpuName: `WebGL 2 · ${this.gpuName}`
         };
@@ -196,7 +196,8 @@ export class UIManager {
             + ` | draw calls ${draws.calls} | triangles ${draws.tris}`);
           lines.push(`Shader programs ${info.programs?.length ?? '?'} (compiled mid-run ${game.lateShaders || 0})`
             + ` | geometries ${info.memory.geometries} | textures ${info.memory.textures}`);
-          lines.push(`Canvas ${gl.drawingBufferWidth}x${gl.drawingBufferHeight} | pixel ratio ${r.getPixelRatio()} | GPU ${gpu}`);
+          lines.push(`Canvas ${gl.drawingBufferWidth}x${gl.drawingBufferHeight} | pixel ratio ${r.getPixelRatio()} | GPU ${gpu}`
+            + ` | quality ${game.rendering.quality} (${game.rendering.qualityWhy})`);
         }
         lines.push(`State ${game.state} | biome ${game.currentBiome?.name ?? '-'} | wave ${game.wave ?? '-'}`
           + ` | players ${count(game.players)} | online ${game.net ? 'yes' : 'no'} | speed ${game.timeScale ?? '-'}`);

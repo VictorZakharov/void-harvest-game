@@ -4,6 +4,7 @@ import { groundH } from './world/terrain.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { BloomLevels, FinalPass } from './PostChain.js';
+import { pickQuality, sceneRatio, QUALITY_KEY } from './Quality.js';
 
 /**
  * Manages the Three.js rendering pipeline, including scene setup,
@@ -48,14 +49,21 @@ export class RenderingManager {
         // no antialias: the scene is drawn into the composer's own target (one sample a pixel), and the canvas only
         // takes the final pass's full-screen quad, whose edges are the screen's: 4 samples bought nothing
         this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false });
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        // High or Low (js/Quality.js), chosen before anything compiles: the shadow type and the ground's
+        // material are in every program
+        this.gpuName = readGpuName(this.renderer);
+        this.quality = pickQuality({ query: readQuery(), saved: readSaved(), gpu: this.gpuName });
+        this.qualityWhy = readQuery() ? 'set' : (readSaved() === 'low' ? 'slow before' : (this.quality === 'low' ? 'GPU' : 'auto'));
+        this.renderer.setPixelRatio(sceneRatio(this.quality, window.devicePixelRatio));
         this.renderer.setSize(this.canvas.clientWidth, this.canvas.clientHeight, false);
         // Checking each new shader program for errors (getProgramInfoLog) waits
         // for the driver to finish it: a frame stall per program. Dev builds only.
         /* global __DEV__ */
         this.renderer.debug.checkShaderErrors = typeof __DEV__ === 'undefined' || __DEV__;
         this.renderer.shadowMap.enabled = true;
-        this.renderer.shadowMap.type = THREE.PCFShadowMap; // (three r182 turns PCFSoft into this anyway, with a warning; its blur is each light's shadow.radius)
+        this.renderer.shadowMap.type = this.quality === 'low'
+            ? THREE.BasicShadowMap // Low: one tap a pixel
+            : THREE.PCFShadowMap; // (three r182 turns PCFSoft into this anyway, with a warning; its blur is each light's shadow.radius)
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
         this.renderer.toneMappingExposure = 1.15;
 
@@ -74,7 +82,7 @@ export class RenderingManager {
         const height = this.canvas.clientHeight;
 
         this.composer = new EffectComposer(this.renderer);
-        this.composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        this.composer.setPixelRatio(sceneRatio(this.quality, window.devicePixelRatio));
         this.composer.setSize(width, height);
 
         this.composer.addPass(new RenderPass(this.scene, this.camera3D));
@@ -86,11 +94,28 @@ export class RenderingManager {
             0.85    // threshold: only genuinely bright pixels bloom
         );
         this.composer.addPass(this.bloomPass);
+        this.bloomPass.enabled = this.quality !== 'low';
 
         this.finalPass = new FinalPass(this.renderer, this.bloomPass);
         this.composer.addPass(this.finalPass);
         // Their programs compile in the background now, not on the first run's first frame
         warmPostProcessing(this);
+    }
+
+    /**
+     * Frames stayed slow mid-run (js/Quality.js SlowWatch): drop what needs no new program now (the pixel
+     * ratio, the bloom) and remember Low for this device's next load, which also takes the cheaper ground and
+     * shadows.
+     */
+    lowerQualityNow() {
+        if (this.quality === 'low') return;
+        this.quality = 'low';
+        this.qualityWhy = 'slow';
+        try { localStorage.setItem(QUALITY_KEY, 'low'); } catch { /* storage off: this load only */ }
+        this.renderer.setPixelRatio(1);
+        this.composer.setPixelRatio(1);
+        if (this.bloomPass) this.bloomPass.enabled = false;
+        this.onResize();
     }
 
     /**
@@ -226,4 +251,26 @@ export class RenderingManager {
     render() {
         this.composer.render();
     }
+}
+
+/** The GPU's name as the browser gives it ('' where it hides it). */
+function readGpuName(renderer) {
+    try {
+        const gl = renderer.getContext();
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        return String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '');
+    } catch { return ''; }
+}
+
+/** ?quality=low|high, or null. */
+function readQuery() {
+    try {
+        const q = new URLSearchParams(window.location.search).get('quality');
+        return q === 'low' || q === 'high' ? q : null;
+    } catch { return null; }
+}
+
+/** What a slow run saved for this device, or null. */
+function readSaved() {
+    try { return localStorage.getItem(QUALITY_KEY); } catch { return null; }
 }

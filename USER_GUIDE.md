@@ -134,7 +134,8 @@ ESC (or the pause button on touch) pauses the game and shows your run's stats an
 - **Main Menu:** return to the start screen (the run is lost)
 - **Fullscreen**
 - **Resume (Esc)**
-- **FPS counter:** Off, Mini or Full
+- **FPS counter:** Off, Mini or Full (Full's Canvas row says the render quality: High or Low)
+- **Render quality** is picked for you. Weak tablet and phone GPUs (Mali, PowerVR, older Adreno) play on **Low**: the world drawn at fewer pixels (the HUD stays sharp), plainer ground, harder shadows and no glow. Any device whose frames stay under 30 fps for a few seconds of play drops to Low at once, and keeps Low on its next visits. `?quality=high` or `?quality=low` in the address forces one.
 - The sound settings
 
 ### Quick Freeze (Spacebar)

@@ -341,12 +341,14 @@ export class GameSessionManager {
             if (game.rendering && game.rendering.renderer) setGroundAnisotropy(maps, game.rendering.renderer);
 
             game.groundMaterial.map = maps.map;
-            game.groundMaterial.normalMap = maps.normalMap;
-            game.groundMaterial.normalScale = new THREE.Vector2(0.8, 0.8);
-            game.groundMaterial.roughnessMap = maps.roughnessMap;
             game.groundMaterial.color.setHex(0xffffff);
-            game.groundMaterial.roughness = 1.0;
-            game.groundMaterial.metalness = 0.0;
+            if (game.groundMaterial.isMeshStandardMaterial) { // Low quality's Lambert takes the colour map only
+                game.groundMaterial.normalMap = maps.normalMap;
+                game.groundMaterial.normalScale = new THREE.Vector2(0.8, 0.8);
+                game.groundMaterial.roughnessMap = maps.roughnessMap;
+                game.groundMaterial.roughness = 1.0;
+                game.groundMaterial.metalness = 0.0;
+            }
             game.groundMaterial.needsUpdate = true;
         }
         if (game.scene && game.scene.fog) {
