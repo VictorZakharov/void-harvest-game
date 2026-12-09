@@ -339,7 +339,7 @@ export class UIManager {
     if (fits && this.closePauseSettings) this.closePauseSettings();
     void settings.offsetWidth; // the end state's style taken before transitions come back
     settings.style.transition = '';
-    // the Settings pill mirrors the Sound pill across the title (one style, so one height): both take the wider's width
+    // the Settings pill matches the Sound pill across the title (one style, so one height): both take the wider's width
     const pills = [header.querySelector('.sound-split'), header.querySelector('.settings-split')].filter(Boolean);
     pills.forEach(p => { p.style.minWidth = ''; });
     if (!fits && pills.length === 2) {

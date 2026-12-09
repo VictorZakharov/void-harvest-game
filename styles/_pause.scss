@@ -173,7 +173,7 @@
         }
 
         // the cog, shown only when the settings don't fit beside the title
-        // Sound's quiet pill mirrored: [ chevron | cog Settings ] (.sound-menu.quiet in _buttons.scss)
+        // Sound's quiet pill, the same style: [ cog Settings | chevron ] (.sound-menu.quiet in _buttons.scss)
         .settings-split {
             @include hud.quiet-pill;
             display: none;
