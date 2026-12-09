@@ -163,7 +163,7 @@ export function getGuideHTML() {
             and aims with the mouse; P2 moves with the arrow keys and fires automatically. The mouse steers the shared
             light, so stay inside it together.</p>
             <div class="rule-list">
-                <div class="rule"><span class="k">Shared XP</span><span class="v">Every orb either of you picks up counts for both, so you level up together.</span></div>
+                <div class="rule"><span class="k">Shared XP</span><span class="v">Every orb either of you picks up counts for both, so you level up together, at the pace of a solo run: each orb gives each of you a share that makes up for the tougher co-op enemies.</span></div>
                 <div class="rule"><span class="k">Tougher enemies</span><span class="v">Enemies spawn with 60% more health while both of you are standing.</span></div>
                 <div class="rule"><span class="k">Level-up heal</span><span class="v">Levelling up restores a standing player to full health.</span></div>
                 <div class="rule"><span class="k">Going down</span><span class="v">At 0 HP a player is downed, not dead, and a rescue marker shows where (with an edge arrow when off-screen). After 30 seconds they bleed out: no more revives or level-ups, and the run goes on with one survivor.</span></div>

@@ -3,7 +3,7 @@ import { ItemInstancedRenderer } from './ItemInstancedRenderer.js';
 import { HEALTH_DROP_BASE_RATE, HEALTH_RESTORE_FRACTION } from '../constants.js';
 import { audio } from '../audio/index.js';
 import { xpPerOrb } from '../xp.js';
-import { magnetTarget } from '../balance.js';
+import { magnetTarget, standingPlayers } from '../balance.js';
 
 /**
  * Manages all collectable items in the game (XP orbs, health packs).
@@ -131,12 +131,14 @@ export class ItemManager {
         switch (item.type) {
             case 'xp':
                 audio.sfx.pickupXP();
-                // Every eligible player takes the whole orb, so co-op players
-                // level together. Bled-out players are inert: they take no XP.
-                const xpGain = xpPerOrb(this.metaProgress.upgrades['xp_gain']);
+                // Every eligible player takes the orb, so co-op players level
+                // together; in co-op each takes the share that matches single
+                // player's pace against the party's tougher enemies (js/xp.js).
+                // Bled-out players are inert: they take no XP.
                 const recipients = this.players.filter(p =>
                     !p.isBledOut && (p.health > 0 || p.isDowned));
                 if (recipients.length === 0) break;
+                const xpGain = xpPerOrb(this.metaProgress.upgrades['xp_gain'], standingPlayers(this.players).length);
 
                 recipients.forEach(p => {
                     if (p.addXP(xpGain)) {
