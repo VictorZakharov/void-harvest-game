@@ -271,6 +271,82 @@ export class UIManager {
     }, true);
 
     this.closeSoundMenus = closeAll;
+    this.setupPauseSettingsMenu();
+  }
+
+  // The pause menu's settings (FPS counter, quality, performance) sit beside the title where they fit; where they
+  // don't (an upright tablet or phone), behind a cog that opens them as a dropdown. Fitted each time the menu shows
+  // and on every resize.
+  setupPauseSettingsMenu() {
+    const menu = document.querySelector('#pause-modal .settings-menu');
+    if (!menu) return;
+    const toggles = [...menu.querySelectorAll('.settings-toggle')];
+    const setOpen = (open) => {
+      menu.classList.toggle('open', open);
+      toggles.forEach(t => t.setAttribute('aria-expanded', String(open)));
+    };
+    toggles.forEach(t => t.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (this.closeSoundMenus) this.closeSoundMenus();
+      setOpen(!menu.classList.contains('open'));
+    }));
+    document.addEventListener('pointerdown', (e) => {
+      if (!e.target.closest || !e.target.closest('#pause-modal .settings-menu')) setOpen(false);
+    });
+    // Esc closes the dropdown first, not the menu
+    window.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !menu.classList.contains('open')) return;
+      setOpen(false);
+      e.stopImmediatePropagation();
+      e.preventDefault();
+    }, true);
+    window.addEventListener('resize', () => this.fitPauseSettings());
+    // a pill's content can still change width after the fit (fonts arriving, the menu's zoom settling): fit again,
+    // a frame later so the observer never loops
+    if (window.ResizeObserver) {
+      let queued = false;
+      const again = new ResizeObserver(() => {
+        if (queued) return;
+        queued = true;
+        requestAnimationFrame(() => { queued = false; this.fitPauseSettings(); });
+      });
+      menu.querySelectorAll('.settings-split .btn').forEach(b => again.observe(b));
+      document.querySelectorAll('#pause-modal .sound-split .btn').forEach(b => again.observe(b));
+    }
+    this.closePauseSettings = () => setOpen(false);
+  }
+
+  /** Beside the title if the settings fit there, else behind the cog. */
+  fitPauseSettings() {
+    const header = document.querySelector('#pause-modal .pause-header');
+    const modal = this.dom.pauseModal;
+    if (!header || !modal || modal.classList.contains('hidden')) return;
+    const settings = header.querySelector('.pause-settings');
+    const title = header.querySelector('.pause-title');
+    // measuring moves the settings in and out of the dropdown: with no transition, or the dropdown would fade
+    settings.style.transition = 'none';
+    const heading = title.querySelector('h2') || title;
+    // the title's height with the cog, then with the settings beside it: they must not wrap it onto two lines
+    header.classList.add('collapsed');
+    const oneLine = heading.getBoundingClientRect().height;
+    header.classList.remove('collapsed');
+    const box = header.getBoundingClientRect();
+    const s = settings.getBoundingClientRect();
+    const t = title.getBoundingClientRect();
+    // they don't fit: past the header's edge, into the title, or squeezing the title onto two lines
+    const fits = s.right <= box.right + 1 && s.left >= t.right + 8 && heading.getBoundingClientRect().height <= oneLine + 2;
+    header.classList.toggle('collapsed', !fits);
+    if (fits && this.closePauseSettings) this.closePauseSettings();
+    void settings.offsetWidth; // the end state's style taken before transitions come back
+    settings.style.transition = '';
+    // the Settings pill mirrors the Sound pill across the title (one style, so one height): both take the wider's width
+    const pills = [header.querySelector('.sound-split'), header.querySelector('.settings-split')].filter(Boolean);
+    pills.forEach(p => { p.style.minWidth = ''; });
+    if (!fits && pills.length === 2) {
+      // the computed width: fractional, in the same box min-width sets, and untouched by the menu's tilt
+      const w = Math.max(...pills.map(p => parseFloat(getComputedStyle(p).width)));
+      pills.forEach(p => { p.style.minWidth = `${w}px`; });
+    }
   }
 
   updateSoundButtons() {
@@ -706,13 +782,16 @@ export class UIManager {
     // Keep the death banner from floating over the pause menu
     if (this.dom.gameoverBanner) this.dom.gameoverBanner.style.visibility = 'hidden';
     showPauseScreen(this.game, this.dom);
+    this.fitPauseSettings();
   }
 
   hidePauseScreen() {
+    if (this.closePauseSettings) this.closePauseSettings();
     this.dom.hide(this.dom.pauseModal);
   }
 
   resumeGame() {
+    if (this.closePauseSettings) this.closePauseSettings();
     if (this.dom.gameoverBanner) this.dom.gameoverBanner.style.visibility = '';
     resumeGame(this.game, this.dom);
   }
