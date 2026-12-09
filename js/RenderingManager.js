@@ -316,11 +316,20 @@ export class RenderingManager {
      * Renders the current frame through the post-processing chain.
      */
     render() {
-        if (this.direct) {
-            this.renderer.setRenderTarget(null);
-            this.renderer.render(this.scene, this.camera3D);
-        } else {
-            this.composer.render();
+        // the pause menu's Profile this spot (js/ui/SpotProfiler.js): the scene not drawn, or a part hidden for this
+        // draw alone (whatever the frame's own logic set visible), with no program changed
+        if (this.profileSkip) return;
+        const hidden = this.profileHide ? this.profileHide().filter(o => o.visible) : null;
+        if (hidden) for (const o of hidden) o.visible = false;
+        try {
+            if (this.direct) {
+                this.renderer.setRenderTarget(null);
+                this.renderer.render(this.scene, this.camera3D);
+            } else {
+                this.composer.render();
+            }
+        } finally {
+            if (hidden) for (const o of hidden) o.visible = true;
         }
     }
 }

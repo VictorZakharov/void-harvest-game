@@ -64,6 +64,10 @@ export class GameInputSystem {
     }
 
     togglePause() {
+        // Profile this spot: Esc stops it, or closes its report
+        const profiler = this.game.spotProfiler;
+        if (profiler && profiler.active) { profiler.stop(); return; }
+        if (profiler && profiler.showingResult()) { profiler.close(); return; }
         // Game over with the menu hidden: Esc brings the menu back
         const worldView = this.ui.gameoverWorldView;
         if (worldView && worldView.active) {

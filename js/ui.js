@@ -231,6 +231,12 @@ export class UIManager {
         this.game.slowWatch = null; // Auto measures afresh
       }
     });
+    // Profile this spot (js/ui/SpotProfiler.js): off line, from the pause menu
+    const profile = document.getElementById('profile-spot-btn');
+    if (profile && !this.profileWired) {
+      this.profileWired = true;
+      profile.addEventListener('click', () => { if (this.game.spotProfiler) this.game.spotProfiler.start(); });
+    }
   }
 
   // The chevron half of each Sound pill opens a popover with both volume rows.

@@ -14,6 +14,12 @@ import { UISkillDetail } from './ui/UISkillDetail.js';
  * @param {Object} dom - The DOMCache instance.
  */
 export function showPauseScreen(game, dom) {
+    // Profile this spot needs the world still: off line only (online it goes on behind the menu)
+    const profile = document.getElementById('profile-spot-btn');
+    if (profile) {
+        profile.disabled = !!game.net;
+        profile.classList.toggle('disabled', !!game.net);
+    }
 
     // Time calculations
     const seconds = Math.floor(game.gameTime / 60);
