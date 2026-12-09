@@ -6,7 +6,7 @@ A browser twin-stick roguelite: plain ES modules bundled by webpack 5, the world
 - **File map and design:** [ARCHITECTURE.md](ARCHITECTURE.md). Player-facing rules: [USER_GUIDE.md](USER_GUIDE.md).
 - **Commands:** `npm run dev` (http://localhost:3000, hot reload), `npm run build` (the site, `dist/`), `npm run build:cassette` (`dist-cassette/`), `npm test` (unit), `npm run test:build`, `npm run test:e2e` (browser; `npm run test:e2e -- touch coop-lobby` for the files whose names hold those words), `npm run test:ci` (what CI runs), `npm run lab` (perf and looks, [tools/lab/AGENTS.md](tools/lab/AGENTS.md)).
 
-**Publishing a game to Cassette** (this one or another): [docs/cassette-publishing.md](docs/cassette-publishing.md).
+**Publishing a game to Cassette** (this one or another): [docs/cassette-publishing.md](docs/cassette-publishing.md). Zip the build with PowerShell 7 (`pwsh`, the PowerShell tool), never Windows PowerShell 5 (`powershell`, as called from Git Bash): 5's `Compress-Archive` writes backslashes into the entries' paths and Cassette refuses the upload with `unsafe_path` (build 21's first try).
 
 **Keep every AGENTS.md under 60,000 characters** (each agent's session loads it whole): a PR that changes one runs the `AGENTS.md size` check (`.github/workflows/agents-md-size.yml`), the only check a markdown-only PR runs. Move what doesn't fit into a note under `docs/` and link it in a line.
 

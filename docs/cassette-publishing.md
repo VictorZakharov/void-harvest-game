@@ -131,6 +131,7 @@ All through `scripts/cassette/api.mjs` (in Git Bash prefix `MSYS_NO_PATHCONV=1`)
 1. **Create the game without media** (the pictures aren't in a build yet):
    `POST /games game.json --create --no-media`. The slug is permanent. The answer gives `shareUrl` and `dashboardUrl`.
 2. **Zip** the build's files without source maps, plus `media/`, with `index.html` and `cassette.json` at the root.
+   On Windows zip with PowerShell 7 (`pwsh`): Windows PowerShell 5's `Compress-Archive` (`powershell`, what Git Bash finds) writes the entries' paths with backslashes, and the upload is refused with `unsafe_path`. Elsewhere, any zip with forward slashes.
    Check the manifest first: `POST /v1/schema/cassette/validate` with the file as the body.
 3. **Upload:** `POST /games/<slug>/builds @game.zip`. A small build is scanned before the answer: look for
    `"live": true` and the malware check `allow`.
