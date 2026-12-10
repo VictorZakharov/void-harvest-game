@@ -71,7 +71,8 @@ Welcome to Void Harvest, a fast-paced 3D twin-stick roguelite where you fight wa
   - **Shared XP:** every XP orb either player picks up counts for both, so you level up together and each picks a skill in turn. Co-op enemies have more health (+60% a player beyond the first), so each orb gives each player a share that keeps leveling at a solo run's pace: 0.8 of an orb with two players, 0.73 with three, 0.7 with four.
   - **Light skills:** P1 can take Light Radius; P2 gets **Personal Light** instead.
   - **Tougher enemies:** an enemy spawns with **60% more health** for each player standing beyond the first.
-  - **Downed, not dead:** at 0 HP a player is downed and a rescue marker shows where (with an edge arrow when off-screen). After **30 seconds** they bleed out and can no longer be revived or level up; the run goes on with one survivor.
+  - **Partner off screen:** an arrow on the screen's edge points at each teammate out of view, in their colour, with their name.
+  - **Downed, not dead:** at 0 HP a player is downed and a rescue call shows where. Off screen, their edge arrow turns large and red with a white cross, pulsing, and the call sits beside it on the same edge; the minimap shows them as a large red dot. After **30 seconds** they bleed out and can no longer be revived or level up; the run goes on with one survivor.
   - **Revive:** stand next to your partner and hold **E** (P1) or **Right Ctrl** (P2) for **2 seconds**. They get up with 50% HP.
   - **Down at level-up:** a downed player still gains the level but skips the skill pick and the level-up heal.
   - **Game Over:** only when both players are down.

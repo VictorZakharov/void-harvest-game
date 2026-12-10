@@ -1380,6 +1380,11 @@ $mm-inset: ($mm-size - $mm-face) * 0.5;
     white-space: nowrap;
     pointer-events: none;
     display: none;
+    // it lies over the world (over the teammate, or beside their edge arrow): a dark plate keeps it legible
+    padding: 6px 16px 7px;
+    border: 1px solid rgba(255, 59, 59, 0.7);
+    border-radius: 4px;
+    background: rgba(6, 10, 14, 0.82);
 
     &.show {
         display: block;
@@ -1392,8 +1397,8 @@ $mm-inset: ($mm-size - $mm-face) * 0.5;
         font-weight: 700;
         letter-spacing: 3px;
         text-transform: uppercase;
-        color: #ff4444;
-        text-shadow: 0 0 12px rgba(255, 68, 68, 0.6), 0 2px 4px rgba(0, 0, 0, 0.8);
+        // on its plate: a brighter red, no halo (calm HUD, nothing glowing)
+        color: #ff6b6b;
         animation: downed-pulse 1.4s ease-in-out infinite;
     }
 
@@ -1407,23 +1412,105 @@ $mm-inset: ($mm-size - $mm-face) * 0.5;
         text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
         margin-top: 2px;
     }
+}
 
-    // Chevron pointing at an off-screen downed player; positioned and
-    // rotated per frame by updateDownedBanner()
-    .downed-chevron {
-        display: none;
+// ============================================
+// Off-screen teammates (co-op)
+// ============================================
+// An arrow on the screen's edge for each teammate out of view, pointing at them, in their colour with
+// their name (js/ui/PartnerMarkers.js sets the place, --pm-angle and the label's offset each frame).
+// A downed teammate's arrow is bigger, red and pulsing; the rescue banner sits beside it. Below modals,
+// like the banner.
+#partner-markers {
+    position: fixed;
+    inset: 0;
+    z-index: 89;
+    pointer-events: none;
+}
+
+.partner-marker {
+    --pm-color: var(--pm-own, #44ccff);
+    --pm-size: calc(38px * var(--hud, 1));
+    position: fixed;
+    width: 0;
+    height: 0;
+
+    .pm-arrow {
         position: absolute;
-        font-family: v.$font-display;
-        font-size: 22px;
-        font-weight: 700;
-        line-height: 1;
-        color: #ff4444;
-        text-shadow: 0 0 10px rgba(255, 68, 68, 0.7);
-        animation: downed-pulse 1.4s ease-in-out infinite;
+        left: calc(var(--pm-size) / -2);
+        top: calc(var(--pm-size) / -2);
+        width: var(--pm-size);
+        height: var(--pm-size);
+        transform: rotate(var(--pm-angle, 0rad));
+        // opaque, with a dark outline, so it reads as the HUD's and not the world's
+        filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.8));
+        stroke-linejoin: round;
     }
 
-    &.offscreen .downed-chevron {
-        display: block;
+    .pm-body {
+        fill: var(--pm-color);
+        stroke: rgba(6, 10, 14, 0.9);
+        stroke-width: 2.5px;
+    }
+
+    .pm-cross {
+        display: none;
+        fill: #fff;
+    }
+
+    .pm-name {
+        position: absolute;
+        left: var(--pm-label-x, 0);
+        top: var(--pm-label-y, 0);
+        white-space: nowrap;
+        font-family: v.$font-ui;
+        font-size: calc(13px * var(--hud, 1));
+        font-weight: 700;
+        letter-spacing: 1px;
+        line-height: 1.2;
+        color: var(--pm-color);
+        // a dark plate, so the name reads on snow and sand alike; the same plate as the rescue banner's
+        padding: calc(3px * var(--hud, 1)) calc(8px * var(--hud, 1));
+        border: 1px solid var(--pm-color);
+        border-radius: calc(4px * var(--hud, 1));
+        background: rgba(6, 10, 14, 0.82);
+    }
+
+    // beside the arrow, straight in from the edge it is on, centred on it
+    &[data-side='left'] .pm-name { transform: translate(0, -50%); }
+    &[data-side='right'] .pm-name { transform: translate(-100%, -50%); }
+    &[data-side='top'] .pm-name { transform: translate(-50%, 0); }
+    &[data-side='bottom'] .pm-name { transform: translate(-50%, -100%); }
+
+    // down: bigger, red with a white outline and a white revive cross (no foe looks like it), pulsing in size
+    &.down {
+        --pm-size: calc(58px * var(--hud, 1));
+        --pm-color: #ff3b3b;
+
+        .pm-arrow {
+            animation: partner-down-pulse 0.9s ease-in-out infinite;
+        }
+
+        .pm-body {
+            stroke: #fff;
+            stroke-width: 2.5px;
+        }
+
+        .pm-cross {
+            display: inline;
+        }
+    }
+
+    // the rescue banner beside it carries the words
+    &.down.bannered .pm-name {
+        display: none;
+    }
+}
+
+// A steady pulse in size alone (always opaque), not a flicker
+@keyframes partner-down-pulse {
+    50% {
+        scale: 1.15;
     }
 }
 
