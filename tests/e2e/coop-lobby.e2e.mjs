@@ -496,3 +496,78 @@ test('chat: open at a level-up round (Enter, send, Esc); hidden, shut and refuse
     await noErrors();
 });
 
+
+test('lobby: upgrades bought from the room (and the local lobby) keep you in it, and ride into the run (canary: the room told)', T, async () => {
+    const r = await run(async () => {
+        await H.open(['Host', 'Ann']);
+        await H.lobby();
+        const [host, ann] = H.W;
+        const doc = ann.document;
+        const shown = (w, id) => !w.document.getElementById(id).classList.contains('hidden');
+        ann.game.totalSouls = 500;
+        ann.game.ui.updateMainMenuSouls();
+        const out = { soulsOnButton: doc.querySelector('#online-upgrades-btn [data-souls-count]').textContent };
+        doc.getElementById('online-upgrades-btn').click();
+        out.metaOpen = shown(ann, 'meta-modal');
+        out.lobbyUnder = shown(ann, 'online-modal');
+        // buy the first upgrade
+        const before = JSON.stringify(ann.game.metaProgress.upgrades || {});
+        doc.querySelector('#meta-upgrades .meta-upgrade').click();
+        const bought = Object.entries(ann.game.metaProgress.upgrades).find(([, lv]) => lv > 0);
+        out.bought = bought;
+        out.before = before;
+        out.soulsAfter = doc.querySelector('#online-upgrades-btn [data-souls-count]').textContent;
+        // the host hears it before the run
+        const annId = String(ann.game.ui.online.session.room.self.id);
+        const heard = () => {
+            const peer = [...host.game.ui.online.session.peers.entries()].find(([id]) => String(id) === annId);
+            return peer && peer[1].meta && peer[1].meta[bought[0]] === bought[1];
+        };
+        await H.wait(heard, 'the host to hear Ann\'s upgrade');
+        out.heard = true;
+        // Esc closes the upgrades back to the room, still joined
+        ann.dispatchEvent(new ann.KeyboardEvent('keydown', { key: 'Escape' }));
+        out.afterEsc = { meta: shown(ann, 'meta-modal'), lobby: shown(ann, 'online-modal'), start: shown(ann, 'start-screen'),
+            inRoom: !!(ann.game.ui.online.session && ann.game.ui.online.session.room) };
+        // and the run gives Ann's player, on the host, the level bought
+        await H.start();
+        out.inRun = (host.game.players[1].netMeta || {})[bought[0]];
+
+        return out;
+    });
+    assert.equal(r.soulsOnButton, '500', 'the button shows the souls to spend');
+    assert.equal(r.metaOpen, true);
+    assert.equal(r.lobbyUnder, true, 'the room stays open under the upgrades');
+    assert.equal(r.before, '{}');
+    assert.ok(r.bought && r.bought[1] === 1, `an upgrade bought (${JSON.stringify(r.bought)})`);
+    assert.notEqual(r.soulsAfter, '500', 'the button shows what is left');
+    assert.equal(r.heard, true);
+    assert.deepEqual(r.afterEsc, { meta: false, lobby: true, start: false, inRoom: true });
+    assert.equal(r.inRun, r.bought[1], 'the run uses it');
+    await noErrors();
+});
+
+test('local lobby: Upgrades opens over it and Close returns to it, not the main menu', T, async () => {
+    const r = await run(async () => {
+        await H.open(['Solo']);
+        const w = H.W[0], doc = w.document;
+        const shown = (id) => !doc.getElementById(id).classList.contains('hidden');
+        doc.getElementById('multiplayer-btn').click();
+        const out = { lobby: shown('lobby-modal') };
+        doc.getElementById('lobby-upgrades-btn').click();
+        out.meta = shown('meta-modal');
+        doc.getElementById('close-meta-btn').click();
+        out.after = { meta: shown('meta-modal'), lobby: shown('lobby-modal'), start: shown('start-screen') };
+        // from the main menu it still returns to the main menu
+        doc.getElementById('close-lobby-modal').click();
+        doc.getElementById('meta-btn').click();
+        doc.getElementById('close-meta-btn').click();
+        out.fromMenu = { meta: shown('meta-modal'), start: shown('start-screen') };
+        return out;
+    });
+    assert.equal(r.lobby, true);
+    assert.equal(r.meta, true);
+    assert.deepEqual(r.after, { meta: false, lobby: true, start: false });
+    assert.deepEqual(r.fromMenu, { meta: false, start: true });
+    await noErrors();
+});

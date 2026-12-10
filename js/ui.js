@@ -372,6 +372,8 @@ export class UIManager {
   }
 
   updateMainMenuSouls() {
+    // the lobbies' Upgrades buttons show the souls to spend
+    for (const el of document.querySelectorAll('[data-souls-count]')) el.textContent = String(this.game.totalSouls || 0);
     if (this.dom.mainSoulsDisplay && this.dom.mainSoulsCount) {
       const souls = this.game.totalSouls || 0;
       this.dom.setText(this.dom.mainSoulsCount, souls);
@@ -397,6 +399,15 @@ export class UIManager {
     this.dom.metaBtn.onclick = () => {
       this.showMetaUpgrades();
     };
+    // Both lobbies' Upgrades: the upgrades over the lobby, which stays open (and its room joined) under them
+    for (const [id, from] of [['lobby-upgrades-btn', 'lobby'], ['online-upgrades-btn', 'online']]) {
+      const btn = document.getElementById(id);
+      if (btn) btn.onclick = () => {
+        this.metaFrom = from;
+        this.dom.metaModal.classList.add('over-lobby');
+        this.showMetaUpgrades();
+      };
+    }
 
     this.dom.guideBtn.onclick = () => {
       this.showGuide();
@@ -555,17 +566,7 @@ export class UIManager {
       this.dom.hide(this.dom.resetConfirmModal);
     };
 
-    this.dom.closeMetaBtn.onclick = () => {
-      this.dom.hide(this.dom.metaModal);
-      this.updateMainMenuSouls(); // Update count on close
-
-      // Return to appropriate screen
-      if (this.game.state === 'gameover') {
-        this.dom.show(this.dom.gameoverModal);
-      } else if (this.game.state === 'start') {
-        this.dom.show(this.dom.startScreen);
-      }
-    };
+    this.dom.closeMetaBtn.onclick = () => this.closeMetaUpgrades();
 
     // Pause screen buttons
     this.dom.resumeBtn.onclick = () => {
@@ -621,14 +622,7 @@ export class UIManager {
 
         // 2. Permanent Upgrades (Meta)
         if (this.dom.metaModal && !this.dom.metaModal.classList.contains('hidden')) {
-          this.dom.hide(this.dom.metaModal);
-          this.updateMainMenuSouls();
-
-          if (this.game.state === 'gameover') {
-            this.dom.show(this.dom.gameoverModal);
-          } else if (this.game.state === 'start') {
-            this.dom.show(this.dom.startScreen);
-          }
+          this.closeMetaUpgrades();
           return;
         }
 
@@ -760,6 +754,21 @@ export class UIManager {
 
   performMetaReset() {
     performMetaReset(this.game, this.dom);
+  }
+
+  /** Closes the upgrades, back to where they were opened: a lobby (still open under them), else the menus. */
+  closeMetaUpgrades() {
+    this.dom.hide(this.dom.metaModal);
+    this.updateMainMenuSouls(); // Update count on close
+    const from = this.metaFrom;
+    this.metaFrom = null;
+    this.dom.metaModal.classList.remove('over-lobby');
+    if (from) return;
+    if (this.game.state === 'gameover') {
+      this.dom.show(this.dom.gameoverModal);
+    } else if (this.game.state === 'start') {
+      this.dom.show(this.dom.startScreen);
+    }
   }
 
   showMetaUpgrades() {

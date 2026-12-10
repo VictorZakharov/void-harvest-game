@@ -42,6 +42,12 @@
 #meta-modal {
     z-index: v.$z-modal-meta;
 
+    // Opened over a co-op lobby: the lobby under it dimmed out of reading, so the upgrades alone are read
+    &.over-lobby {
+        background: rgba(v.$color-black, 0.88);
+        backdrop-filter: blur(3px);
+    }
+
     // SAFE OVERRIDE: Strictly scoped to this modal
     .modal-content {
         max-width: 600px; // Reset for meta

@@ -236,6 +236,11 @@ export class NetSession {
         if (this.onNotice) this.onNotice(text);
     }
 
+    /** Our permanent upgrades changed (bought or reset in the lobby): the room hears them before the run. */
+    upgradesChanged() {
+        if (this.room && !this.inRun) this._hello();
+    }
+
     /** Tells the room our version, nickname and permanent upgrades (they ride along into runs). */
     _hello() {
         const hi = { t: 'hi', v: PROTOCOL_VERSION, meta: this.game.metaProgress.upgrades || {} };
