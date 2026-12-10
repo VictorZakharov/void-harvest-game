@@ -38,7 +38,8 @@ const WEAPON_PIP = '#6cb4ff';
 
 // Drops on the map: each its own shape as well as its colour (the green and blue of Item.js's meshes, lighter)
 const DROPS = {
-    xp: { color: '#7dffa8', r: 2.7, shape: 'diamond' }, // pale, to stand off the green grass
+    // small plain dots, no dark edge: the many orbs read as a sprinkle, not as markers to chase
+    xp: { color: '#7dffa8', r: 1.5, shape: 'dot', plain: true }, // pale, to stand off the green grass
     weapon: { color: '#6cb4ff', r: 3.4, shape: 'diamond' },
     health: { color: '#ffffff', r: 3.2, shape: 'cross' },
     other: { color: '#ffffff', r: 2.5, shape: 'diamond' }
@@ -349,14 +350,18 @@ export class MinimapSystem {
 
         // drops over the foes (under them, a foe on a weapon merged into one blot)
         const items = game.itemManager ? game.itemManager.items : [];
-        for (const item of items) {
-            const p = toMap(item.x, item.y);
-            if ((item.type === 'weapon' || (item.type === 'health' && hurt)) && offMap(item.type === 'health' ? 'health' : WEAPON_PIP, p.x, p.y)) continue;
-            if (p.x < -4 || p.x > size + 4 || p.y < -4 || p.y > size + 4) continue;
-            const look = DROPS[item.type] || DROPS.other;
-            dot(look.color, 1, p.x, p.y, look.r, look.shape);
+        // the plain ones (XP) first, without the edge, then the rest outlined over them
+        for (const plain of [true, false]) {
+            for (const item of items) {
+                const look = DROPS[item.type] || DROPS.other;
+                if (!!look.plain !== plain) continue;
+                const p = toMap(item.x, item.y);
+                if ((item.type === 'weapon' || (item.type === 'health' && hurt)) && offMap(item.type === 'health' ? 'health' : WEAPON_PIP, p.x, p.y)) continue;
+                if (p.x < -4 || p.x > size + 4 || p.y < -4 || p.y > size + 4) continue;
+                dot(look.color, 1, p.x, p.y, look.r, look.shape);
+            }
+            flush(!plain);
         }
-        flush(true);
 
         // Enemy projectiles (player shots intentionally excluded)
         const bullets = game.bulletManager ? game.bulletManager.bullets : [];
