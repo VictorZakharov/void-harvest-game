@@ -558,6 +558,7 @@ export class UIManager {
 
     this.dom.restartPauseBtn.onclick = () => {
       this.dom.hide(this.dom.pauseModal);
+      if (this.game.cassette) this.game.cassette.onRunQuit('restart');
 
       // If custom game, return to custom config screen
       if (this.game.customEnemies) {
@@ -580,6 +581,7 @@ export class UIManager {
     };
 
     this.dom.exitPauseBtn.onclick = () => {
+      if (this.game.cassette) this.game.cassette.onRunQuit('menu');
       if (this.game.net) {
         this.online.leaveToMenu();
         return;

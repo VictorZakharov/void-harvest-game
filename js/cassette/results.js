@@ -50,3 +50,20 @@ export const AUTO_SECTION = 'auto';
 
 /** The section Cassette is told of: `section`, or `auto` whatever it is under an automated browser. */
 export const reportedSection = (section, automated) => (automated ? AUTO_SECTION : section);
+
+/**
+ * The events for the waves a run has newly reached: `wave_2` .. `wave_N` (a run starts at wave 1, which
+ * run_start stands for). One name a wave, so Cassette's funnels show how many runs reached each wave.
+ * A run is 40 waves of 15 s, under Cassette's 100 new event names a play.
+ */
+export function waveEvents(fromWave, toWave) {
+    const names = [];
+    for (let w = Math.max(2, fromWave + 1); w <= toWave; w++) names.push(`wave_${w}`);
+    return names;
+}
+
+/**
+ * Why a run ended without a death or a win: the pause menu's Main Menu or Restart, the tab closed, or
+ * a new run begun while it was on by any other way ('other').
+ */
+export const QUIT_REASONS = ['menu', 'restart', 'closed', 'other'];

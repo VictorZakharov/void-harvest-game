@@ -3,7 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { runResults, sectionName, reportedSection, AUTO_SECTION, KILLS_MAX, SURVIVAL_MAX } from '../../js/cassette/results.js';
+import { runResults, sectionName, reportedSection, waveEvents, AUTO_SECTION, KILLS_MAX, SURVIVAL_MAX } from '../../js/cassette/results.js';
+import { GAME_DURATION, WAVE_DURATION } from '../../js/constants.js';
 
 const PROGRESS = JSON.parse(readFileSync(new URL('../../js/cassette/progress.json', import.meta.url), 'utf8'));
 const board = (id) => PROGRESS.leaderboards.find(b => b.id === id);
@@ -86,4 +87,19 @@ test('the marker is a name of its own, never one of the wave names', () => {
     for (const [state, wave, coop] of [['start', 1, false], ['playing', 1, false], ['playing', 41, true]]) {
         assert.notEqual(sectionName(state, wave, coop), AUTO_SECTION);
     }
+});
+
+test('waveEvents: one name for each wave newly reached, from wave 2 on', () => {
+    assert.deepEqual(waveEvents(1, 1), []);
+    assert.deepEqual(waveEvents(1, 2), ['wave_2']);
+    assert.deepEqual(waveEvents(1, 4), ['wave_2', 'wave_3', 'wave_4'], 'a jump names every wave passed');
+    assert.deepEqual(waveEvents(4, 4), [], 'a wave is told once');
+    assert.deepEqual(waveEvents(0, 1), [], 'wave 1 is run_start');
+    assert.deepEqual(waveEvents(5, 3), [], 'never backwards');
+    // A whole 10-minute run (40 waves of 15 s) stays under Cassette's 100 new names a play
+    assert.equal(waveEvents(1, GAME_DURATION * 60 / WAVE_DURATION).length, 39);
+});
+
+test('waveEvents: names fit Cassette\'s rule (a letter first, then a-z 0-9 _ . : -, at most 128)', () => {
+    for (const name of waveEvents(1, 40)) assert.match(name, /^[a-z][a-z0-9_.:-]{0,127}$/);
 });

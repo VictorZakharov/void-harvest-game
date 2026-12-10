@@ -21,6 +21,13 @@ test('a solo run names its sections, tracks its start, earns trophies mid-run wi
         assert.ok(!sections.includes('auto'), `a player's run is never marked auto: ${sections.join()}`);
         const start = (await calls(page, 'track')).find(c => c[1] === 'run_start');
         assert.ok(start && start[2].mode === 'solo' && start[2].custom === false, JSON.stringify(start));
+        assert.equal(start[2].auto, undefined, 'events of a player carry no auto mark');
+        // Each wave reached is its own event, once: wave_2 .. wave_10 (run_start stands for wave 1)
+        const waves = (await calls(page, 'track')).filter(c => /^wave_/.test(c[1]));
+        assert.deepEqual(waves.map(c => c[1]), ['wave_2', 'wave_3', 'wave_4', 'wave_5', 'wave_6', 'wave_7', 'wave_8', 'wave_9', 'wave_10']);
+        assert.equal(waves[0][2].mode, 'solo');
+        await page.evaluate(() => window.game.cassette.tick());
+        assert.equal((await calls(page, 'track')).filter(c => /^wave_/.test(c[1])).length, 9, 'told once');
         const unlocks = (await calls(page, 'unlock')).map(c => c[1]);
         assert.deepEqual(unlocks.sort(), ['untouchable', 'wave-10'], 'wave 10 with no hit taken');
         await page.waitForSelector('#trophy-toast.show', { timeout: 5000 });
@@ -56,6 +63,10 @@ test('an automated browser reports the one section `auto`, from the menu to the 
         await page.click('#restart-btn');
         await playRun(page, { wave: 3, seconds: 20, started: true });
         assert.deepEqual(await sections(), ['auto'], 'the next run too');
+        // Every event of a script's browser carries auto: true, so Cassette's breakdowns set the owner's checks apart
+        const tracked = await calls(page, 'track');
+        assert.ok(tracked.length >= 4, tracked.map(c => c[1]).join());
+        assert.deepEqual(tracked.filter(c => c[2].auto !== true).map(c => c[1]), [], 'each marked auto');
         // It marks the session and nothing else: the run still posts and earns
         const submits = (await calls(page, 'submit')).map(c => c[1]);
         assert.ok(submits.includes('kills-solo') && submits.includes('survival'), submits.join());
@@ -222,5 +233,65 @@ test('a custom game posts nothing and shows no board', { timeout: 180000 }, asyn
         assert.equal(await page.$('#go-cassette'), null);
         const end = (await calls(page, 'track')).find(c => c[1] === 'run_end');
         assert.equal(end[2].custom, true, 'still counted in analytics');
+    } finally { await ctx.close(); }
+});
+
+for (const [reason, how] of [['menu', 'Main Menu in the pause menu'], ['restart', 'Restart in the pause menu'], ['closed', 'the tab closed']]) {
+    test(`a run left by ${how} says how far it got (run_quit, ${reason})`, { timeout: 180000 }, async () => {
+        const { ctx, page, errors } = await open();
+        try {
+            await playRun(page, { wave: 4, kills: 12, seconds: 50, end: null });
+            if (reason === 'closed') {
+                await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
+            } else {
+                await page.keyboard.press('Escape');
+                await page.waitForSelector('#pause-modal:not(.hidden)', { timeout: 10000 });
+                await page.click(reason === 'menu' ? '#exit-pause-btn' : '#restart-pause-btn');
+                await page.waitForTimeout(300);
+            }
+            const quits = (await calls(page, 'track')).filter(c => c[1] === 'run_quit');
+            assert.equal(quits.length, 1, JSON.stringify(quits));
+            const q = quits[0][2];
+            assert.equal(q.reason, reason);
+            assert.equal(q.wave, 4);
+            assert.equal(q.kills, 12);
+            assert.equal(q.seconds, 50);
+            assert.equal(q.mode, 'solo');
+            assert.equal((await calls(page, 'track')).filter(c => c[1] === 'run_end').length, 0, 'no run_end for a run left');
+            if (reason === 'restart') {
+                // Restart begins a new run: the tab closed then quits that one, at its first wave
+                await page.waitForFunction(() => window.game.state === 'playing', null, { timeout: 30000 });
+                await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
+                const again = (await calls(page, 'track')).filter(c => c[1] === 'run_quit');
+                assert.equal(again.length, 2);
+                assert.equal(again[1][2].reason, 'closed');
+                assert.equal(again[1][2].wave, 1);
+            } else {
+                // The run left, a tab closed after tells nothing more
+                await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
+                assert.equal((await calls(page, 'track')).filter(c => c[1] === 'run_quit').length, 1, 'once');
+            }
+            assert.deepEqual(errors, []);
+        } finally { await ctx.close(); }
+    });
+}
+
+test('a run that ends in a death sends run_end and no run_quit, even when the tab then closes', { timeout: 180000 }, async () => {
+    const { ctx, page, errors } = await open();
+    try {
+        await playRun(page, { wave: 3, kills: 5, seconds: 40, end: 'death' });
+        await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
+        const names = (await calls(page, 'track')).map(c => c[1]);
+        assert.equal(names.filter(n => n === 'run_end').length, 1);
+        assert.equal(names.filter(n => n === 'run_quit').length, 0);
+        assert.deepEqual(errors, []);
+    } finally { await ctx.close(); }
+});
+
+test('with no run on, a tab closed sends nothing', { timeout: 180000 }, async () => {
+    const { ctx, page } = await open();
+    try {
+        await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
+        assert.equal((await calls(page, 'track')).filter(c => c[1] === 'run_quit').length, 0);
     } finally { await ctx.close(); }
 });
