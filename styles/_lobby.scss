@@ -214,12 +214,40 @@ $lobby-muted: rgba(v.$color-white, 0.5);
     }
 }
 
+// Both lobbies' Upgrades button: the souls to spend beside the word, in the souls' violet
+.lobby-upgrades-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    .lobby-souls {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        margin-left: 10px;
+        padding-left: 10px;
+        border-left: 1px solid rgba(v.$color-white, 0.2);
+        color: #b388ff;
+
+        svg {
+            flex: none;
+        }
+    }
+}
+
 #lobby-modal .modal-footer {
     justify-content: center;
+    gap: 12px;
+    align-items: stretch;
     margin: 20px -32px 0;
     padding: 14px 32px;
     background: rgba(v.$color-black, 0.25);
     border-top: 1px solid rgba(v.$color-primary, 0.14);
+
+    .lobby-upgrades-btn {
+        font-size: 18px;
+        letter-spacing: 2px;
+    }
 
     #start-coop-btn {
         min-width: 280px;

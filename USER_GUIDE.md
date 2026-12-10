@@ -307,7 +307,7 @@ At the end of every run (win or lose) you bank:
 Souls are saved between runs and shown on the main menu and in the in-game top bar. Custom games bank none.
 
 ### Permanent Upgrades
-Open **Upgrades** on the main menu or the game-over screen. Each level costs more than the last.
+Open **Upgrades** on the main menu, the game-over screen, or either co-op lobby (local or an online room: you stay in the room, and its next run uses what you bought). Each level costs more than the last.
 
 | Upgrade | Effect per Level | Max | Costs (Souls) |
 |---------|------------------|-----|---------------|

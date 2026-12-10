@@ -1,6 +1,13 @@
 // ==================== META PROGRESSION SCREENS ====================
 import { META_UPGRADES } from './skills.js';
 
+/** Online, in a room: the room hears our upgrades again (they ride along into its next run). */
+function announceUpgrades(game) {
+    const s = game.ui && game.ui.online && game.ui.online.session;
+    if (s && s.upgradesChanged) s.upgradesChanged();
+    if (game.ui && game.ui.updateMainMenuSouls) game.ui.updateMainMenuSouls();
+}
+
 export function showMetaUpgrades(game, dom) {
     // Stop screen shake when viewing upgrades
     if (game.cameraSystem) game.cameraSystem.shake = 0;
@@ -58,6 +65,7 @@ export function showMetaUpgrades(game, dom) {
                 game.metaProgress.upgrades[upgrade.id] = currentLevel + 1;
                 game.metaProgress.souls = game.totalSouls;
                 game.saveMetaProgress();
+                announceUpgrades(game);
                 showMetaUpgrades(game, dom);
             };
         }
@@ -100,12 +108,8 @@ export function performMetaReset(game, dom) {
     // Reset all upgrades to level 0
     game.metaProgress.upgrades = {};
 
-    // Save and refresh
+    // Save and refresh; the room (online) and the souls shown hear of it
     game.saveMetaProgress();
+    announceUpgrades(game);
     showMetaUpgrades(game, dom);
-
-    // Update main menu button if UI manager is available
-    if (game.ui && game.ui.updateMainMenuSouls) {
-        game.ui.updateMainMenuSouls();
-    }
 }
