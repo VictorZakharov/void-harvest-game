@@ -326,7 +326,7 @@ Open **Upgrades** on the main menu or the game-over screen. Each level costs mor
 ### In-Game HUD
 - **Player panel** (bottom left): your skills, status badges (❄ ice stacks, Passive Heal, Armor), the health bar with your HP, and your level on the XP bar. In local co-op P2's panel mirrors P1's at the bottom right, each in its player's colour.
 - **Top bar:** game clock, wave, kills, and Souls (banked, plus this run's); under it a skull chip for each enemy type out, with how many there are.
-- **Minimap** (top right): a radar that turns with the camera, its N on the world's north; you are the dot with the cone the way you face. Enemies show only inside a light.
+- **Minimap** (top right): a radar that turns with the camera, its N on the world's north; you are the dot with the cone the way you face. Enemies show only inside a light. XP orbs are small green dots; weapons blue diamonds, health packs white crosses.
 - **Autoshoot** (bottom right): whether autoshoot is on; **Q** toggles it. Not shown on touch, where the game always fires.
 - **Over your head:** a thin health bar (the numbers are in the panel). Hurt enemies show a bar of the same look, green to red.
 
