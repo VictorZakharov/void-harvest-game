@@ -9,7 +9,7 @@
 
 /* global __CASSETTE__ */
 import PROGRESS from './progress.json';
-import { runResults, sectionName, reportedSection } from './results.js';
+import { runResults, sectionName, reportedSection, waveEvents } from './results.js';
 import { isAutomated } from '../automation.js';
 
 const PENDING_KEY = 'vh_cassette_pending';
@@ -33,6 +33,8 @@ export class CassetteProgress {
         if (typeof this.client.on === 'function') {
             this.client.on('player', (p) => { if (p) this.flush(); });
         }
+        // A tab closed mid-run says how far the run got (pagehide also fires on a phone's app switch away)
+        window.addEventListener('pagehide', () => this.onRunQuit('closed'));
         // The game loop starts with the first run: until then, the menu
         this.setSection('menu');
         this.flush();
@@ -47,8 +49,21 @@ export class CassetteProgress {
 
     get enabled() { return !!this.client; }
 
+    /** An analytics event; a script's browser (the owner's checks) marks each with `auto`, to be set apart. */
     track(name, props) {
-        if (this.sdk && typeof this.sdk.track === 'function') this.sdk.track(name, props);
+        if (!this.sdk || typeof this.sdk.track !== 'function') return;
+        this.sdk.track(name, this.automated ? { ...props, auto: true } : props);
+    }
+
+    /** What every run event says of the run so far. */
+    runProps() {
+        const g = this.game;
+        return {
+            wave: g.wave, kills: g.kills, level: g.player ? g.player.level : 0,
+            seconds: Math.floor(g.gameTime / 60), biome: g.currentBiome ? g.currentBiome.id : 'unknown',
+            mode: g.net ? 'online' : (g.isMultiplayer ? 'local-coop' : 'solo'),
+            custom: !!g.isCustomGame,
+        };
     }
 
     /** Every update: names the frame-rate section and earns the in-run trophies. */
@@ -58,6 +73,12 @@ export class CassetteProgress {
         const coop = !!(g.net || g.isMultiplayer);
         this.setSection(sectionName(g.state, g.wave, coop));
         const run = this.run;
+        // Each wave reached, once: Cassette's funnels then show how far runs get
+        if (run && g.wave > run.wave) {
+            const props = { biome: g.currentBiome ? g.currentBiome.id : 'unknown', mode: run.mode, custom: !run.ranked };
+            for (const name of waveEvents(run.wave, g.wave)) this.track(name, props);
+            run.wave = g.wave;
+        }
         if (!run || !run.ranked || g.state !== 'playing') return;
         if (g.wave >= 5 && !run.untouchableDone) {
             run.untouchableDone = true;
@@ -79,12 +100,14 @@ export class CassetteProgress {
         const g = this.game;
         const coop = !!(g.net || g.isMultiplayer);
         const custom = !!g.isCustomGame, training = !!g.trainingMode;
-        this.run = { ranked: !custom && !training, coop, earned: new Set() };
+        // A run still on was left some way not named above: it still says how far it got
+        if (this.run) this.onRunQuit('other');
+        const mode = g.net ? 'online' : (g.isMultiplayer ? 'local-coop' : 'solo');
+        this.run = { ranked: !custom && !training, coop, mode, wave: g.wave || 1, earned: new Set() };
         this.lastResult = null;
         this.track('run_start', {
             biome: g.currentBiome ? g.currentBiome.id : 'unknown',
-            mode: g.net ? 'online' : (g.isMultiplayer ? 'local-coop' : 'solo'),
-            custom, training,
+            mode, custom, training,
         });
     }
 
@@ -93,6 +116,16 @@ export class CassetteProgress {
         this.track('skill_pick', { skill: skill.id, level });
         // A one-level skill (Extra Choice) is no feat: mastery is a full ladder climbed
         if (this.run && this.run.ranked && skill.maxLevel > 1 && level >= skill.maxLevel) this.unlock('mastery');
+    }
+
+    /**
+     * A run left before its end: the pause menu's Main Menu ('menu') or Restart ('restart'), or the tab
+     * closed ('closed'). Says how far it got; nothing when no run is on (a death or win already ended it).
+     */
+    onRunQuit(reason) {
+        if (!this.client || !this.run) return;
+        this.track('run_quit', { ...this.runProps(), reason });
+        this.run = null;
     }
 
     /** A downed partner was brought back by a player of this browser. */
@@ -112,11 +145,8 @@ export class CassetteProgress {
             coop: run.coop, custom: !!g.isCustomGame, training: !!g.trainingMode,
         });
         this.track('run_end', {
-            victory, wave: g.wave, kills: g.kills, level: g.player ? g.player.level : 0,
-            seconds: Math.floor(g.gameTime / 60), biome: g.currentBiome ? g.currentBiome.id : 'unknown',
-            mode: g.net ? 'online' : (g.isMultiplayer ? 'local-coop' : 'solo'),
+            ...this.runProps(), victory,
             cause: (!victory && g.player && g.player.killedBy) || 'none',
-            custom: !!g.isCustomGame,
         });
         this.run = null;
         if (!res.ranked) { this.lastResult = null; return; }
