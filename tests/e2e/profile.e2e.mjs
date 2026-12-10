@@ -24,6 +24,9 @@ async function open() {
     await page.evaluate(() => { window.game.player.xpToLevel = 1e9; window.game.player.takeDamage = () => false; });
     await page.waitForTimeout(3000);
     await page.keyboard.press('Escape');
+    // the button is in the Settings dropdown
+    await page.waitForSelector('#pause-modal:not(.hidden) .settings-toggle', { state: 'visible', timeout: 10000 });
+    await page.click('#pause-modal .settings-toggle');
     await page.waitForSelector('#pause-modal:not(.hidden) #profile-spot-btn', { state: 'visible', timeout: 10000 });
     return { ctx, page, errors };
 }

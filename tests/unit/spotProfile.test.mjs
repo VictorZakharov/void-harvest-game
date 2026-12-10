@@ -2,7 +2,7 @@
 // names what costs the frame, judged against the whole frame timed either side of each part.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PARTS, schedule, StepTimer, summarize, reportText, median, SETTLE_MS, MEASURE_MS, MIN_FRAMES, MAX_STEP_MS } from '../../js/spotProfile.js';
+import { PARTS, schedule, StepTimer, summarize, reportText, median, trimmedMean, SETTLE_MS, MEASURE_MS, MIN_FRAMES, MAX_STEP_MS } from '../../js/spotProfile.js';
 
 /** A device whose frame is `base` ms, less each part's cost when it is out (`menu` adds). */
 function profileOf(base, costs, drift = 0) {
@@ -99,4 +99,65 @@ test('median', () => {
     assert.equal(median([3, 1, 2]), 2);
     assert.equal(median([4, 1, 2, 3]), 2.5);
     assert.ok(Number.isNaN(median([])));
+});
+
+// The Mali tablet's report (2026-12-09, Tundra, Low, 90 Hz): with nothing changed, the whole frame read 11.1, then
+// 33.3, then 11.1 ms as the device switched between 90, 30 and 45 fps by itself, and the old report named
+// "Everything else", "Half the pixels" and "Shadow maps" as each costing the whole frame.
+const R = 1000 / 90;
+const TABLET = { base: [1, 3, 3, 1, 1], shadows: 1, ground: 2, props: 1, enemies: 3, heroes: 3, effects: 3,
+    weather: 3, rest: 1, half: 1, hud: 1, nothing: 1, menu: 1 };
+function tabletSteps() {
+    let b = 0;
+    return schedule().map(id => {
+        const n = id === 'base' ? TABLET.base[b++] : TABLET[id];
+        const intervals = Array(40).fill(n * R);
+        return { id, ms: trimmedMean(intervals), work: 4.9, frames: 40, intervals };
+    });
+}
+
+test('the tablet that switched pace by itself: no part is blamed, the bases and paces say what happened', () => {
+    const s = summarize(tabletSteps());
+    assert.ok(Math.abs(s.refresh - R) < 0.01, `refresh ${s.refresh}`);
+    assert.ok(s.unsteady);
+    const text = reportText(s);
+    assert.match(text.split('\n')[1], /^Costs most here: can't tell, the whole frame changed pace by itself/);
+    assert.match(text, /The whole frame, each time it was timed: 11\.1, 33\.3, 33\.3, 11\.1, 11\.1 ms/);
+    assert.match(text, /Frames at the display's pace \(90 fps\) \d+%, at half of it \d+%, a third \d+%, slower 0%/);
+    assert.match(text, /switched paces/);
+    for (const id of ['shadows', 'props', 'rest', 'half']) {
+        const r = s.rows.find(x => x.id === id);
+        assert.ok(r.unsure, `${id} is marked`);
+        assert.match(text, new RegExp(`${r.label.replace(/[()]/g, '\\$&')}.*\\(\\?\\)`));
+    }
+    // the parts between steady bases are still judged: nothing there saves time
+    for (const id of ['hud', 'enemies']) assert.equal(s.rows.find(x => x.id === id).unsure, false, id);
+});
+
+test('canary: the tablet read the old way (any part saving time is named) blames the whole frame on one part', () => {
+    const s = summarize(tabletSteps());
+    const naive = s.rows.filter(r => !r.adds && !r.floor && r.saves >= 0.05).sort((a, b) => b.saves - a.saves);
+    assert.ok(naive.length >= 3 && naive[0].saves > 10, 'without the marks, three parts each "save" a whole refresh');
+});
+
+test('a steady device with one costly part still names it, nothing marked', () => {
+    const steps = schedule().map(id => {
+        const n = id === 'shadows' ? 1 : 2; // shadows out: back to the display's pace
+        const intervals = Array(40).fill(n * R);
+        return { id, ms: trimmedMean(intervals), work: 4, frames: 40, intervals };
+    });
+    const s = summarize(steps);
+    assert.equal(s.unsteady, false);
+    assert.equal(s.rows.filter(r => r.unsure).length, 0);
+    assert.match(reportText(s).split('\n')[1], /^Costs most here: Shadow maps \(drawing them\) 11\.1 ms$/);
+});
+
+test('a step is timed by its mean frame with a lone hitch left out: half its frames at each pace read between them', () => {
+    const t = new StepTimer(0);
+    let now = 0, done = false, k = 0;
+    while (!done) { const i = (k++ % 2) ? 2 * R : R; now += i; done = t.frame(now, i, 4); }
+    const r = t.result();
+    assert.ok(Math.abs(r.ms - 1.5 * R) < 0.6, `mean ${r.ms}, not one pace or the other`);
+    assert.equal(r.intervals.length, r.frames);
+    assert.ok(Math.abs(trimmedMean([...Array(39).fill(10), 500]) - 10) < 1e-9, 'a lone hitch is left out');
 });

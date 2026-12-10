@@ -49,7 +49,16 @@ const settled = (page) => page.waitForFunction(() => !window.game.warmingShaders
 
 async function pause(page) {
     await page.keyboard.press('Escape');
+    // Quality is in the Settings dropdown: open it unless it already is
+    await page.waitForSelector('#pause-modal:not(.hidden) .settings-toggle', { state: 'visible', timeout: 10000 });
+    if (!(await page.isVisible('#render-quality'))) await page.click('#pause-modal .settings-toggle');
     await page.waitForSelector('#pause-modal:not(.hidden) #render-quality', { state: 'visible', timeout: 10000 });
+}
+
+/** Resumes: Esc closes the open Settings dropdown first, then the menu. */
+async function resume(page) {
+    if (await page.isVisible('#render-quality')) await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
 }
 
 /** Fills Auto's watch with 179 slow frames: the game loop's next frame makes the median slow. */
@@ -75,7 +84,7 @@ test('Low from the pause menu: all of it at once, mid-run, kept after a reload',
         await settled(page);
         assert.deepEqual(await drawn(page), { quality: 'low', setting: 'low', ratio: 1, bloom: false, ground: 'MeshLambertMaterial', shadows: 0, direct: true, heroShadow: false, lit: 'low' });
         // and the run held still while the programs compiled, Resume played on from there
-        await page.keyboard.press('Escape');
+        await resume(page);
         await page.waitForFunction((t) => window.game.state === 'playing' && window.game.gameTime > t, before, { timeout: 10000 });
         assert.equal(await page.evaluate(() => window.game.lateShaders), 0, 'every new program compiled behind the loading screen');
         await pause(page);
@@ -117,7 +126,7 @@ test('Auto turns Low when frames stay slow and remembers it; a fixed High never 
         // canary: the same slow frames under a fixed High change nothing
         await pause(page);
         await page.click('#render-quality [data-value="high"]');
-        await page.keyboard.press('Escape');
+        await resume(page);
         await page.waitForFunction(() => window.game.state === 'playing' && document.getElementById('pause-modal').classList.contains('hidden'), null, { timeout: 10000 });
         assert.equal((await drawn(page)).quality, 'high');
         await page.evaluate(() => { window.game.slowWatch = new window.__SlowWatch(); });
