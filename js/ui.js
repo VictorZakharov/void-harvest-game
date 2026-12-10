@@ -15,6 +15,20 @@ import { OnlineUI } from './ui-online.js';
 import { FpsCounter } from './ui/FpsCounter.js';
 import { GpuTimer } from './ui/GpuTimer.js';
 import { GameoverWorldView } from './ui/GameoverWorldView.js';
+import { PartnerMarkers, sideOf, covers } from './ui/PartnerMarkers.js';
+
+/** Moves a box along one line (vertical when `vertical`), both ways, to the nearest place clear of `rects`. */
+function slideAlong(x, y, hw, hh, lane, vertical, rects, pad = 8) {
+  if (!covers(x, y, hw, hh, rects, pad)) return { x, y };
+  for (let k = 4; k < 2000; k += 4) {
+    for (const d of [k, -k]) {
+      const px = vertical ? x : x + d, py = vertical ? y + d : y;
+      if (vertical ? (py - hh < lane.top || py + hh > lane.bottom) : (px - hw < lane.left || px + hw > lane.right)) continue;
+      if (!covers(px, py, hw, hh, rects, pad)) return { x: px, y: py };
+    }
+  }
+  return { x, y };
+}
 
 /** The GPU as the browser names it, without ANGLE's wrapping ("ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x...) ...)"). */
 function gpuNameOf(renderer) {
@@ -156,6 +170,8 @@ export class UIManager {
   setupFpsCounter() {
     const game = this.game;
     const count = (a) => (Array.isArray(a) ? a.length : 0);
+    // Off-screen teammates: an arrow on the screen's edge each (js/ui/PartnerMarkers.js)
+    this.partnerMarkers = new PartnerMarkers(this.game);
     this.fpsCounter = new FpsCounter(this.dom.fpsCounter, {
       frameContext: () => {
         const bits = [game.state, `wave ${game.wave ?? '-'}`, `enemies ${count(game.enemies)}`,
@@ -936,6 +952,8 @@ export class UIManager {
    * player is down mid-run, hides itself in every other state.
    */
   updateDownedBanner() {
+    // the edge arrows first: an off-screen downed teammate's banner sits beside theirs
+    if (this.partnerMarkers) this.partnerMarkers.update();
     const el = this.dom.downedBanner;
     if (!el) return;
     const g = this.game;
@@ -963,8 +981,7 @@ export class UIManager {
           : 'Come revive — hold [E]';
       el.innerHTML = `
         <div class="downed-title">${name} is down</div>
-        <div class="downed-sub">${sub}</div>
-        <div class="downed-chevron">&#10095;</div>`;
+        <div class="downed-sub">${sub}</div>`;
       el.classList.add('show');
     }
 
@@ -978,26 +995,40 @@ export class UIManager {
     // High enough to clear the overhead health bar sprite
     const rawY = rect.top + (-v.y * 0.5 + 0.5) * rect.height - 160;
 
-    // If the downed player is off-screen, pin the banner to the nearest
-    // screen edge and point a chevron toward them
-    const x = Math.max(rect.left + 150, Math.min(rect.right - 150, rawX));
-    const y = Math.max(rect.top + 80, Math.min(rect.bottom - 30, rawY));
-    const offscreen = (Math.abs(x - rawX) > 1 || Math.abs(y - rawY) > 1);
+    // Off-screen: the red arrow on the screen's edge points at them (PartnerMarkers), and the banner sits
+    // beside it, on the screen's side, whole on screen
+    const mark = this.partnerMarkers && this.partnerMarkers.markerOf(downed.id);
+    if (this.partnerMarkers) for (const m of this.partnerMarkers.marks.values()) m.el.classList.toggle('bannered', m.el === mark);
+    let x = rawX, y = rawY;
+    if (mark) {
+      // Against the same edge as the arrow, straight in from it, then along that edge past the HUD's panels
+      // and the arrow itself (the banner's anchor is its bottom middle; the inset box is the banner's own)
+      const mx = parseFloat(mark.style.left), my = parseFloat(mark.style.top);
+      const arrow = mark.querySelector('.pm-arrow').getBoundingClientRect();
+      const w = el.offsetWidth, h = el.offsetHeight;
+      const { side, inward } = sideOf(mx, my, rect, this.partnerMarkers.inset);
+      const gap = 10;
+      const along = side === 'left' || side === 'right';
+      // its centre as far in from the edge as its half size and a margin
+      const bi = (along ? w / 2 : h / 2) + 12;
+      let bx = along ? (side === 'left' ? rect.left + bi : rect.right - bi) : mx;
+      let by = along ? my : (side === 'top' ? rect.top + bi : rect.bottom - bi);
+      // clear of the arrow: past it, inward
+      if (along && Math.abs(bx - mx) < arrow.width / 2 + w / 2 + gap) bx = mx + inward[0] * (arrow.width / 2 + w / 2 + gap);
+      if (!along && Math.abs(by - my) < arrow.height / 2 + h / 2 + gap) by = my + inward[1] * (arrow.height / 2 + h / 2 + gap);
+      // then along the edge, its distance in from the edge held, within the screen
+      // (the arrow is behind it already: only the HUD's panels move it, so it stays level with the arrow)
+      const c = slideAlong(bx, by, w / 2, h / 2, rect, along, this.partnerMarkers.hudRects(), 16);
+      x = c.x;
+      y = c.y + h / 2;
+    }
+    const halfW = Math.min(rect.width / 2, el.offsetWidth / 2 + 12);
+    x = Math.max(rect.left + halfW, Math.min(rect.right - halfW, x));
+    y = Math.max(rect.top + el.offsetHeight + 12, Math.min(rect.bottom - 12, y));
 
     el.style.left = `${x}px`;
     el.style.top = `${y}px`;
-    el.classList.toggle('offscreen', offscreen);
-
-    if (offscreen) {
-      const chev = el.querySelector('.downed-chevron');
-      if (chev) {
-        // Orbit the chevron around the label, pointing off-screen
-        const ang = Math.atan2(rawY - y, rawX - x);
-        chev.style.left = `calc(50% + ${Math.round(Math.cos(ang) * 110)}px)`;
-        chev.style.top = `calc(50% + ${Math.round(Math.sin(ang) * 45)}px)`;
-        chev.style.transform = `translate(-50%, -50%) rotate(${ang}rad)`;
-      }
-    }
+    el.classList.toggle('offscreen', !!mark);
   }
 
   showFrozenMessage(show) {

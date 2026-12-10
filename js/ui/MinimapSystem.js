@@ -27,6 +27,9 @@ function propSize(s) {
     return s.r;
 }
 
+/** A downed teammate's colour: the edge arrow's red (styles/_hud.scss .partner-marker.down) */
+const DOWNED_COLOR = '#ff3b3b';
+
 /** Past this many map radii a drop or a teammate off the map gets no marker on the rim */
 const PIP_REACH = 4;
 
@@ -367,24 +370,33 @@ export class MinimapSystem {
 
         // Players: facing cone + dot
         for (const p of game.players) {
-            if (!p || p.health <= 0) continue;
+            // a teammate down (and still revivable) stays on the map, in the downed red of the edge arrow
+            // (js/ui/PartnerMarkers.js), larger, so the way to them reads here too
+            const down = !!(p && p.isDowned && p.canBeRevived);
+            if (!p || (p.health <= 0 && !down)) continue;
             const pb = p.getBounds();
             const pos = toMap(pb.centerX, pb.centerY);
-            const color = p.color || '#00ffff';
+            const color = down ? DOWNED_COLOR : (p.color || '#00ffff');
             if (p !== player && offMap(color, pos.x, pos.y)) continue;
 
             // Player: their dot (its cone drawn above, under the other dots), a dark edge then a white one, so
             // it stays apart from a foe dot touching it
             ctx.fillStyle = color;
             ctx.beginPath();
-            ctx.arc(pos.x, pos.y, 3.5, 0, Math.PI * 2);
+            ctx.arc(pos.x, pos.y, down ? 5 : 3.5, 0, Math.PI * 2);
             ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)';
             ctx.lineWidth = 3;
             ctx.stroke();
             ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-            ctx.lineWidth = 1;
+            ctx.lineWidth = down ? 2 : 1;
             ctx.stroke();
             ctx.fill();
+            if (down) {
+                // a white cross, as on the edge arrow: a teammate down, not a bigger foe
+                ctx.fillStyle = '#fff';
+                ctx.fillRect(pos.x - 0.75, pos.y - 3, 1.5, 6);
+                ctx.fillRect(pos.x - 3, pos.y - 0.75, 6, 1.5);
+            }
         }
 
         // the rim's markers just inside the bezel, a dark edge round each: a wedge pointing out, blue for a weapon,
