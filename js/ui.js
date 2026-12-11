@@ -15,7 +15,7 @@ import { OnlineUI } from './ui-online.js';
 import { FpsCounter } from './ui/FpsCounter.js';
 import { GpuTimer } from './ui/GpuTimer.js';
 import { GameoverWorldView } from './ui/GameoverWorldView.js';
-import { PartnerMarkers, sideOf, covers } from './ui/PartnerMarkers.js';
+import { PartnerMarkers, sideOf, covers, cssColor } from './ui/PartnerMarkers.js';
 
 /** Moves a box along one line (vertical when `vertical`), both ways, to the nearest place clear of `rects`. */
 function slideAlong(x, y, hw, hh, lane, vertical, rects, pad = 8) {
@@ -961,83 +961,119 @@ export class UIManager {
    * player is down mid-run, hides itself in every other state.
    */
   updateDownedBanner() {
-    // the edge arrows first: an off-screen downed teammate's banner sits beside theirs
-    if (this.partnerMarkers) this.partnerMarkers.update();
-    const el = this.dom.downedBanner;
-    if (!el) return;
+    // the edge arrows first: an off-screen downed teammate's call sits beside theirs
+    const pm = this.partnerMarkers;
+    if (pm) pm.update();
+    const first = this.dom.downedBanner;
+    if (!first) return;
     const g = this.game;
-    const downed = (g.isMultiplayer && g.state === 'playing' && g.players)
-      ? g.players.find(p => p.isDowned && p.canBeRevived)
-      : null;
-
-    if (!downed) {
-      if (el.classList.contains('show')) {
-        el.classList.remove('show');
-        this.downedBannerId = null;
-      }
+    let downed = (g.isMultiplayer && g.state === 'playing' && g.players)
+      ? g.players.filter(p => p.isDowned && p.canBeRevived)
+      : [];
+    // One call each: our own hang-on line first (online), then the teammates as their arrows claim the edge,
+    // down and nearest first, each placed clear of the calls before it
+    const mine = downed.filter(p => g.net && p === g.player);
+    const others = downed.filter(p => !mine.includes(p));
+    downed = mine.concat(pm ? pm.byUrgency(others) : others);
+    const pool = this.downedBanners || (this.downedBanners = [first]);
+    while (pool.length < downed.length) {
+      const el = document.createElement('div');
+      el.className = 'downed-banner';
+      first.parentNode.appendChild(el);
+      pool.push(el);
+    }
+    for (let i = downed.length; i < pool.length; i++) {
+      if (pool[i].classList.contains('show')) pool[i].classList.remove('show');
+      pool[i].dataset.player = '';
+    }
+    const marked = new Set();
+    if (!downed.length) {
+      if (pm) for (const m of pm.marks.values()) m.el.classList.remove('bannered');
       return;
     }
 
-    // (Re)build content when the banner appears or the downed player
-    // changes (e.g. P1 revived just as P2 falls)
-    if (!el.classList.contains('show') || this.downedBannerId !== downed.id) {
-      this.downedBannerId = downed.id;
-      const keyName = downed.id === 0 ? 'E' : 'R-CTRL';
-      // Online: name the teammate; the downed player gets a hang-on line
-      const name = g.net ? escapeHtml(downed.netName || `Player ${downed.id + 1}`) : `Player ${downed.id + 1}`;
-      const sub = !g.net ? `Come revive — hold [${keyName}]`
-        : downed === g.player ? 'Hang on — a teammate can revive you'
-          : 'Come revive — hold [E]';
-      el.innerHTML = `
-        <div class="downed-title">${name} is down</div>
-        <div class="downed-sub">${sub}</div>`;
-      el.classList.add('show');
-    }
-
-    // Track above the downed player (same feet-projection as the toast)
     const cam = g.rendering && g.rendering.camera3D;
     if (!cam || !g.canvas) return;
-    const v = new THREE.Vector3(downed.x + downed.width / 2, 0, downed.y + downed.height / 2);
-    v.project(cam);
     const rect = readCanvasRect(g.canvas);
-    const rawX = rect.left + (v.x * 0.5 + 0.5) * rect.width;
-    // High enough to clear the overhead health bar sprite
-    const rawY = rect.top + (-v.y * 0.5 + 0.5) * rect.height - 160;
+    const hud = pm ? pm.hudRects() : [];
+    const calls = []; // the calls placed this frame
+    const v = new THREE.Vector3();
+    downed.forEach((p, i) => {
+      const el = pool[i];
+      // (Re)build its content when it appears or its player changes (e.g. P1 revived just as P2 falls)
+      if (!el.classList.contains('show') || el.dataset.player !== String(p.id)) {
+        el.dataset.player = String(p.id);
+        const keyName = p.id === 0 ? 'E' : 'R-CTRL';
+        // Online: name the teammate; the downed player gets a hang-on line
+        const name = g.net ? escapeHtml(p.netName || `Player ${p.id + 1}`) : `Player ${p.id + 1}`;
+        const sub = !g.net ? `Come revive — hold [${keyName}]`
+          : p === g.player ? 'Hang on — a teammate can revive you'
+            : 'Come revive — hold [E]';
+        el.innerHTML = `
+        <div class="downed-title"><span class="downed-name">${name}</span> is down</div>
+        <div class="downed-sub">${sub}</div>`;
+        el.classList.add('show');
+      }
+      // the name and the plate's border in the player's own colour (their arrow, their minimap dot)
+      const color = cssColor(p.color);
+      if (el.dataset.color !== color) { el.style.setProperty('--call-own', color); el.dataset.color = color; }
 
-    // Off-screen: the red arrow on the screen's edge points at them (PartnerMarkers), and the banner sits
-    // beside it, on the screen's side, whole on screen
-    const mark = this.partnerMarkers && this.partnerMarkers.markerOf(downed.id);
-    if (this.partnerMarkers) for (const m of this.partnerMarkers.marks.values()) m.el.classList.toggle('bannered', m.el === mark);
-    let x = rawX, y = rawY;
-    if (mark) {
-      // Against the same edge as the arrow, straight in from it, then along that edge past the HUD's panels
-      // and the arrow itself (the banner's anchor is its bottom middle; the inset box is the banner's own)
-      const mx = parseFloat(mark.style.left), my = parseFloat(mark.style.top);
-      const arrow = mark.querySelector('.pm-arrow').getBoundingClientRect();
+      // Track above the downed player (same feet-projection as the toast)
+      v.set(p.x + p.width / 2, 0, p.y + p.height / 2).project(cam);
+      const rawX = rect.left + (v.x * 0.5 + 0.5) * rect.width;
+      // High enough to clear the overhead health bar sprite
+      const rawY = rect.top + (-v.y * 0.5 + 0.5) * rect.height - 160;
       const w = el.offsetWidth, h = el.offsetHeight;
-      const { side, inward } = sideOf(mx, my, rect, this.partnerMarkers.inset);
-      const gap = 10;
-      const along = side === 'left' || side === 'right';
-      // its centre as far in from the edge as its half size and a margin
-      const bi = (along ? w / 2 : h / 2) + 12;
-      let bx = along ? (side === 'left' ? rect.left + bi : rect.right - bi) : mx;
-      let by = along ? my : (side === 'top' ? rect.top + bi : rect.bottom - bi);
-      // clear of the arrow: past it, inward
-      if (along && Math.abs(bx - mx) < arrow.width / 2 + w / 2 + gap) bx = mx + inward[0] * (arrow.width / 2 + w / 2 + gap);
-      if (!along && Math.abs(by - my) < arrow.height / 2 + h / 2 + gap) by = my + inward[1] * (arrow.height / 2 + h / 2 + gap);
-      // then along the edge, its distance in from the edge held, within the screen
-      // (the arrow is behind it already: only the HUD's panels move it, so it stays level with the arrow)
-      const c = slideAlong(bx, by, w / 2, h / 2, rect, along, this.partnerMarkers.hudRects(), 16);
-      x = c.x;
-      y = c.y + h / 2;
-    }
-    const halfW = Math.min(rect.width / 2, el.offsetWidth / 2 + 12);
-    x = Math.max(rect.left + halfW, Math.min(rect.right - halfW, x));
-    y = Math.max(rect.top + el.offsetHeight + 12, Math.min(rect.bottom - 12, y));
 
-    el.style.left = `${x}px`;
-    el.style.top = `${y}px`;
-    el.classList.toggle('offscreen', !!mark);
+      // Off-screen: the red arrow on the screen's edge points at them (PartnerMarkers), and the call sits
+      // beside it, on the screen's side, whole on screen
+      const mark = pm && pm.markerOf(p.id);
+      if (mark) {
+        marked.add(mark);
+        const m = pm.marks.get(p.id);
+        if (m) { m.callW = w; m.callH = h; }
+      }
+      let x = rawX, y = rawY;
+      if (mark) {
+        // Against the same edge as the arrow, straight in from it, then along that edge past the HUD's panels,
+        // the other arrows and the calls placed before (the call's anchor is its bottom middle)
+        const mx = parseFloat(mark.style.left), my = parseFloat(mark.style.top);
+        const arrow = mark.querySelector('.pm-arrow').getBoundingClientRect();
+        const { side, inward } = sideOf(mx, my, rect, pm.inset);
+        const gap = 10;
+        const along = side === 'left' || side === 'right';
+        // level with its arrow, just past it inward (the arrow may sit in from the edge, under a top bar)
+        // (the arrow's own half size, not its turned box's: calls of a row stay level)
+        const own = pm.placed && pm.placed.get(p.id);
+        const ah = own ? (along ? own.hw : own.hh) : (along ? arrow.width : arrow.height) / 2;
+        let bx = along ? mx + inward[0] * (ah + w / 2 + gap) : mx;
+        let by = along ? my : my + inward[1] * (ah + h / 2 + gap);
+        // then along the edge, its distance in from the edge held, within the screen (its own arrow is behind it
+        // already, so alone it stays level with it)
+        // inside the screen before it slides, or the clamp below would put it back over a call it slid past
+        if (along) by = Math.max(rect.top + h / 2 + 12, Math.min(rect.bottom - h / 2 - 12, by));
+        else bx = Math.max(rect.left + w / 2 + 12, Math.min(rect.right - w / 2 - 12, bx));
+        const otherArrows = [];
+        for (const [id, a] of (pm.placed || new Map())) {
+          if (id !== p.id) otherArrows.push({ left: a.x - a.hw, right: a.x + a.hw, top: a.y - a.hh, bottom: a.y + a.hh });
+        }
+        const c = slideAlong(bx, by, w / 2, h / 2, rect, along, hud.concat(otherArrows, calls), 16);
+        x = c.x;
+        y = c.y + h / 2;
+      } else {
+        // over its player on screen: lifted past a call already there
+        for (let k = 0; k < 60 && covers(x, y - h / 2, w / 2, h / 2, calls, 6); k++) y -= 8;
+      }
+      const halfW = Math.min(rect.width / 2, w / 2 + 12);
+      x = Math.max(rect.left + halfW, Math.min(rect.right - halfW, x));
+      y = Math.max(rect.top + h + 12, Math.min(rect.bottom - 12, y));
+      calls.push({ left: x - w / 2, right: x + w / 2, top: y - h, bottom: y });
+
+      el.style.left = `${x}px`;
+      el.style.top = `${y}px`;
+      el.classList.toggle('offscreen', !!mark);
+    });
+    if (pm) for (const m of pm.marks.values()) m.el.classList.toggle('bannered', marked.has(m.el));
   }
 
   showFrozenMessage(show) {

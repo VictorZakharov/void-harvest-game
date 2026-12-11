@@ -70,7 +70,7 @@ js/
 │   ├── SpotProfiler.js      - The pause menu's Profile this spot: takes each part of the frame out in turn (no shader compiled), its card and report
 │   ├── GpuTimer.js          - The GPU's time a frame for the FPS overlay (WebGL timer query; n/a where missing)
 │   ├── MinimapSystem.js     - The minimap: a radar face (grid, props, pools), players, enemies
-│   ├── PartnerMarkers.js    - Co-op: an arrow on the screen's edge per teammate out of view (red when down), clear of the HUD
+│   ├── PartnerMarkers.js    - Co-op: an arrow on the screen's edge per teammate out of view (red when down), clear of the HUD; several the same way stack in order
 │   ├── PlayerOverheadUI.js  - The thin health bar over each player, drawn into a texture
 │   ├── Pwa.js               - The installable app: service worker, Install offer, new-version toast (site build only)
 │   ├── ScreenFit.js         - Fits menus and the HUD to any screen (--hud scale)

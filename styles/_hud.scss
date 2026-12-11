@@ -1371,8 +1371,9 @@ $mm-inset: ($mm-size - $mm-face) * 0.5;
 // ============================================
 // Floating label above a downed player, tracked per frame by
 // UIManager.updateDownedBanner(). z-index below modals so the pause
-// menu covers it.
-#downed-banner {
+// menu covers it. One a downed player: the first is #downed-banner, more are .downed-banner.
+#downed-banner,
+.downed-banner {
     position: fixed;
     z-index: 90;
     transform: translate(-50%, -100%);
@@ -1382,7 +1383,8 @@ $mm-inset: ($mm-size - $mm-face) * 0.5;
     display: none;
     // it lies over the world (over the teammate, or beside their edge arrow): a dark plate keeps it legible
     padding: 6px 16px 7px;
-    border: 1px solid rgba(255, 59, 59, 0.7);
+    // the border and the name in the downed player's own colour (--call-own, set per call), the rest of the call red
+    border: 1px solid var(--call-own, rgba(255, 59, 59, 0.7));
     border-radius: 4px;
     background: rgba(6, 10, 14, 0.82);
 
@@ -1400,6 +1402,10 @@ $mm-inset: ($mm-size - $mm-face) * 0.5;
         // on its plate: a brighter red, no halo (calm HUD, nothing glowing)
         color: #ff6b6b;
         animation: downed-pulse 1.4s ease-in-out infinite;
+
+        .downed-name {
+            color: var(--call-own, #ff6b6b);
+        }
     }
 
     .downed-sub {
