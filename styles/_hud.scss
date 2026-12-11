@@ -1488,8 +1488,8 @@ $mm-inset: ($mm-size - $mm-face) * 0.5;
     &[data-side='top'] .pm-name { transform: translate(-50%, 0); }
     &[data-side='bottom'] .pm-name { transform: translate(-50%, -100%); }
 
-    // down: bigger, in their colour with a white outline and a white revive cross (no foe looks like it), pulsing
-    // in size
+    // down: bigger, drawn like the rescue call beside it: the call's dark plate inside, an outline and a revive
+    // cross in their colour (no foe looks like it), pulsing in size
     &.down {
         --pm-size: calc(58px * var(--hud, 1));
 
@@ -1498,12 +1498,14 @@ $mm-inset: ($mm-size - $mm-face) * 0.5;
         }
 
         .pm-body {
-            stroke: #fff;
+            fill: rgba(6, 10, 14, 0.82);
+            stroke: var(--pm-color);
             stroke-width: 2.5px;
         }
 
         .pm-cross {
             display: inline;
+            fill: var(--pm-color);
         }
     }
 

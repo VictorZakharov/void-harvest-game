@@ -21,6 +21,8 @@ test('an off-screen partner gets an edge arrow pointing their way, none on scree
                 player: el.dataset.player, down: el.classList.contains('down'), bannered: el.classList.contains('bannered'),
                 name: el.querySelector('.pm-name').textContent, x: b.left, y: b.top, arrow: arrow.width,
                 color: getComputedStyle(el.querySelector('.pm-body')).fill,
+                outline: getComputedStyle(el.querySelector('.pm-body')).stroke,
+                cross: getComputedStyle(el.querySelector('.pm-cross')).fill,
                 vw: w.innerWidth, vh: w.innerHeight
             };
         });
@@ -77,7 +79,10 @@ test('an off-screen partner gets an edge arrow pointing their way, none on scree
     const [d] = r.down.host;
     assert.equal(d.down, true);
     assert.equal(d.bannered, true);
-    assert.equal(d.color, h.color, 'still in her colour');
+    // drawn like her call: its dark plate inside, outline and cross in her colour
+    assert.equal(d.outline, h.color, 'outlined in her colour');
+    assert.equal(d.cross, h.color, 'the cross in her colour');
+    assert.equal(d.color, 'rgba(6, 10, 14, 0.82)', 'the dark plate of her call inside');
     assert.ok(d.arrow > h.arrow * 1.4, `bigger (${d.arrow} vs ${h.arrow})`);
     assert.ok(r.banner.shown);
     assert.match(r.banner.text, /Ann is down/i);

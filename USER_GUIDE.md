@@ -72,7 +72,7 @@ Welcome to Void Harvest, a fast-paced 3D twin-stick roguelite where you fight wa
   - **Light skills:** P1 can take Light Radius; P2 gets **Personal Light** instead.
   - **Tougher enemies:** an enemy spawns with **60% more health** for each player standing beyond the first.
   - **Partner off screen:** an arrow on the screen's edge points at each teammate out of view, in their colour, with their name. Several teammates the same way stack side by side along the edge, those down first.
-  - **Downed, not dead:** at 0 HP a player is downed and a rescue call shows where. Off screen, their edge arrow grows large, in their colour with a white outline and cross, pulsing, and the call sits beside it on the same edge (each downed teammate gets their own call, with their name and its border in their colour); the minimap shows them as a large red dot. After **30 seconds** they bleed out and can no longer be revived or level up; the run goes on with one survivor.
+  - **Downed, not dead:** at 0 HP a player is downed and a rescue call shows where. Off screen, their edge arrow grows large and dark, outlined in their colour with a cross of their colour, pulsing, and the call sits beside it on the same edge (each downed teammate gets their own call, with their name and its border in their colour); the minimap shows them as a large red dot. After **30 seconds** they bleed out and can no longer be revived or level up; the run goes on with one survivor.
   - **Revive:** stand next to your partner and hold **E** (P1) or **Right Ctrl** (P2) for **2 seconds**. They get up with 50% HP.
   - **Down at level-up:** a downed player still gains the level but skips the skill pick and the level-up heal.
   - **Game Over:** only when both players are down.
