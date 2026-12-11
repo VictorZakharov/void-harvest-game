@@ -31,7 +31,7 @@ export function edgePoint(px, py, rect, inset, margin = ON_SCREEN_MARGIN) {
 }
 
 /** The HUD's panels an arrow or the rescue banner must not cover. */
-export const HUD_KEEP_OUT = '#minimap-container, .hud-topbar, .hud-panel, #autoshoot-pill, #fps-counter, .touch-btn';
+export const HUD_KEEP_OUT = '#minimap-container, .hud-topbar, #wave-icons, .hud-panel, #autoshoot-pill, #fps-counter, .touch-btn';
 
 /** Whether a box (centre x, y, half sizes hw, hh) covers any of `rects`, each grown by `pad`. */
 export function covers(x, y, hw, hh, rects, pad = 6) {
@@ -47,30 +47,78 @@ export function sideOf(x, y, rect, inset) {
 }
 
 /**
- * Slides a box along the screen's edge (the inset box's outline), both ways from where it is, to the nearest
- * place it covers none of `rects`: it stays on the side of the screen and only moves past the HUD's panels.
+ * Arrows on one side of the screen as groups: each item { at, hw, hh } (centre on the edge, half sizes) is laid
+ * out in its order along the edge, side by side where they would touch, each group centred where its arrows point,
+ * then the group moved as one past `rects`: along the edge if a short way clears it, else straight in from the
+ * edge (under a top bar) so the arrows stay near the way they point. Moves each item's `at` in place.
  */
-export function slideClear(x, y, rect, inset, hw, hh, rects, pad = 6) {
-    if (!rects.length || !covers(x, y, hw, hh, rects, pad)) return { x, y };
-    const L = rect.left + inset, R = rect.right - inset, T = rect.top + inset, B = rect.bottom - inset;
-    const w = Math.max(1, R - L), h = Math.max(1, B - T), per = 2 * (w + h);
-    // the outline as one line, clockwise from the top left corner
-    const at = (s) => {
-        s = ((s % per) + per) % per;
-        if (s < w) return { x: L + s, y: T };
-        if (s < w + h) return { x: R, y: T + s - w };
-        if (s < 2 * w + h) return { x: R - (s - w - h), y: B };
-        return { x: L, y: B - (s - 2 * w - h) };
+export function layoutSide(items, side, rect, inset, rects, gap = 6, pad = 6, reach = 140) {
+    if (!items.length) return;
+    const across = side === 'top' || side === 'bottom';
+    const pos = (it) => (across ? it.at.x : it.at.y);
+    const half = (it) => (across ? it.hw : it.hh);
+    const lo = (across ? rect.left : rect.top) + 4, hi = (across ? rect.right : rect.bottom) - 4;
+    items.sort((a, b) => pos(a) - pos(b));
+    // groups: neighbours whose boxes would touch
+    const groups = [];
+    for (const it of items) {
+        const g = groups[groups.length - 1];
+        if (g && pos(it) - half(it) < g.end + gap) { g.items.push(it); g.end = Math.max(g.end, pos(it) + half(it)); }
+        else groups.push({ items: [it], end: pos(it) + half(it) });
+    }
+    // laid out end to end, centred on the mean of where they point, within the edge; groups that come to touch merge
+    const lay = (g) => {
+        const span = g.items.reduce((n, it) => n + 2 * half(it), 0) + gap * (g.items.length - 1);
+        const mid = g.items.reduce((n, it) => n + pos(it), 0) / g.items.length;
+        g.span = span;
+        g.start = Math.max(lo, Math.min(hi - span, mid - span / 2));
     };
-    const { side } = sideOf(x, y, rect, inset);
-    const s0 = side === 'top' ? x - L : side === 'right' ? w + (y - T) : side === 'bottom' ? w + h + (R - x) : 2 * w + h + (B - y);
-    for (let k = 4; k <= per / 2; k += 4) {
-        for (const s of [s0 + k, s0 - k]) {
-            const p = at(s);
-            if (!covers(p.x, p.y, hw, hh, rects, pad)) return p;
+    groups.forEach(lay);
+    for (let i = 1; i < groups.length; i++) {
+        if (groups[i].start < groups[i - 1].start + groups[i - 1].span + gap) {
+            groups[i - 1].items.push(...groups[i].items);
+            groups.splice(i, 1);
+            lay(groups[i - 1]);
+            i = 0;
         }
     }
-    return { x, y };
+    const edgeAt = (it) => (across ? it.at.y : it.at.x);
+    const inward = { left: 1, right: -1, top: 1, bottom: -1 }[side];
+    const placed = [];
+    for (const g of groups) {
+        const thick = Math.max(...g.items.map(it => (across ? it.hh : it.hw)));
+        const base = edgeAt(g.items[0]);
+        // the group as one box: start along the edge, depth `d` in from the edge's line
+        const box = (start, d) => {
+            const c = base + inward * d;
+            return across
+                ? { left: start, right: start + g.span, top: c - thick, bottom: c + thick }
+                : { left: c - thick, right: c + thick, top: start, bottom: start + g.span };
+        };
+        const clear = (b) => !rects.concat(placed).some(r => b.right > r.left - pad && b.left < r.right + pad && b.bottom > r.top - pad && b.top < r.bottom + pad);
+        let start = g.start, depth = 0;
+        if (!clear(box(start, 0))) {
+            let found = null;
+            for (let k = 4; k <= reach && !found; k += 4) {
+                for (const s of [g.start + k, g.start - k]) {
+                    if (s >= lo && s + g.span <= hi && clear(box(s, 0))) { found = s; break; }
+                }
+            }
+            if (found !== null) start = found;
+            else {
+                // straight in, under what covers that stretch of the edge
+                for (depth = 4; depth < 400 && !clear(box(start, depth)); depth += 4);
+                if (!clear(box(start, depth))) depth = 0;
+            }
+        }
+        placed.push(box(start, depth));
+        let s = start;
+        for (const it of g.items) {
+            const c = s + half(it);
+            if (across) { it.at.x = c; it.at.y = base + inward * depth; } else { it.at.y = c; it.at.x = base + inward * depth; }
+            s += 2 * half(it) + gap;
+        }
+    }
 }
 
 /** A player's colour as CSS (colours may be stored as numbers). */
@@ -142,21 +190,39 @@ export class PartnerMarkers {
         const hud = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hud')) || 1;
         const inset = EDGE_INSET * Math.max(0.6, hud);
         const seen = new Set();
+        // the HUD's panels: several partners the same way stack along the edge (layoutSide) instead of piling up
         const keepOut = this.hudRects();
         this.inset = inset;
         this.rect = rect;
-        for (const p of list) {
+        this.placed = new Map();
+        const todo = [];
+        for (const p of this.byUrgency(list)) {
             const { x: px, y: py } = this.screenPoint(p, cam, rect);
             const at = edgePoint(px, py, rect, inset);
             if (!at.offscreen) continue;
-            // past the HUD's panels along the screen's edge; the arrow keeps the way from the screen's middle (as the
-            // minimap shows it): re-aimed from where it slid, perspective turned it near sideways at the top
-            const half = (p.isDowned && p.canBeRevived ? 32 : 24) * Math.max(0.6, hud);
-            Object.assign(at, slideClear(at.x, at.y, rect, inset, half, half, keepOut));
-            seen.add(p.id);
             const down = !!(p.isDowned && p.canBeRevived);
             const name = this.nameOf(p);
             let m = this.marks.get(p.id);
+            // the room it takes along the edge: the arrow, and at the top or the foot its name under or over it
+            const half = (down ? 32 : 24) * Math.max(0.6, hud);
+            const { side } = sideOf(at.x, at.y, rect, inset);
+            const across = side === 'top' || side === 'bottom';
+            const labelHalf = m && m.labelW && !(down && m.el.classList.contains('bannered')) ? m.labelW / 2 + 4 : 0;
+            // a downed one's call sits beside it (UIManager.updateDownedBanner): its room along the edge is kept too,
+            // so each call stays by its own arrow (the call's size from the last frame)
+            const call = down && m && m.callW ? (across ? m.callW / 2 + 8 : m.callH / 2 + 8) : 0;
+            const hw = across ? Math.max(half, labelHalf, call) : half, hh = across ? half : Math.max(half, call);
+            todo.push({ p, at, side, hw, hh, down, name });
+        }
+        // each side's arrows as groups: in the order they point, side by side, past the HUD's panels; each keeps the
+        // way from the screen's middle (as the minimap shows it)
+        for (const side of ['top', 'right', 'bottom', 'left']) {
+            layoutSide(todo.filter(t => t.side === side), side, rect, inset, keepOut);
+        }
+        for (const { p, at, hw, hh, down, name } of todo) {
+            let m = this.marks.get(p.id);
+            this.placed.set(p.id, { x: at.x, y: at.y, hw, hh });
+            seen.add(p.id);
             if (!m) {
                 const el = document.createElement('div');
                 el.className = 'partner-marker';
@@ -169,10 +235,12 @@ export class PartnerMarkers {
             const color = cssColor(p.color);
             if (m.color !== color) { m.el.style.setProperty('--pm-own', color); m.color = color; }
             if (m.name !== name || m.down !== down) {
-                m.el.querySelector('.pm-name').textContent = down ? `${name} · down` : name;
+                const label = m.el.querySelector('.pm-name');
+                label.textContent = down ? `${name} · down` : name;
                 m.el.classList.toggle('down', down);
                 m.name = name;
                 m.down = down;
+                m.labelW = label.offsetWidth; // read once a change: the room the name takes, for the stack
             }
             // the arrow points at the partner; the name sits on the screen's side of it
             m.el.style.left = `${at.x.toFixed(1)}px`;
@@ -188,6 +256,17 @@ export class PartnerMarkers {
         for (const [id, m] of this.marks) {
             if (!seen.has(id)) { m.el.remove(); this.marks.delete(id); }
         }
+    }
+
+    /**
+     * The partners in the order they claim the edge: those down first (their arrows and calls matter most), then
+     * the nearest, so the most urgent arrow of a stack keeps the place that points truest.
+     */
+    byUrgency(list) {
+        const g = this.game, me = g.player || (g.players || [])[0];
+        const dist = (p) => (me ? Math.hypot(p.x - me.x, p.y - me.y) : 0);
+        const down = (p) => (p.isDowned && p.canBeRevived ? 0 : 1);
+        return list.slice().sort((a, b) => down(a) - down(b) || dist(a) - dist(b) || a.id - b.id);
     }
 
     /**

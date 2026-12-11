@@ -2,7 +2,7 @@
 // edge, and which way the arrow points.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { edgePoint, cssColor, covers, slideClear, sideOf, EDGE_INSET } from '../../js/ui/PartnerMarkers.js';
+import { edgePoint, cssColor, covers, layoutSide, sideOf, EDGE_INSET } from '../../js/ui/PartnerMarkers.js';
 
 const rect = { left: 0, top: 0, right: 1280, bottom: 720 };
 
@@ -45,21 +45,41 @@ test('colours stored as numbers read as CSS', () => {
     assert.equal(cssColor(undefined), '#44ccff');
 });
 
-test('an arrow over a HUD panel slides along the screen edge past it, staying on the edge; canary: clear, it stays', () => {
+const box = (it) => ({ left: it.at.x - it.hw, right: it.at.x + it.hw, top: it.at.y - it.hh, bottom: it.at.y + it.hh });
+const touch = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+const items = (side, xs, half = 22) => xs.map((v, i) => ({
+    id: i, hw: half, hh: half,
+    at: side === 'right' ? { x: 1280 - EDGE_INSET, y: v } : { x: v, y: side === 'top' ? EDGE_INSET : 720 - EDGE_INSET }
+}));
+
+test('arrows on one edge stack side by side in the order they point, centred where they point; canary: one alone stays put', () => {
+    const list = items('bottom', [600, 610, 590]);
+    layoutSide(list, 'bottom', rect, EDGE_INSET, []);
+    const byId = list.slice().sort((a, b) => a.id - b.id);
+    // in the order they point: 590 (id 2), 600 (id 0), 610 (id 1)
+    assert.ok(byId[2].at.x < byId[0].at.x && byId[0].at.x < byId[1].at.x, list.map(i => i.at.x).join());
+    for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) assert.ok(!touch(box(byId[i]), box(byId[j])), `${i} and ${j} apart`);
+    // as a group, tight, around where they point, all on the edge
+    assert.ok(Math.abs(byId[0].at.x - 600) < 1, `the middle one where the group points (${byId[0].at.x})`);
+    assert.ok(byId[1].at.x - byId[2].at.x < 4 * 22 + 2 * 6 + 1, 'no wider than it must be');
+    assert.ok(list.every(i => i.at.y === 720 - EDGE_INSET));
+    const alone = items('bottom', [300]);
+    layoutSide(alone, 'bottom', rect, EDGE_INSET, []);
+    assert.deepEqual(alone[0].at, { x: 300, y: 720 - EDGE_INSET });
+});
+
+test('a group over a panel slides a short way along the edge past it; past a wide bar it drops in under it instead', () => {
     const minimap = { left: 1080, top: 10, right: 1270, bottom: 240 };
-    const at = edgePoint(5000, -400, rect, EDGE_INSET); // up and to the right: on the right edge, by the minimap
-    assert.ok(covers(at.x, at.y, 22, 22, [minimap]), 'the edge point lies on the minimap');
-    const moved = slideClear(at.x, at.y, rect, EDGE_INSET, 22, 22, [minimap]);
-    assert.ok(!covers(moved.x, moved.y, 22, 22, [minimap]), `clear of it (${moved.x.toFixed(0)},${moved.y.toFixed(0)})`);
-    // still on the screen's edge (the inset box's outline), not out in the middle
-    const onEdge = Math.abs(moved.x - EDGE_INSET) < 1e-6 || Math.abs(moved.x - (1280 - EDGE_INSET)) < 1e-6
-        || Math.abs(moved.y - EDGE_INSET) < 1e-6 || Math.abs(moved.y - (720 - EDGE_INSET)) < 1e-6;
-    assert.ok(onEdge, `on the edge (${moved.x.toFixed(0)},${moved.y.toFixed(0)})`);
-    // and the nearest such place: just past the panel, on the right side
-    assert.equal(sideOf(moved.x, moved.y, rect, EDGE_INSET).side, 'right');
-    assert.ok(moved.y > minimap.bottom && moved.y < minimap.bottom + 40, `just under the minimap (${moved.y})`);
-    const free = edgePoint(-5000, 360, rect, EDGE_INSET);
-    assert.deepEqual(slideClear(free.x, free.y, rect, EDGE_INSET, 22, 22, [minimap]), { x: free.x, y: free.y });
+    const list = items('right', [200, 220]);
+    layoutSide(list, 'right', rect, EDGE_INSET, [minimap]);
+    for (const it of list) assert.ok(!touch(box(it), minimap), `clear of the minimap (${it.at.x},${it.at.y})`);
+    assert.ok(list.every(it => it.at.x === 1280 - EDGE_INSET), 'still on the edge');
+    // a top bar much wider than a short slide: the arrows stay where they point, under it
+    const bar = { left: 300, top: 0, right: 980, bottom: 60 };
+    const top = items('top', [620, 640]);
+    layoutSide(top, 'top', rect, EDGE_INSET, [bar]);
+    for (const it of top) assert.ok(!touch(box(it), bar), `clear of the bar (${it.at.x},${it.at.y})`);
+    assert.ok(top.every(it => it.at.y > bar.bottom && it.at.x > 560 && it.at.x < 700), top.map(i => `${i.at.x},${i.at.y}`).join(' '));
 });
 
 test('which side a pinned point is on, and the way in from it', () => {
