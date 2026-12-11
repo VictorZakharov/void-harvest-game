@@ -1,5 +1,5 @@
 // Off-screen partners in online co-op (js/ui/PartnerMarkers.js): an arrow on the screen's edge for each teammate
-// out of view, in their colour with their name, and a bigger red one beside the rescue banner when they are down.
+// out of view, in their colour with their name, and a bigger one with a white cross beside the rescue banner when they are down.
 // Real games in iframes of one headless page (coop-setup.mjs).
 //
 //   npm run test:e2e -- coop-partner
@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { run, party, noErrors, T } from './coop-setup.mjs';
 
-test('an off-screen partner gets an edge arrow pointing their way, none on screen; down, it grows red beside the banner', T, async () => {
+test('an off-screen partner gets an edge arrow pointing their way, none on screen; down, it grows, with a cross, beside the banner', T, async () => {
     await party(['Host', 'Ann'], 'ping=60&jitter=10');
     const r = await run(async () => {
         H.godMode();
@@ -73,11 +73,11 @@ test('an off-screen partner gets an edge arrow pointing their way, none on scree
     // the host's and Ann's arrows point opposite ways, each at the other
     assert.ok(Math.hypot(r.right.ann[0].x - h.x, r.right.ann[0].y - h.y) > h.vw / 3);
 
-    // down: bigger, red, and the banner beside it, whole on the screen
+    // down: bigger, in her colour, and the banner beside it, whole on the screen
     const [d] = r.down.host;
     assert.equal(d.down, true);
     assert.equal(d.bannered, true);
-    assert.equal(d.color, 'rgb(255, 59, 59)');
+    assert.equal(d.color, h.color, 'still in her colour');
     assert.ok(d.arrow > h.arrow * 1.4, `bigger (${d.arrow} vs ${h.arrow})`);
     assert.ok(r.banner.shown);
     assert.match(r.banner.text, /Ann is down/i);

@@ -1025,7 +1025,7 @@ export class UIManager {
       const rawY = rect.top + (-v.y * 0.5 + 0.5) * rect.height - 160;
       const w = el.offsetWidth, h = el.offsetHeight;
 
-      // Off-screen: the red arrow on the screen's edge points at them (PartnerMarkers), and the call sits
+      // Off-screen: their arrow on the screen's edge points at them (PartnerMarkers), and the call sits
       // beside it, on the screen's side, whole on screen
       const mark = pm && pm.markerOf(p.id);
       if (mark) {

@@ -1488,10 +1488,10 @@ $mm-inset: ($mm-size - $mm-face) * 0.5;
     &[data-side='top'] .pm-name { transform: translate(-50%, 0); }
     &[data-side='bottom'] .pm-name { transform: translate(-50%, -100%); }
 
-    // down: bigger, red with a white outline and a white revive cross (no foe looks like it), pulsing in size
+    // down: bigger, in their colour with a white outline and a white revive cross (no foe looks like it), pulsing
+    // in size
     &.down {
         --pm-size: calc(58px * var(--hud, 1));
-        --pm-color: #ff3b3b;
 
         .pm-arrow {
             animation: partner-down-pulse 0.9s ease-in-out infinite;
