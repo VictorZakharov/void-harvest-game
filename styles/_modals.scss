@@ -224,7 +224,7 @@
     // can grow arbitrarily without crowding it.
     .start-header {
         display: grid;
-        grid-template-columns: 1fr auto auto auto; // Upgrades | (Install, phones: js/ui/Pwa.js) What's new | Guide
+        grid-template-columns: 1fr auto auto auto; // Upgrades | Trophies | What's new | Guide
         align-items: center;
         column-gap: v.$spacing-md;
         row-gap: v.$spacing-md;
@@ -244,7 +244,6 @@
             justify-self: start;
         }
 
-        .install-wrap,
         #trophies-btn {
             grid-row: 1;
             grid-column: 2;
@@ -261,9 +260,23 @@
             justify-self: end;
         }
 
+        // Install (js/ui/Pwa.js: the site on a phone or tablet not yet installed): a fifth button before Guide
+        body.touch &:has(.install-wrap) {
+            grid-template-columns: 1fr auto auto auto auto;
+
+            .install-wrap {
+                grid-row: 1;
+                grid-column: 4;
+            }
+
+            #guide-btn {
+                grid-column: 5;
+            }
+        }
+
         // A phone held upright has no room for four buttons in a row: a grid of two by two, each button its
-        // cell's full width, in the row's order (Upgrades, Install; What's new, Guide). Without Install (a mouse, an
-        // installed app): Upgrades and Guide, then What's new across the whole row.
+        // cell's full width (Upgrades, Trophies; What's new, Guide), and Install, when the site offers it, across a
+        // third row.
         @media (max-width: 560px) {
             grid-template-columns: 1fr 1fr;
             column-gap: v.$spacing-sm;
@@ -279,14 +292,24 @@
                 justify-content: center;
             }
 
-            #guide-btn {
+            #meta-btn {
+                grid-row: 1;
+                grid-column: 1;
+            }
+
+            #trophies-btn {
                 grid-row: 1;
                 grid-column: 2;
             }
 
             #whats-new-btn {
                 grid-row: 2;
-                grid-column: 1 / -1;
+                grid-column: 1;
+            }
+
+            #guide-btn {
+                grid-row: 2;
+                grid-column: 2;
             }
 
             #install-btn {
@@ -298,23 +321,20 @@
                 margin-top: v.$spacing-xs;
             }
 
-            // Install shown (touch) or Trophies (Cassette): it takes the first row's second cell
-            body.touch &:has(.install-wrap),
-            &:has(#trophies-btn:not(.hidden)) {
-                .install-wrap,
-                #trophies-btn {
-                    grid-row: 1;
-                    grid-column: 2;
-                }
+            body.touch &:has(.install-wrap) {
+                grid-template-columns: 1fr 1fr;
 
-                #whats-new-btn {
-                    grid-row: 2;
-                    grid-column: 1;
+                .install-wrap {
+                    grid-row: 3;
+                    grid-column: 1 / -1;
                 }
 
                 #guide-btn {
-                    grid-row: 2;
                     grid-column: 2;
+                }
+
+                h1 {
+                    grid-row: 4;
                 }
             }
         }

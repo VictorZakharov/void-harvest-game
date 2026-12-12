@@ -2,16 +2,18 @@
 // (https://cassette.gg/agents/runtime-sdk.md §4). The boards and trophies are declared in
 // progress.json, which webpack.config.js also copies into cassette.json.
 //
-// Only the Cassette build has a client; elsewhere every call here does nothing. Custom games and
-// training are left out of boards and trophies (their skills and spawns are chosen by hand).
-// A score or trophy Cassette didn't take (signed out, offline, over a limit) is kept in storage
-// and sent again when the player signs in and after the next run.
+// Only the Cassette build has a client: boards, events, sections and sign-in are Cassette's alone.
+// Trophies are earned in every build: through Cassette there, elsewhere kept in this browser
+// (localTrophies.js). Custom games and training are left out of boards and trophies (their skills
+// and spawns are chosen by hand). A score or trophy Cassette didn't take (signed out, offline, over
+// a limit) is kept in storage and sent again when the player signs in and after the next run.
 
 /* global __CASSETTE__ */
 import PROGRESS from './progress.json';
 import { runResults, sectionName, reportedSection, waveEvents, BIOME_WINS, TANKY_SKILLS, MEDIC_REVIVES, GRANDMASTER_SKILLS, DEEP_FREEZE_TIME } from './results.js';
 import { META_UPGRADES } from '../skills.js';
 import { isAutomated } from '../automation.js';
+import { localTrophies } from './localTrophies.js';
 
 const PENDING_KEY = 'vh_cassette_pending';
 const BOARD_TITLES = Object.fromEntries(PROGRESS.leaderboards.map(b => [b.id, b.title]));
@@ -28,7 +30,9 @@ export class CassetteProgress {
         this.run = null;
         this.lastResult = null;
         this.onResult = null; // the game-over panel's refresh
-        if (!this.client) return;
+        // Where trophies go: Cassette's, or this browser's own
+        this.trophyStore = this.client ? this.client.achievements : localTrophies();
+        if (!this.client) { this.onUpgrades(); return; }
 
         if (typeof this.sdk.onBugReport === 'function') this.sdk.onBugReport(() => this.bugState());
         if (typeof this.client.on === 'function') {
@@ -46,9 +50,10 @@ export class CassetteProgress {
         name = reportedSection(name, this.automated);
         if (name === this.section) return;
         this.section = name;
-        if (typeof this.sdk.section === 'function') this.sdk.section(name);
+        if (this.sdk && typeof this.sdk.section === 'function') this.sdk.section(name);
     }
 
+    /** Cassette is here: boards, events and sign-in. Trophies work either way. */
     get enabled() { return !!this.client; }
 
     /** An analytics event; a script's browser (the owner's checks) marks each with `auto`, to be set apart. */
@@ -70,7 +75,6 @@ export class CassetteProgress {
 
     /** Every update: names the frame-rate section and earns the in-run trophies. */
     tick() {
-        if (!this.client) return;
         const g = this.game;
         const coop = !!(g.net || g.isMultiplayer);
         this.setSection(sectionName(g.state, g.wave, coop));
@@ -120,7 +124,6 @@ export class CassetteProgress {
 
     /** At load and after each purchase: the souls upgrades' trophies. */
     onUpgrades() {
-        if (!this.client) return;
         const ups = (this.game.metaProgress && this.game.metaProgress.upgrades) || {};
         if (META_UPGRADES.some(u => (ups[u.id] || 0) > 0)) this.unlockOnce('first-upgrade');
         if (META_UPGRADES.every(u => (ups[u.id] || 0) >= u.maxLevel)) this.unlockOnce('max-upgrades');
@@ -142,7 +145,6 @@ export class CassetteProgress {
     }
 
     onRunStart() {
-        if (!this.client) return;
         const g = this.game;
         const coop = !!(g.net || g.isMultiplayer);
         const custom = !!g.isCustomGame, training = !!g.trainingMode;
@@ -156,6 +158,8 @@ export class CassetteProgress {
             upgraded: META_UPGRADES.some(u => (ups[u.id] || 0) > 0),
         };
         this.lastResult = null;
+        // Into the Void: everyone who plays holds it, so its count is the base of every trophy's share
+        if (this.run.ranked) this.once(true, 'first-run');
         this.track('run_start', {
             biome: g.currentBiome ? g.currentBiome.id : 'unknown',
             mode, custom, training,
@@ -163,7 +167,6 @@ export class CassetteProgress {
     }
 
     onSkillPicked(skill, level) {
-        if (!this.client) return;
         this.track('skill_pick', { skill: skill.id, level });
         // A one-level skill (Extra Choice) is no feat: mastery is a full ladder climbed
         const run = this.run;
@@ -181,7 +184,7 @@ export class CassetteProgress {
      * closed ('closed'). Says how far it got; nothing when no run is on (a death or win already ended it).
      */
     onRunQuit(reason) {
-        if (!this.client || !this.run) return;
+        if (!this.run) return;
         this.track('run_quit', { ...this.runProps(), reason });
         this.run = null;
     }
@@ -197,7 +200,6 @@ export class CassetteProgress {
 
     /** GameSessionManager.gameOver()/win(): posts the scores and trophies, then refreshes the panel. */
     async onRunEnd(victory) {
-        if (!this.client) return;
         const g = this.game;
         if (g.ui && typeof g.ui.hideTrophyToast === 'function') g.ui.hideTrophyToast();
         const run = this.run || { coop: !!(g.net || g.isMultiplayer), earned: new Set() };
@@ -220,10 +222,11 @@ export class CassetteProgress {
         this.run = null;
         if (!res.ranked) { this.lastResult = null; return; }
 
-        const board = res.coop ? 'kills-coop' : 'kills-solo';
+        // Without Cassette there is no board: the panel lists only the run's new trophies
+        const board = this.client ? (res.coop ? 'kills-coop' : 'kills-solo') : null;
         const result = {
-            board, boardTitle: BOARD_TITLES[board], score: res.scores[board],
-            best: null, rank: null, top: [], signedIn: !!this.client.player, loading: true,
+            board, boardTitle: board ? BOARD_TITLES[board] : '', score: board ? res.scores[board] : 0,
+            best: null, rank: null, top: [], signedIn: !!(this.client && this.client.player), loading: !!board,
             newTrophies: [...run.earned].map(id => TROPHY_TITLES[id]).filter(Boolean),
         };
         this.lastResult = result;
@@ -232,6 +235,7 @@ export class CassetteProgress {
         for (const id of res.trophies) await this.unlock(id);
         // Void Conqueror: this win's biome joins the other two already held
         if (victory && BIOME_WINS[res.biomeId]) await this.checkAllBiomes();
+        if (!board) { this.refresh(); return; }
         for (const [id, score] of Object.entries(res.scores)) {
             const got = await this.submit(id, score, res.meta);
             if (id === board && got) { result.best = got.best; result.rank = got.rank; }
@@ -246,13 +250,15 @@ export class CassetteProgress {
     /** The Trophies screen: what Cassette says the player holds, the ones kept to send, and whether signed in. */
     async trophies() {
         let list = [];
-        if (this.client) { try { list = await this.client.achievements.list() || []; } catch { list = []; } }
-        return { list, kept: this.pending().trophies, signedIn: !!(this.client && this.client.player) };
+        try { list = await this.trophyStore.list() || []; } catch { list = []; }
+        // Without Cassette there is no account to sign in to, and nothing waits to be sent
+        if (!this.client) return { list, kept: [], signedIn: true };
+        return { list, kept: this.pending().trophies, signedIn: !!this.client.player };
     }
 
     async checkAllBiomes() {
         let list = [];
-        try { list = await this.client.achievements.list() || []; } catch { list = []; }
+        try { list = await this.trophyStore.list() || []; } catch { list = []; }
         const held = new Set(list.filter(a => a.unlockedAt).map(a => a.id));
         const kept = this.pending().trophies;
         if (Object.values(BIOME_WINS).every(id => held.has(id) || kept.includes(id))) await this.unlock('all-biomes');
@@ -282,9 +288,8 @@ export class CassetteProgress {
     }
 
     async unlock(id) {
-        if (!this.client) return null;
         let got = null;
-        try { got = await this.client.achievements.unlock(id); } catch { got = null; }
+        try { got = await this.trophyStore.unlock(id); } catch { got = null; }
         if (!got) { this.keep({ trophy: id }); return null; }
         if (got.new) {
             // In a run a toast says so; at its end the game-over panel lists it

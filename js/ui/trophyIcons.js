@@ -6,6 +6,7 @@ const circle = (cx, cy, r) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} 
 
 export const TROPHY_ICONS = {
     // Getting started
+    'first-run': 'M5 21V10a7 7 0 0 1 14 0v11M3 21h18M12 21v-6M9.5 17.5L12 15l2.5 2.5', // a gate, and the way in
     'wave-3': 'M3 20h5v-5h5v-5h5V5h3', // steps up
     'kills-100': `${circle(12, 12, 6)}M12 3v4M12 17v4M3 12h4M17 12h4`, // crosshair
     'level-10': 'M5 12l7-7 7 7M5 19l7-7 7 7', // level up

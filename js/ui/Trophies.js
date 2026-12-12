@@ -1,6 +1,6 @@
-// The start screen's Trophies (the Cassette build only, where trophies exist): every trophy by tier, easy to hard,
-// what the player holds, the day each was earned and how many players hold the rest, so there is always a next goal
-// in sight. The model is js/cassette/trophies.js; styles/_trophies.scss draws it.
+// The start screen's Trophies, in every build: every trophy by tier, easy to hard, what the player holds, the day
+// each was earned and (on Cassette) the share of players who hold each, so there is always a next goal in sight.
+// Without Cassette they are this browser's own (js/cassette/localTrophies.js). The model is js/cassette/trophies.js; styles/_trophies.scss draws it.
 
 import PROGRESS from '../cassette/progress.json';
 import { trophySections, rarity, earnedDay } from '../cassette/trophies.js';
@@ -24,10 +24,10 @@ export class Trophies {
         this.signin = document.getElementById('trophies-signin');
     }
 
-    /** The game's CassetteProgress, made after the UI (js/game.js): trophies live on Cassette, so the button shows only there. */
+    /** The game's CassetteProgress, made after the UI (js/game.js): it earns and lists the trophies in every build. */
     attach(cassette) {
         const btn = document.getElementById('trophies-btn');
-        if (this.cassette || !btn || !cassette || !cassette.enabled) return;
+        if (this.cassette || !btn || !cassette) return;
         this.cassette = cassette;
         btn.classList.remove('hidden');
         btn.addEventListener('click', () => this.open());
@@ -73,6 +73,7 @@ export class Trophies {
 
     render({ list, kept, signedIn }) {
         const v = trophySections(PROGRESS.achievements, list, kept);
+        this.players = v.players;
         const pct = v.total ? Math.round(v.earned / v.total * 100) : 0;
         this.summary.innerHTML = `<span class="tr-count"><b>${v.earned}</b> of ${v.total} earned</span>`
             + `<span class="tr-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${v.total}" aria-valuenow="${v.earned}">`
@@ -88,8 +89,10 @@ export class Trophies {
     row(i) {
         const secret = i.hidden && !i.earned;
         // earned: the day, and how few share it; pending: not sent yet; the rest: how many hold it
-        const lines = i.pending ? ['Sign in to send'] : (i.earned ? [earnedDay(i.at), rarity(i.unlocks)] : [rarity(i.unlocks)]);
-        const side = lines.filter(Boolean).map((t, n) => `<span${n ? ' class="tr-side-sub"' : ''}>${escapeHtml(t)}</span>`).join('');
+        // gold on top: the day earned (or that it waits to be sent); under it, the share of players who hold it
+        const top = i.pending ? 'Sign in to send' : (i.earned ? earnedDay(i.at) : '');
+        const share = i.pending ? '' : rarity(i.unlocks, this.players);
+        const side = (top ? `<span class="tr-day">${escapeHtml(top)}</span>` : '') + (share ? `<span class="tr-share">${escapeHtml(share)}</span>` : '');
         return `<div class="tr-row${i.earned ? ' earned' : ''}${secret ? ' secret' : ''}">`
             + `<span class="tr-icon">${icon(secret ? LOCK_ICON : TROPHY_ICONS[i.id] || LOCK_ICON)}</span>`
             + `<span class="tr-text"><span class="tr-title">${escapeHtml(i.title)}</span>`

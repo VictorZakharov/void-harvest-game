@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { TIERS, trophySections, rarity, earnedDay } from '../../js/cassette/trophies.js';
+import { TIERS, trophySections, rarity, earnedDay, playerBase } from '../../js/cassette/trophies.js';
 import { TROPHY_ICONS } from '../../js/ui/trophyIcons.js';
 
 const PROGRESS = JSON.parse(readFileSync(new URL('../../js/cassette/progress.json', import.meta.url), 'utf8'));
@@ -50,10 +50,17 @@ test('the screen counts what is held, kept ones included, and keeps hidden ones 
 });
 
 test('rarity and the day earned', () => {
-    assert.equal(rarity(0), 'No one yet');
-    assert.equal(rarity(1), '1 has it');
-    assert.equal(rarity(34), '34 have it');
-    assert.equal(rarity(null), '');
+    assert.equal(rarity(0, 500), 'No one yet');
+    assert.equal(rarity(60, 500), '12% of players');
+    assert.equal(rarity(2, 500), '0.4% of players');
+    assert.equal(rarity(30, 500), '6% of players', 'a whole number under 10% drops its .0');
+    assert.equal(rarity(500, 500), '100% of players');
+    assert.equal(rarity(900, 500), '100% of players', 'never past 100%');
+    assert.equal(rarity(1, 20000), '<0.1% of players');
+    assert.equal(rarity(5, null), '', 'no base (no Cassette): nothing');
+    assert.equal(rarity(null, 500), '');
+    assert.equal(playerBase([{ id: 'first-run', unlocks: 400 }, { id: 'wave-3', unlocks: 450 }, { id: 'ghost' }]), 450, 'the largest count stands in');
+    assert.equal(playerBase([{ id: 'wave-3', unlockedAt: 'x' }]), null);
     assert.equal(earnedDay('2026-12-12T23:30:00Z'), 'Dec 12');
     assert.equal(earnedDay(null), '');
 });

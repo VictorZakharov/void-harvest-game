@@ -200,10 +200,13 @@ $tr-max: 640px; // the panel
         gap: 1px;
         white-space: nowrap;
         font-size: 12px;
-        color: rgba(v.$color-white, 0.5); // "N have it": one size and shade on every row
 
-        :first-child:not(:last-child) {
-            font-size: 13px; // an earned row's day, over its count
+        .tr-day {
+            font-size: 13px;
+        }
+
+        .tr-share {
+            color: rgba(v.$color-white, 0.6); // "12% of players": one size and shade on every row
         }
     }
 
@@ -224,8 +227,7 @@ $tr-max: 640px; // the panel
             color: rgba(v.$color-white, 0.62);
         }
 
-        .tr-side :first-child:not(:last-child),
-        .tr-side :only-child {
+        .tr-side .tr-day {
             color: $tr-gold;
         }
     }

@@ -5,6 +5,7 @@
     { "id": "survival", "title": "Longest survival", "order": "desc", "min": 0, "max": 600000, "format": "time-ms" }
   ],
   "achievements": [
+    { "id": "first-run", "title": "Into the Void", "description": "Start your first run." },
     { "id": "wave-3", "title": "First Steps", "description": "Reach wave 3." },
     { "id": "kills-100", "title": "Thinning the Herd", "description": "Kill 100 enemies in one run." },
     { "id": "level-10", "title": "Growing Stronger", "description": "Reach level 10 in one run." },

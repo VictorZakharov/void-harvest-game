@@ -4,7 +4,7 @@
 
 /** The tiers, in order; every declared trophy that isn't hidden is in exactly one (a unit test holds it). */
 export const TIERS = [
-    { id: 'easy', title: 'Getting started', ids: ['wave-3', 'kills-100', 'level-10', 'first-upgrade', 'weathered'] },
+    { id: 'easy', title: 'Getting started', ids: ['first-run', 'wave-3', 'kills-100', 'level-10', 'first-upgrade', 'weathered'] },
     {
         id: 'medium', title: 'Going further', ids: ['wave-10', 'kills-500', 'mastery', 'lifeline', 'close-call', 'wave-25',
             'survivor', 'win-plains', 'win-tundra', 'win-wasteland', 'coop-win'],
@@ -17,6 +17,7 @@ export const HIDDEN_TIER = { id: 'hidden', title: 'Hidden', note: 'Secret feats,
  * @param {Array<{id:string,title:string,description:string,hidden?:boolean}>} declared progress.json's achievements
  * @param {Array<{id:string,unlockedAt?:string,unlocks?:number}>} list what Cassette answered (may be [])
  * @param {string[]} kept trophies earned but not yet sent (vh_cassette_pending)
+ * @returns {{sections, earned:number, total:number, players:number|null}} players: the base for each trophy's share
  */
 export function trophySections(declared, list = [], kept = []) {
     const live = new Map((list || []).map((a) => [a.id, a]));
@@ -41,14 +42,31 @@ export function trophySections(declared, list = [], kept = []) {
     sections.push({ ...HIDDEN_TIER, items: declared.filter((d) => d.hidden).map(item) });
     for (const s of sections) s.earned = s.items.filter((i) => i.earned).length;
     const all = sections.flatMap((s) => s.items);
-    return { sections: sections.filter((s) => s.items.length), earned: all.filter((i) => i.earned).length, total: all.length };
+    return {
+        sections: sections.filter((s) => s.items.length), earned: all.filter((i) => i.earned).length, total: all.length,
+        players: playerBase(list),
+    };
 }
 
-/** "34 have it", "No one yet": how rare a trophy is, from Cassette's count of the players who hold it. */
-export function rarity(unlocks) {
+/**
+ * How many players the shares are of. Cassette gives no total, only each trophy's holders: Into the Void
+ * (`first-run`, earned by starting a run) is held by everyone who played, so its count is the total. Players
+ * who earned trophies before it existed hold it only after their next run, so the largest count of any trophy
+ * stands in when it is higher, and no share passes 100%. Null with no counts (the builds without Cassette).
+ */
+export function playerBase(list = []) {
+    const counts = (list || []).map((a) => a.unlocks).filter(Number.isFinite);
+    return counts.length ? Math.max(...counts) : null;
+}
+
+/** "12% of players", "0.4% of players", "No one yet": how rare a trophy is, as Steam shows it. */
+export function rarity(unlocks, players) {
     if (unlocks === null || unlocks === undefined) return '';
     if (unlocks === 0) return 'No one yet';
-    return `${unlocks} ${unlocks === 1 ? 'has' : 'have'} it`;
+    if (!players) return '';
+    const pct = Math.min(100, (unlocks / players) * 100);
+    const shown = pct >= 10 ? String(Math.round(pct)) : (Math.round(pct * 10) / 10).toFixed(1).replace(/\.0$/, '');
+    return `${shown === '0' ? '<0.1' : shown}% of players`;
 }
 
 /** "Dec 12", from an ISO time (the day in UTC, as Cassette stores it). */
