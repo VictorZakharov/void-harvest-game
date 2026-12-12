@@ -208,6 +208,23 @@ $tr-max: 640px; // the panel
         .tr-share {
             color: rgba(v.$color-white, 0.6); // "12% of players": one size and shade on every row
         }
+
+        // the share as a bar, one width on every row so the bars compare
+        .tr-share-bar {
+            width: 92px;
+            height: 3px;
+            margin-top: 3px;
+            border-radius: 2px;
+            background: rgba(v.$color-white, 0.08);
+            overflow: hidden;
+
+            span {
+                display: block;
+                height: 100%;
+                border-radius: 2px;
+                background: rgba(v.$color-white, 0.38);
+            }
+        }
     }
 
     &.earned {
@@ -229,6 +246,10 @@ $tr-max: 640px; // the panel
 
         .tr-side .tr-day {
             color: $tr-gold;
+        }
+
+        .tr-share-bar span {
+            background: rgba($tr-gold, 0.7);
         }
     }
 

@@ -3,7 +3,7 @@
 // Without Cassette they are this browser's own (js/cassette/localTrophies.js). The model is js/cassette/trophies.js; styles/_trophies.scss draws it.
 
 import PROGRESS from '../cassette/progress.json';
-import { trophySections, rarity, earnedDay } from '../cassette/trophies.js';
+import { trophySections, rarity, earnedDay, shareOf } from '../cassette/trophies.js';
 import { escapeHtml } from '../net/util.js';
 
 import { TROPHY_ICONS, LOCK_ICON } from './trophyIcons.js';
@@ -137,7 +137,10 @@ export class Trophies {
         // gold on top: the day earned (or that it waits to be sent); under it, the share of players who hold it
         const top = i.pending ? 'Sign in to send' : (i.earned ? earnedDay(i.at) : '');
         const share = i.pending ? '' : rarity(i.unlocks, this.players);
-        const side = (top ? `<span class="tr-day">${escapeHtml(top)}</span>` : '') + (share ? `<span class="tr-share">${escapeHtml(share)}</span>` : '');
+        // under the words, a bar as long as the share (a sliver stays seen for the rarest)
+        const part = i.pending ? null : shareOf(i.unlocks, this.players);
+        const bar = part === null ? '' : `<span class="tr-share-bar" aria-hidden="true"><span style="width:${part > 0 ? Math.max(2, part * 100).toFixed(1) : 0}%"></span></span>`;
+        const side = (top ? `<span class="tr-day">${escapeHtml(top)}</span>` : '') + (share ? `<span class="tr-share">${escapeHtml(share)}</span>` : '') + bar;
         return `<div class="tr-row${i.earned ? ' earned' : ''}${secret ? ' secret' : ''}">`
             + `<span class="tr-icon">${icon(secret ? LOCK_ICON : TROPHY_ICONS[i.id] || LOCK_ICON)}</span>`
             + `<span class="tr-text"><span class="tr-title">${escapeHtml(i.title)}</span>`

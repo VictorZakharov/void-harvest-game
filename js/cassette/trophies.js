@@ -60,6 +60,12 @@ export function playerBase(list = []) {
 }
 
 /** "12% of players", "0.4% of players", "No one yet": how rare a trophy is, as Steam shows it. */
+/** The share of players who hold it, 0 to 1, for the bar under the words; null where there is no base. */
+export function shareOf(unlocks, players) {
+    if (unlocks === null || unlocks === undefined || !players) return null;
+    return Math.max(0, Math.min(1, unlocks / players));
+}
+
 export function rarity(unlocks, players) {
     if (unlocks === null || unlocks === undefined) return '';
     if (unlocks === 0) return 'No one yet';

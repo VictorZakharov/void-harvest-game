@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { TIERS, trophySections, rarity, earnedDay, playerBase } from '../../js/cassette/trophies.js';
+import { TIERS, trophySections, rarity, earnedDay, playerBase, shareOf } from '../../js/cassette/trophies.js';
 import { TROPHY_ICONS } from '../../js/ui/trophyIcons.js';
 
 const PROGRESS = JSON.parse(readFileSync(new URL('../../js/cassette/progress.json', import.meta.url), 'utf8'));
@@ -84,4 +84,12 @@ test('every trophy has its own icon', () => {
 
 test('canary: the icon check catches a missing and a shared icon', () => {
     assert.deepEqual(iconProblems([{ id: 'a' }, { id: 'b' }, { id: 'c' }], { a: 'M0 0', b: 'M0 0' }), ['c has no icon', 'b shares a\'s icon']);
+});
+
+test('the share bar: the same share as the words, capped, none without a base', () => {
+    assert.equal(shareOf(120, 1000), 0.12);
+    assert.equal(shareOf(5, 4), 1, 'never past full');
+    assert.equal(shareOf(0, 100), 0);
+    assert.equal(shareOf(null, 100), null);
+    assert.equal(shareOf(3, 0), null, 'canary: no players, no bar');
 });
