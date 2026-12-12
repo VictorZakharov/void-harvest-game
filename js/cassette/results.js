@@ -6,6 +6,8 @@ export const BIOME_WINS = { neutral: 'win-plains', snow: 'win-tundra', desert: '
 export const TANKY_SKILLS = ['health', 'armor', 'regen', 'shield'];
 export const MEDIC_REVIVES = 5;
 export const GRANDMASTER_SKILLS = 3;
+// Deep Freeze: frozen in place (ice slows adding up to 100%) this long, in gameTime units (60 a HUD second)
+export const DEEP_FREEZE_TIME = 2 * 60;
 // The boards' bounds in progress.json (a unit test holds them equal). A run spawns one enemy per
 // spawn tick, at most about 890 in its 10 minutes, so no honest run passes 1000 kills.
 export const KILLS_MAX = 1000;

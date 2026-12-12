@@ -9,7 +9,7 @@
 
 /* global __CASSETTE__ */
 import PROGRESS from './progress.json';
-import { runResults, sectionName, reportedSection, waveEvents, BIOME_WINS, TANKY_SKILLS, MEDIC_REVIVES, GRANDMASTER_SKILLS } from './results.js';
+import { runResults, sectionName, reportedSection, waveEvents, BIOME_WINS, TANKY_SKILLS, MEDIC_REVIVES, GRANDMASTER_SKILLS, DEEP_FREEZE_TIME } from './results.js';
 import { META_UPGRADES } from '../skills.js';
 import { isAutomated } from '../automation.js';
 
@@ -95,7 +95,13 @@ export class CassetteProgress {
         this.once(g.wave >= 25, 'wave-25');
         const me = this.localPlayers().filter(p => !p.isDowned && p.health > 0);
         this.once(me.some(p => p.level >= 10), 'level-10');
-        this.once(me.some(p => (p.slowEffects || []).length >= 3), 'deep-freeze');
+        // Deep Freeze: held still by ice (its slows adding up to 100%) for 2 seconds, then alive at the next
+        // wave (or a win, in onRunEnd)
+        const frozen = me.some(p => (p.slowEffects || []).reduce((s, e) => s + e.amount, 0) + (p.netSlow || 0) >= 1);
+        if (!frozen) run.frozenSince = undefined;
+        else if (run.frozenSince === undefined) run.frozenSince = g.gameTime;
+        else if (g.gameTime - run.frozenSince >= DEEP_FREEZE_TIME && run.deepFreezeWave === undefined) run.deepFreezeWave = g.wave;
+        this.once(run.deepFreezeWave !== undefined && g.wave > run.deepFreezeWave && me.length > 0, 'deep-freeze');
         // Close Call: under 10% health, then alive at the next wave
         if (run.closeCallWave === undefined && me.some(p => p.health < p.maxHealth * 0.1)) run.closeCallWave = g.wave;
         this.once(run.closeCallWave !== undefined && g.wave > run.closeCallWave && me.length > 0, 'close-call');
@@ -195,6 +201,11 @@ export class CassetteProgress {
         const g = this.game;
         if (g.ui && typeof g.ui.hideTrophyToast === 'function') g.ui.hideTrophyToast();
         const run = this.run || { coop: !!(g.net || g.isMultiplayer), earned: new Set() };
+        // Deep Freeze held to the end: a win counts as living past it
+        if (victory && run.ranked && run.deepFreezeWave !== undefined && run.got && !run.got.has('deep-freeze')) {
+            run.got.add('deep-freeze');
+            await this.unlock('deep-freeze');
+        }
         const res = runResults({
             victory, wave: g.wave, kills: g.kills, gameTime: g.gameTime,
             biomeId: g.currentBiome && g.currentBiome.id, biomeName: g.currentBiome && g.currentBiome.name,

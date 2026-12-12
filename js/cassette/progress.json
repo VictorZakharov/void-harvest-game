@@ -31,6 +31,6 @@
     { "id": "glass-cannon", "title": "Glass Cannon", "description": "Survive 10 minutes without picking Health, Armor, Regeneration or Shield.", "hidden": true },
     { "id": "self-made", "title": "Self-Made", "description": "Survive 10 minutes with no upgrades bought.", "hidden": true },
     { "id": "ghost", "title": "Ghost", "description": "Reach wave 10 without taking a hit.", "hidden": true },
-    { "id": "deep-freeze", "title": "Deep Freeze", "description": "Be slowed by three ice shots at once, and live.", "hidden": true }
+    { "id": "deep-freeze", "title": "Deep Freeze", "description": "Be frozen in place by ice for 2 seconds, then live to the next wave or win.", "hidden": true }
   ]
 }
