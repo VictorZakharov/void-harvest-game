@@ -1362,6 +1362,7 @@ $mm-inset: ($mm-size - $mm-face) * 0.5;
 // It takes no clicks meanwhile.
 #ui-overlay:has(#start-screen:not(.hidden)),
 #ui-overlay:has(#guide-modal:not(.hidden)),
+#ui-overlay:has(#whats-new-modal:not(.hidden)),
 #ui-overlay:has(#lobby-modal:not(.hidden)),
 #ui-overlay:has(#online-modal:not(.hidden)),
 #ui-overlay:has(#custom-modal:not(.hidden)),

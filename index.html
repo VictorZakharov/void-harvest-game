@@ -332,6 +332,14 @@
                             </div>
                         </button>
                         <h1>Void Harvest</h1>
+                        <button id="whats-new-btn" class="btn" type="button" title="What changed in the game lately">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"
+                                style="vertical-align: middle; margin-right: 6px;">
+                                <path d="M12 2l2.2 6.6L21 11l-6.8 2.4L12 20l-2.2-6.6L3 11l6.8-2.4z" />
+                            </svg>
+                            What's new
+                            <span id="whats-new-badge" class="wn-badge hidden"></span>
+                        </button>
                         <button id="guide-btn" class="btn">
                             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                                 stroke-width="2" style="vertical-align: middle; margin-right: 6px;">
@@ -526,6 +534,18 @@
                     </div>
 
                 </div>
+            </div>
+
+            <!-- What's new (js/ui/WhatsNew.js, lines in js/whatsNew.js) -->
+            <div id="whats-new-modal" class="modal hidden">
+                <div class="modal-content">
+                    <h2>What's New</h2>
+                    <div id="whats-new-list" class="wn-list"></div>
+                    <div class="guide-footer">
+                        <button id="close-whats-new-btn" class="btn action-btn">Close</button>
+                    </div>
+                </div>
+                <span id="close-whats-new-x" class="modal-close-btn" aria-label="Close">&times;</span>
             </div>
 
             <!-- Guide Modal -->

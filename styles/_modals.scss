@@ -224,7 +224,7 @@
     // can grow arbitrarily without crowding it.
     .start-header {
         display: grid;
-        grid-template-columns: 1fr auto auto; // Upgrades | (Install, phones: js/ui/Pwa.js) Guide
+        grid-template-columns: 1fr auto auto auto; // Upgrades | (Install, phones: js/ui/Pwa.js) What's new | Guide
         align-items: center;
         column-gap: v.$spacing-md;
         row-gap: v.$spacing-md;
@@ -249,10 +249,70 @@
             grid-column: 2;
         }
 
-        #guide-btn {
+        #whats-new-btn {
             grid-row: 1;
             grid-column: 3;
+        }
+
+        #guide-btn {
+            grid-row: 1;
+            grid-column: 4;
             justify-self: end;
+        }
+
+        // A phone held upright has no room for four buttons in a row: a grid of two by two, each button its
+        // cell's full width, in the row's order (Upgrades, Install; What's new, Guide). Without Install (a mouse, an
+        // installed app): Upgrades and Guide, then What's new across the whole row.
+        @media (max-width: 560px) {
+            grid-template-columns: 1fr 1fr;
+            column-gap: v.$spacing-sm;
+            row-gap: v.$spacing-sm;
+
+            #meta-btn,
+            #guide-btn,
+            #whats-new-btn,
+            .install-wrap,
+            #install-btn {
+                justify-self: stretch;
+                justify-content: center;
+            }
+
+            #guide-btn {
+                grid-row: 1;
+                grid-column: 2;
+            }
+
+            #whats-new-btn {
+                grid-row: 2;
+                grid-column: 1 / -1;
+            }
+
+            #install-btn {
+                width: 100%;
+            }
+
+            h1 {
+                grid-row: 3;
+                margin-top: v.$spacing-xs;
+            }
+
+            // Install shown (touch): it takes the first row's second cell
+            body.touch &:has(.install-wrap) {
+                .install-wrap {
+                    grid-row: 1;
+                    grid-column: 2;
+                }
+
+                #whats-new-btn {
+                    grid-row: 2;
+                    grid-column: 1;
+                }
+
+                #guide-btn {
+                    grid-row: 2;
+                    grid-column: 2;
+                }
+            }
         }
     }
 
@@ -304,7 +364,9 @@
 
     #meta-btn,
     #guide-btn,
+    #whats-new-btn,
     #install-btn {
+        white-space: nowrap;
         padding: 8px 16px;
         font-size: 16px;
         z-index: 100;

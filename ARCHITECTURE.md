@@ -78,6 +78,7 @@ js/
 │   ├── TouchControls.js     - Phone and tablet controls, driving the same InputHandler as keyboard and mouse
 │   ├── UISkillDetail.js     - Logic for skill bonus/scaling calculations
 │   ├── UIStatItem.js        - Component for interactive stat rows/tooltips
+│   ├── WhatsNew.js          - The start screen's What's new: its button's count of unseen lines, and the list by day
 │   ├── UIUtils.js           - Shared UI formatting and helper functions
 │   ├── UI3DRenderer.js      - 3D rendering context for UI elements (cards)
 │   ├── HealthBarSystem.js   - Enemy health bars as two instanced pools (rounded back + lit coloured fill), billboarded
@@ -128,6 +129,7 @@ js/
 ├── ui-pause.js              - High-level orchestrator for the pause menu
 ├── ui-templates.js          - HTML template strings for UI components
 ├── WeatherManager.js        - Synchronizes weather states with visuals
+├── whatsNew.js              - What's new: one line a player-visible PR ('YYYY-MM-DD PR text', sorted), and its grouping
 └── weather-system.js        - Low-level particle and fog systems for biomes
 ```
 

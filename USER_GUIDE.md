@@ -19,6 +19,7 @@ Welcome to Void Harvest, a fast-paced 3D twin-stick roguelite where you fight wa
 ### Where to Play
 - In your browser at [vh.wellscoped.dev](https://vh.wellscoped.dev/), or on [Cassette](https://cassette.gg/g/void-harvest).
 - On a phone or tablet the site offers an **Install** button to add the game to your home screen.
+- **What's new**, beside the Guide on the start screen, lists the game's recent changes by day. Its count shows how many came since you last opened it.
 - To run it from the source: `npm install`, then `npm run dev` (opens http://localhost:3000).
 
 ### First Run
