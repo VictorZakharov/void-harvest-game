@@ -276,6 +276,43 @@ export function warmBadgePop(doc = globalThis.document) {
     });
 }
 
+/** How many frames the XP fill's warm-up copy stays drawn. */
+const XP_FILL_WARM_FRAMES = 30;
+
+/**
+ * Draws a copy of the HUD's XP track with its fill full, too faint to see, for a few frames while the menu shows.
+ * The fill is a layer of its own, scaled to the XP (styles/_hud.scss .xp-fill), empty (not drawn) until the run's
+ * first XP: its first paint there built a GPU program for its gradient (Graphite's "(BGRA8+D16 x1) +
+ * AnalyticRRectRenderStep + LinearGradient4", tests/lab/startup-hitches.mjs --trace), which a weak GPU builds slowly
+ * mid-run. The copy is the same element in the same slanted frame, full from its first paint (a 1 % layer changed
+ * later isn't always painted again), so the browser builds that program here.
+ * @param {Document} doc
+ * @param {() => boolean} stillInMenu stops early once a run starts
+ * @returns {Promise<void>} resolves when the copy is gone
+ */
+export function warmXpFill(doc = globalThis.document, stillInMenu = () => true) {
+    const win = doc && doc.defaultView;
+    if (!doc || !doc.body || !win || !win.requestAnimationFrame) return Promise.resolve();
+    const panel = doc.createElement('div');
+    panel.setAttribute('aria-hidden', 'true');
+    Object.assign(panel.style, {
+        position: 'absolute', left: '15px', bottom: '15px', width: '300px', opacity: '0.01',
+        willChange: 'opacity', pointerEvents: 'none'
+    });
+    panel.innerHTML = '<div class="lv-row"><div class="xp-frame"><div class="xp-track">'
+        + '<div class="xp-fill" style="transform: scaleX(1); transition: none"></div></div></div></div>';
+    (doc.getElementById('ui-overlay') || doc.body).appendChild(panel);
+    return new Promise((resolve) => {
+        let frames = 0;
+        const step = () => {
+            if (++frames < XP_FILL_WARM_FRAMES && stillInMenu()) return win.requestAnimationFrame(step);
+            panel.remove();
+            resolve();
+        };
+        win.requestAnimationFrame(step);
+    });
+}
+
 /**
  * Fades the status message (DOMCache: grey text with a soft dark
  * text-shadow) in to 1 % and out again, once, while the menu shows. Its

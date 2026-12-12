@@ -50,7 +50,7 @@ import { SkillCardEffectSystem } from './systems/SkillCardEffectSystem.js';
 import { DownedLevelUpDustSystem } from './systems/DownedLevelUpDustSystem.js';
 import { GameSessionManager } from './GameSessionManager.js';
 import { RunLoading } from './ui/RunLoading.js';
-import { warmStatusMessage, warmUpShaders } from './ShaderWarmup.js';
+import { warmStatusMessage, warmUpShaders, warmXpFill } from './ShaderWarmup.js';
 import { SpotProfiler } from './ui/SpotProfiler.js';
 import { GpuTimer } from './ui/GpuTimer.js';
 import { TouchControls } from './ui/TouchControls.js';
@@ -202,11 +202,12 @@ export class Game {
     this.healthBarSystem = new HealthBarSystem(this.scene);
     this.overheadUI = new PlayerOverheadUI(this.scene);
     this.runLoading = new RunLoading();
-    // The run-start hint's shadowed text and the loading screen, drawn once
+    // The run-start hint's shadowed text, the XP fill and the loading screen, drawn once
     // while the menu shows (the browser builds their GPU programs then)
     setTimeout(() => {
       if (this.state !== 'start') return;
       warmStatusMessage(this.ui.dom.statusMessage);
+      warmXpFill(document, () => this.state === 'start');
       this.runLoading.warm();
     }, 1500);
     this.minimap = new MinimapSystem(this, this.ui.dom.minimapContainer, this.ui.dom.minimapCanvas);
