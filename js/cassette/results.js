@@ -1,7 +1,11 @@
 // What a run earned on Cassette's boards and trophies, from its end state alone, and the frame-rate
 // section names. No browser or webpack needed: tests/unit/cassetteResults.test.mjs runs it in Node.
 
-const BIOME_WINS = { neutral: 'win-plains', snow: 'win-tundra', desert: 'win-wasteland' };
+export const BIOME_WINS = { neutral: 'win-plains', snow: 'win-tundra', desert: 'win-wasteland' };
+// Skills a Glass Cannon run never picks: the ones that keep a player alive
+export const TANKY_SKILLS = ['health', 'armor', 'regen', 'shield'];
+export const MEDIC_REVIVES = 5;
+export const GRANDMASTER_SKILLS = 3;
 // The boards' bounds in progress.json (a unit test holds them equal). A run spawns one enemy per
 // spawn tick, at most about 890 in its 10 minutes, so no honest run passes 1000 kills.
 export const KILLS_MAX = 1000;
@@ -14,7 +18,7 @@ const runMs = (gameTime) => Math.round(gameTime / 60 * 1000);
  * What a run earned, from its end state alone (pure, unit-tested).
  * @returns {{ ranked: boolean, coop: boolean, scores: Object<string, number>, trophies: string[], meta: string }}
  */
-export function runResults({ victory, wave, kills, gameTime, biomeId, biomeName, coop, custom, training }) {
+export function runResults({ victory, wave, kills, gameTime, biomeId, biomeName, coop, custom, training, players = 1, online = false, tanky = true, upgraded = true }) {
     const ranked = !custom && !training;
     if (!ranked) return { ranked, coop, scores: {}, trophies: [], meta: '' };
     const scores = {
@@ -22,16 +26,22 @@ export function runResults({ victory, wave, kills, gameTime, biomeId, biomeName,
         survival: Math.max(0, Math.min(SURVIVAL_MAX, runMs(gameTime))),
     };
     const trophies = [];
+    if (wave >= 3) trophies.push('wave-3');
+    if (kills >= 100) trophies.push('kills-100');
     if (wave >= 10) trophies.push('wave-10');
     if (wave >= 25) trophies.push('wave-25');
     if (kills >= 500) trophies.push('kills-500');
+    if (kills >= 800) trophies.push('kills-800');
     if (victory) {
         trophies.push('survivor');
         if (BIOME_WINS[biomeId]) trophies.push(BIOME_WINS[biomeId]);
         if (coop) trophies.push('coop-win');
+        if (online && players >= 4) trophies.push('full-squad');
+        if (!tanky) trophies.push('glass-cannon');
+        if (!upgraded) trophies.push('self-made');
     }
     const meta = `${biomeName || ''} · ${victory ? 'survived' : `wave ${wave}`}`.trim();
-    return { ranked, coop, scores, trophies, meta };
+    return { ranked, coop, scores, trophies, meta, biomeId };
 }
 
 /** Frame-rate section for a moment of the game: `menu`, `solo.wave-7`, `coop.wave-12`. */

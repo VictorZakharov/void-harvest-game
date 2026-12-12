@@ -5,6 +5,11 @@
     { "id": "survival", "title": "Longest survival", "order": "desc", "min": 0, "max": 600000, "format": "time-ms" }
   ],
   "achievements": [
+    { "id": "wave-3", "title": "First Steps", "description": "Reach wave 3." },
+    { "id": "kills-100", "title": "Thinning the Herd", "description": "Kill 100 enemies in one run." },
+    { "id": "level-10", "title": "Growing Stronger", "description": "Reach level 10 in one run." },
+    { "id": "first-upgrade", "title": "Soul Trader", "description": "Buy an upgrade with souls." },
+    { "id": "weathered", "title": "Weathered", "description": "Live through a storm." },
     { "id": "wave-10", "title": "Holding the Line", "description": "Reach wave 10." },
     { "id": "wave-25", "title": "Deep in the Void", "description": "Reach wave 25." },
     { "id": "survivor", "title": "Survivor", "description": "Survive all 10 minutes." },
@@ -15,6 +20,17 @@
     { "id": "mastery", "title": "Mastery", "description": "Raise a skill to its highest level." },
     { "id": "lifeline", "title": "No One Left Behind", "description": "Revive a downed partner." },
     { "id": "coop-win", "title": "Better Together", "description": "Survive 10 minutes in co-op." },
-    { "id": "untouchable", "title": "Untouchable", "description": "Reach wave 5 without taking a hit.", "hidden": true }
+    { "id": "untouchable", "title": "Untouchable", "description": "Reach wave 5 without taking a hit.", "hidden": true },
+    { "id": "close-call", "title": "Close Call", "description": "Drop below 10% health and live to the next wave." },
+    { "id": "grandmaster", "title": "Grandmaster", "description": "Raise three skills to their highest level in one run." },
+    { "id": "kills-800", "title": "Grim Reaper", "description": "Kill 800 enemies in one run." },
+    { "id": "all-biomes", "title": "Void Conqueror", "description": "Survive 10 minutes in every biome." },
+    { "id": "max-upgrades", "title": "Fully Awakened", "description": "Raise every upgrade to its highest level." },
+    { "id": "field-medic", "title": "Field Medic", "description": "Revive partners 5 times in one run." },
+    { "id": "full-squad", "title": "Full Squad", "description": "Survive 10 minutes online with four players." },
+    { "id": "glass-cannon", "title": "Glass Cannon", "description": "Survive 10 minutes without picking Health, Armor, Regeneration or Shield.", "hidden": true },
+    { "id": "self-made", "title": "Self-Made", "description": "Survive 10 minutes with no upgrades bought.", "hidden": true },
+    { "id": "ghost", "title": "Ghost", "description": "Reach wave 10 without taking a hit.", "hidden": true },
+    { "id": "deep-freeze", "title": "Deep Freeze", "description": "Be slowed by three ice shots at once, and live.", "hidden": true }
   ]
 }
