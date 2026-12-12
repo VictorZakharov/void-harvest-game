@@ -257,10 +257,20 @@ $hud-slant: 28.8deg; // the bars' lean, top left to bottom right: the design's 1
     background: rgba(70, 95, 105, 0.4);
 }
 
+// Always the track's full width, on a layer of its own, shown by its horizontal scale (js/ui-hud.js sets it): the
+// browser paints it once and each XP change only rescales the layer on the GPU. A fill grown by its width was laid
+// out and painted again through every 0.3 s transition, in the HUD's multisampled tile, and its first growth (the
+// run's first XP) built a GPU program for that draw mid-run: 150-260 ms frames on an RTX 4070 Ti, more on a weak GPU
+// (tests/lab/startup-hitches.mjs --xp-at, --trace). The layer's own program is built in the menu (ShaderWarmup.js
+// warmXpFill). Empty is a scale of 0, not drawn: a tiny scale still drew a 1 px line along the slanted end.
 .xp-fill {
+    width: 100%;
     height: 100%;
     background: linear-gradient(90deg, #2a62c8 0%, #3a8ee0 70%, #7fd4f6 100%);
-    transition: width v.$transition-base;
+    transform: scaleX(0);
+    transform-origin: left center;
+    will-change: transform;
+    transition: transform v.$transition-base;
 }
 
 // Level badge, over the XP bar's left end

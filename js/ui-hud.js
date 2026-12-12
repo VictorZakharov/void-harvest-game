@@ -102,7 +102,8 @@ function updatePlayerStats(player, game, dom, prefix) {
     const xpBar = dom[prefix + 'XpBar'];
     const lvlText = dom[prefix + 'LevelText'];
 
-    if (xpBar) xpBar.style.width = xpPercent + '%';
+    // the fill's scale, never its width (styles/_hud.scss .xp-fill)
+    if (xpBar) xpBar.style.transform = `scaleX(${Math.max(0, Math.min(1, xpPercent / 100))})`;
     if (lvlText) dom.setText(lvlText, `LV ${player.level}`);
 
     // Dynamic Color Theming (UX Polish)

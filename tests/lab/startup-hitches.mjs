@@ -10,7 +10,14 @@
 //   npm run build && node tests/lab/startup-hitches.mjs --late 6.5 [--seconds 15] [--novsync] [--ab items|bars|hud|minimap|minimap-dots|fx|foes|shots] [--profile] [--seed 1] [--level 12] [--foes N] [--orbs M] [--shot file.png] [--biome neutral] [--calm]
 //
 // --menu S waits S seconds in the menu before starting, as a player would
-// (the menu warms some GPU work up: js/ShaderWarmup.js warmBadgePop).
+// (the menu warms some GPU work up: js/ShaderWarmup.js warmBadgePop, warmXpFill).
+//
+// A slow device's first minute, solo (what a Mali-G52 Chromebook played on Cassette at 12-17 fps):
+//   node tests/lab/startup-hitches.mjs --solo --menu 4 --seconds 40 [--query quality=low] [--lower 8] [--xp-at 2]
+// --query adds to the page's address; --lower S makes Auto's mid-run switch to Low at second S; --xp-at S grows
+// the XP fill before any XP (see XP_AT). Each frame notes what happened first in it (first kill, drop, XP, hurt,
+// a kind of draw never drawn before), and a hitch prints the browser's long-animation-frame entry: a hitch with
+// no script and no blocking time in it is the GPU process (a program built on first draw), not the game's code.
 //
 // --late M plays a solo run to minute M of the HUD clock before recording: the run's own update() runs
 // many ticks a frame (a fast-forward, not a staging), the player walks a wide loop with autoshoot on,
@@ -52,6 +59,18 @@ const SHOT = arg('shot', '');
 const BIOME = arg('biome', '');
 /** --calm (--late): no weather the whole run (for like-for-like pictures: weather darkens the scene) */
 const CALM = process.argv.includes('--calm');
+/** --query k=v&k2=v2: added to each page's address (e.g. quality=low) */
+const QUERY = arg('query', '');
+/** --lower S (solo): at second S of the run, Auto's mid-run switch to Low (what a slow device's frames trigger) */
+const LOWER = Number(arg('lower', 0));
+/** --xp-at S (solo): at second S of the run, the player's XP is set to 30% of the level for 0.4 s, before any is picked up.
+ * With the menu's warm-up (js/ShaderWarmup.js warmXpFill) no frame there may hitch; without it the first growth
+ * held a frame 150-190 ms on an RTX 4070 Ti: the check that the warm-up still covers the real fill. */
+const XP_AT = Number(arg('xp-at', 0));
+/** --trace: prints every GPU pipeline the browser's GPU process builds (Skia Graphite on Dawn), from the menu on,
+ * with its time from the run's start: the programs behind a hitch with no script time (the page's own draws,
+ * CSS and 2D canvases; three's programs are counted by the recorder). */
+const TRACE = process.argv.includes('--trace');
 
 /** Installed in each page: records frames from the start of the run. */
 function recorder() {
@@ -97,11 +116,24 @@ function recorder() {
         }
         if (lu !== levelUp) notes.push(lu ? 'level-up opens' : 'level-up closes');
         if (g.state !== state) notes.push(`state ${state} -> ${g.state}`);
+        if (lab.lowered && !lab.loweredNoted) { lab.loweredNoted = true; notes.push(`Auto lowers to Low (warm-up ${g.qualityHold ? "holding" : "none"})`); }
+        if (g.qualityHold !== lab.hold) { if (lab.hold !== undefined) notes.push(g.qualityHold ? "run held" : "run resumes"); lab.hold = g.qualityHold; }
         const tex = info().memory.textures, geo = info().memory.geometries;
         if (tex !== textures) notes.push(`textures ${textures} -> ${tex}`);
         if (geo - geometries > 5) notes.push(`geometries ${geometries} -> ${geo}`);
         textures = tex; geometries = geo;
         programs = p; levelUp = lu; state = g.state;
+        // Kinds of draw (object, material, name) never drawn before: a driver may build a shader variant for them
+        // (three's program count doesn't see it)
+        if (!lab.seen) lab.seen = new Set();
+        const fresh = [...kinds.keys()].filter(k => !lab.seen.has(k));
+        for (const k of fresh) lab.seen.add(k);
+        if (fresh.length && now - lab.t0 > 1000) notes.push(`first drawn: ${fresh.join(', ')}`);
+        // The run's events, each the first time it happens: what the HUD and the minimap draw anew for
+        const ev = { kill: g.kills > 0, xp: g.player && g.player.xp > 0, hurt: g.player && g.player.hp < g.player.maxHp,
+            drop: g.itemManager && g.itemManager.items.length > 0, sparks: g.particleManager && g.particleManager.particles.length > 0 };
+        if (!lab.firsts) lab.firsts = {};
+        for (const [k, v] of Object.entries(ev)) if (v && !lab.firsts[k]) { lab.firsts[k] = true; notes.push(`first ${k}`); }
         const ps = g.perfStats || {};
         const gpuT = g.ui.gpuTimer && g.ui.gpuTimer.times;
         lab.frames.push({ t: Math.round(now - lab.t0), dt: Math.round(dt * 10) / 10, enemies: g.enemies.length,
@@ -118,7 +150,18 @@ function recorder() {
         kinds.clear();
         requestAnimationFrame(tick);
     };
+    // Long animation frames (Chromium's LoAF): what ran in each frame over 50 ms, script by script
+    lab.loaf = [];
+    try {
+        new PerformanceObserver((list) => {
+            for (const e of list.getEntries()) lab.loaf.push({ blocking: Math.round(e.blockingDuration || 0), t: Math.round(e.startTime - lab.t0), ms: Math.round(e.duration),
+                render: Math.round(e.renderStart ? e.startTime + e.duration - e.renderStart : 0),
+                style: Math.round(e.styleAndLayoutStart ? e.startTime + e.duration - e.styleAndLayoutStart : 0),
+                scripts: e.scripts.map(x => ({ ms: Math.round(x.duration), inv: x.invoker, fn: x.sourceFunctionName, url: (x.sourceURL || '').split('/').pop(), at: x.sourceCharPosition, forced: Math.round(x.forcedStyleAndLayoutDuration) })) });
+        }).observe({ type: 'long-animation-frame', buffered: false });
+    } catch { /* no LoAF in this browser */ }
     lab.t0 = performance.now();
+    console.timeStamp('lab-run'); // the run's start in a --trace
     requestAnimationFrame(tick);
 }
 
@@ -340,7 +383,7 @@ try {
             };
         }, SEED);
         page.on('pageerror', e => console.log(`[p${i}] error ${e.message}`));
-        await page.goto(`${base}/?name=P${i}`);
+        await page.goto(`${base}/?name=P${i}${QUERY ? '&' + QUERY : ''}`);
         await page.waitForFunction(() => window.game && window.game.ui && window.game.ui.online && window.game.ui.online.rooms, null, { timeout: 60000 });
         pages.push(page);
     }
@@ -350,6 +393,7 @@ try {
         return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'unknown';
     });
     console.log(`GPU: ${gpu}`);
+    if (TRACE) await browser.startTracing(pages[0], { categories: ['gpu.dawn', 'disabled-by-default-skia.gpu', 'devtools.timeline', 'gpu', 'gpu.angle', 'viz', 'cc', 'v8', 'disabled-by-default-gpu.service'] });
     if (MENU > 0) await new Promise(r => setTimeout(r, MENU * 1000));
     if (LATE > 0) {
         await pages[0].evaluate(recorder.toString().replace(/^function recorder\(\) \{/, 'window.__labStart = () => {'));
@@ -381,6 +425,27 @@ try {
             requestAnimationFrame(wait);
             document.getElementById('start-btn').click();
         });
+        if (XP_AT > 0) await pages[0].evaluate((s) => {
+            const at = () => {
+                if (!(window.__lab && performance.now() - window.__lab.t0 >= s * 1000)) return requestAnimationFrame(at);
+                // the player's own XP, so the HUD draws the bar as the build does
+                const p = window.game.player, xp = p.xp;
+                p.xp = Math.floor(p.xpToLevel * 0.3);
+                window.__lab.xpAt = true;
+                setTimeout(() => { p.xp = xp; }, 400);
+            };
+            requestAnimationFrame(at);
+        }, XP_AT);
+        if (LOWER > 0) await pages[0].evaluate((s) => {
+            const g = window.game;
+            const at = () => {
+                if (!(window.__lab && performance.now() - window.__lab.t0 >= s * 1000)) return requestAnimationFrame(at);
+                g.rendering.lowerQualityNow();
+                g.applyQualityNow();
+                window.__lab.lowered = true;
+            };
+            requestAnimationFrame(at);
+        }, LOWER);
     }
     const code = SOLO ? null : await pages[0].evaluate(async () => {
         const ui = window.game.ui.online;
@@ -402,6 +467,22 @@ try {
     if (!SOLO) await Promise.all(pages.map(p => p.evaluate(recorder.toString().replace(/^function recorder\(\) \{/, 'window.__labStart = () => {'))));
     if (!SOLO) await pages[0].evaluate(() => document.getElementById('online-start-btn').click());
     await new Promise(r => setTimeout(r, SECONDS * 1000));
+    if (TRACE) {
+        const events = JSON.parse((await browser.stopTracing()).toString()).traceEvents || [];
+        const mark = events.find(e => e.name === 'TimeStamp' && e.args && e.args.data && e.args.data.message === 'lab-run');
+        const zero = mark ? mark.ts : 0;
+        const made = events.filter(e => /CreateRenderPipeline/.test(e.name) && e.ph !== 'E').sort((a, b) => a.ts - b.ts);
+        console.log(`GPU pipelines built: ${made.length}${mark ? '' : ' (no run-start mark: times from the trace start)'}`);
+        // The longest work of any thread in the recorded run (a hitch with no script in it is one of these)
+        const threads = new Map(events.filter(e => e.name === 'thread_name').map(e => [`${e.pid}:${e.tid}`, e.args.name]));
+        const long = events.filter(e => e.ph === 'X' && e.dur > 40000 && e.ts > zero).sort((a, b) => b.dur - a.dur).slice(0, 25);
+        console.log('Longest work in the run (over 40 ms):');
+        for (const e of long.sort((a, b) => a.ts - b.ts)) console.log(`  ${((e.ts - zero) / 1e6).toFixed(2).padStart(7)} s  ${(e.dur / 1000).toFixed(0).padStart(4)} ms  ${threads.get(`${e.pid}:${e.tid}`) || e.tid}  ${e.cat} ${e.name} ${e.args && Object.keys(e.args).length ? JSON.stringify(e.args).slice(0, 140) : ''}`);
+        for (const e of made) {
+            const label = e.args ? (e.args.label || e.args.name || JSON.stringify(e.args).slice(0, 160)) : '';
+            console.log(`  ${((e.ts - zero) / 1e6).toFixed(2).padStart(7)} s  ${e.dur ? (e.dur / 1000).toFixed(1) + ' ms ' : ''}${e.name} ${label}`);
+        }
+    }
     if (cdp) printProfile((await cdp.send('Profiler.stop')).profile);
     if (SHOT) await pages[0].screenshot({ path: SHOT });
     for (let i = 0; i < pages.length; i++) {
@@ -437,6 +518,8 @@ try {
 
             if (x.dt >= BAR || x.notes.length) {
                 console.log(`  t=${(x.t / 1000).toFixed(2)}s  ${String(x.dt).padStart(6)} ms  enemies ${x.enemies}  ${x.notes.join('; ')}${x.dt >= BAR ? '  <== HITCH' : ''}`);
+                if (x.dt >= BAR) for (const l of (lab.loaf || []).filter(l => Math.abs(l.t + l.ms - x.t) < 60 || (l.t <= x.t && l.t + l.ms >= x.t - 60)))
+                    console.log(`      long frame at ${(l.t / 1000).toFixed(2)}s ${l.ms} ms (blocking ${l.blocking}, render ${l.render}, style/layout ${l.style}): scripts ${l.scripts.map(c => `${c.inv} ${c.fn || '?'}@${c.url}:${c.at} ${c.ms} ms${c.forced ? ` (forced layout ${c.forced})` : ''}`).join(' | ') || 'none'}`);
             }
         }
     }
