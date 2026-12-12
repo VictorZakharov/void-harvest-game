@@ -332,6 +332,13 @@
                             </div>
                         </button>
                         <h1>Void Harvest</h1>
+                        <button id="trophies-btn" class="btn hidden" type="button" title="Your trophies on Cassette">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"
+                                style="vertical-align: middle; margin-right: 6px;">
+                                <path fill-rule="evenodd" d="M6 3h12v2h3v2.5a4.5 4.5 0 0 1-3.9 4.46A5 5 0 0 1 13 14.9V18h3v3H8v-3h3v-3.1a5 5 0 0 1-4.1-2.94A4.5 4.5 0 0 1 3 7.5V5h3V3zM5 7v.5a2.5 2.5 0 0 0 1.2 2.13A5 5 0 0 1 6 8.2V7H5zm13 0v1.2c0 .5-.07.98-.2 1.43A2.5 2.5 0 0 0 19 7.5V7h-1z" />
+                            </svg>
+                            Trophies
+                        </button>
                         <button id="whats-new-btn" class="btn" type="button" title="What changed in the game lately">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"
                                 style="vertical-align: middle; margin-right: 6px;">
@@ -546,6 +553,23 @@
                     </div>
                 </div>
                 <span id="close-whats-new-x" class="modal-close-btn" aria-label="Close">&times;</span>
+            </div>
+
+            <!-- Trophies, the Cassette build only (js/ui/Trophies.js) -->
+            <div id="trophies-modal" class="modal hidden">
+                <div class="modal-content">
+                    <h2>Trophies</h2>
+                    <div id="trophies-summary" class="tr-summary"></div>
+                    <div id="trophies-list" class="tr-list"></div>
+                    <div class="guide-footer">
+                        <div id="trophies-signin" class="tr-signin hidden">
+                            <span>Sign in to keep your trophies</span>
+                            <button id="trophies-signin-btn" class="btn action-btn">Sign in</button>
+                        </div>
+                        <button id="close-trophies-btn" class="btn action-btn">Close</button>
+                    </div>
+                </div>
+                <span id="close-trophies-x" class="modal-close-btn" aria-label="Close">&times;</span>
             </div>
 
             <!-- Guide Modal -->

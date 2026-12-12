@@ -243,6 +243,13 @@ export class CassetteProgress {
         this.flush();
     }
 
+    /** The Trophies screen: what Cassette says the player holds, the ones kept to send, and whether signed in. */
+    async trophies() {
+        let list = [];
+        if (this.client) { try { list = await this.client.achievements.list() || []; } catch { list = []; } }
+        return { list, kept: this.pending().trophies, signedIn: !!(this.client && this.client.player) };
+    }
+
     async checkAllBiomes() {
         let list = [];
         try { list = await this.client.achievements.list() || []; } catch { list = []; }
