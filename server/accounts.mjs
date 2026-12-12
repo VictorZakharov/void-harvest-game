@@ -55,7 +55,7 @@ export function safeNext(value) {
     return typeof value === 'string' && /^\/(?![/\\])[\x21-\x7e]*$/.test(value) && value.length < 512 ? value : '/';
 }
 
-function openDatabase(file) {
+export function openDatabase(file) {
     const db = new DatabaseSync(file);
     db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;');
     db.exec(`
@@ -64,6 +64,23 @@ function openDatabase(file) {
         CREATE TABLE IF NOT EXISTS trophies (sub TEXT NOT NULL, id TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (sub, id));
         CREATE INDEX IF NOT EXISTS trophies_id ON trophies (id);`);
     return db;
+}
+
+/**
+ * Runs fn in one write transaction. IMMEDIATE takes the write lock at the start: in a deployment two servers share
+ * the database for a few seconds (Dokci's start-first), and a plain BEGIN that read before the other server wrote
+ * could not write at all (SQLITE_BUSY, which busy_timeout doesn't wait out); this one waits its turn instead.
+ */
+export function inTransaction(db, fn) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+        const result = fn();
+        db.exec('COMMIT');
+        return result;
+    } catch (e) {
+        db.exec('ROLLBACK');
+        throw e;
+    }
 }
 
 /**
@@ -149,16 +166,9 @@ export function createAccounts(settings, trophyIds, o = {}) {
     /** Keeps each declared trophy once, with the earlier day of the two: one transaction. */
     function merge(sub, incoming) {
         const added = [];
-        db.exec('BEGIN');
-        try {
-            mergeRows(sub, incoming, added);
-            db.exec('COMMIT');
-            // new holders, counted without a new query (only once they are written)
-            if (counted) for (const id of added) counted[id] = (counted[id] || 0) + 1;
-        } catch (e) {
-            db.exec('ROLLBACK');
-            throw e;
-        }
+        inTransaction(db, () => mergeRows(sub, incoming, added));
+        // new holders, counted without a new query (only once they are written)
+        if (counted) for (const id of added) counted[id] = (counted[id] || 0) + 1;
     }
 
     function mergeRows(sub, incoming, added) {

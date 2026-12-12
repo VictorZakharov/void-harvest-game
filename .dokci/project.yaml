@@ -34,6 +34,12 @@ spec:
           entryPoint: websecure
           certificateResolver: letsencrypt
           healthProbePath: /health
+          # A deployment starts the new server beside the old one and stops the old one once the new one is healthy
+          # (Dokci ADR 0152), so the site stays up. Both write vh-data's accounts.sqlite for those seconds, which
+          # SQLite's locks keep safe (WAL, busy_timeout, write transactions that lock first: server/accounts.mjs).
+          # Co-op rooms live in a server's memory: the old one's rooms still end when it stops (CASSETTE.md).
+          replace: startFirst
+          sharedVolumes: [vh-data]
       deploymentPolicy:
         requireManualApproval: false
       # Markdown-only pushes deploy nothing: production stays on its commit (Dokci ADR 0139, globs as GitHub's paths-ignore).

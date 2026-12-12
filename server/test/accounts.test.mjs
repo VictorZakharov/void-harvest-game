@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { startRelay } from '../relay.mjs';
-import { createAccounts, safeNext, hostAllowed } from '../accounts.mjs';
+import { createAccounts, safeNext, hostAllowed, openDatabase, inTransaction } from '../accounts.mjs';
 
 const DOKCI = 'https://dokci.test';
 const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
@@ -245,4 +245,29 @@ test('the way back stays on this site', () => {
     assert.equal(safeNext('/play?x=1'), '/play?x=1');
     assert.equal(safeNext('/игра'), '/', 'only what an HTTP header can carry');
     for (const bad of ['//evil.test', 'https://evil.test', '/\\evil.test', 'javascript:alert(1)', '', null]) assert.equal(safeNext(bad), '/', String(bad));
+});
+
+test('two servers on one database (a start-first deployment): a write that read first still writes', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vh-two-'));
+    const file = join(dir, 'accounts.sqlite');
+    const a = openDatabase(file), b = openDatabase(file);
+    b.exec('PRAGMA busy_timeout = 50'); // the other server, here unable to wait for a in one thread
+    const read = (db) => db.prepare('SELECT COUNT(*) AS n FROM trophies').get().n;
+    const add = (db, sub) => db.prepare("INSERT INTO trophies (sub, id, at) VALUES (?, 'wave-3', '2026-12-12')").run(sub);
+    try {
+        // canary: a plain BEGIN reads, the other server writes, and this one can no longer write
+        a.exec('BEGIN');
+        read(a);
+        add(b, 'other-1');
+        assert.throws(() => add(a, 'mine-1'), /locked|busy/i, 'canary: a deferred transaction loses its write');
+        a.exec('ROLLBACK');
+        // the server's own: the lock is taken first, so the other server waits its turn and this write lands
+        inTransaction(a, () => {
+            read(a);
+            assert.throws(() => add(b, 'other-2'), /locked|busy/i, 'the other server waits');
+            add(a, 'mine-2');
+        });
+        add(b, 'other-2'); // its turn
+        assert.equal(read(a), 3);
+    } finally { a.close(); b.close(); rmSync(dir, { recursive: true, force: true }); }
 });
