@@ -13,7 +13,7 @@ import PROGRESS from './progress.json';
 import { runResults, sectionName, reportedSection, waveEvents, BIOME_WINS, TANKY_SKILLS, MEDIC_REVIVES, GRANDMASTER_SKILLS, DEEP_FREEZE_TIME } from './results.js';
 import { META_UPGRADES } from '../skills.js';
 import { isAutomated } from '../automation.js';
-import { localTrophies } from './localTrophies.js';
+import { siteAccount } from './siteAccount.js';
 
 const PENDING_KEY = 'vh_cassette_pending';
 const BOARD_TITLES = Object.fromEntries(PROGRESS.leaderboards.map(b => [b.id, b.title]));
@@ -30,9 +30,14 @@ export class CassetteProgress {
         this.run = null;
         this.lastResult = null;
         this.onResult = null; // the game-over panel's refresh
-        // Where trophies go: Cassette's, or this browser's own
-        this.trophyStore = this.client ? this.client.achievements : localTrophies();
-        if (!this.client) { this.onUpgrades(); return; }
+        // Where trophies go: Cassette's, or this browser's own (and its account's, when signed in on the site)
+        if (!this.client) {
+            this.account = siteAccount();
+            this.trophyStore = this.account.store;
+            this.onUpgrades();
+            return;
+        }
+        this.trophyStore = this.client.achievements;
 
         if (typeof this.sdk.onBugReport === 'function') this.sdk.onBugReport(() => this.bugState());
         if (typeof this.client.on === 'function') {
@@ -251,8 +256,11 @@ export class CassetteProgress {
     async trophies() {
         let list = [];
         try { list = await this.trophyStore.list() || []; } catch { list = []; }
-        // Without Cassette there is no account to sign in to, and nothing waits to be sent
-        if (!this.client) return { list, kept: [], signedIn: true };
+        // Without Cassette: nothing waits to be sent; the site's own account, when its server has one
+        if (!this.client) {
+            const a = this.account.state;
+            return { list, kept: [], signedIn: !a.available || a.signedIn, account: { ...a } };
+        }
         return { list, kept: this.pending().trophies, signedIn: !!this.client.player };
     }
 
@@ -270,6 +278,7 @@ export class CassetteProgress {
 
     /** The Sign in button on the game-over panel: the sheet, then what was kept is sent. */
     async signIn() {
+        if (!this.client && this.account) return this.account.signIn();
         if (!this.client || typeof this.client.signIn !== 'function') return;
         const p = await this.client.signIn();
         if (!p) return;
@@ -285,6 +294,11 @@ export class CassetteProgress {
             r.signedIn = true;
             this.refresh();
         }
+    }
+
+    /** The site's account only (Cassette's sign-out is Cassette's own). */
+    async signOut() {
+        if (this.account) await this.account.signOut();
     }
 
     async unlock(id) {

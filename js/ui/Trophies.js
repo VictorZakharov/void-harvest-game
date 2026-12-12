@@ -34,7 +34,27 @@ export class Trophies {
         document.getElementById('close-trophies-btn')?.addEventListener('click', () => this.close());
         document.getElementById('close-trophies-x')?.addEventListener('click', () => this.close());
         document.getElementById('trophies-signin-btn')?.addEventListener('click', async () => {
-            await this.cassette.signIn();
+            const btn = document.getElementById('trophies-signin-btn');
+            btn.disabled = true; // one press at a time
+            if (this.cassette.account && !this.signedInHere) {
+                this.leavingPage = true; // off to Dokci's sign-in: the button stays pressed until the page goes
+                this.cassette.signIn();
+                return;
+            }
+            try {
+                if (this.signedInHere) await this.cassette.signOut();
+                else await this.cassette.signIn(); // Cassette's own, on this page
+            } finally { btn.disabled = false; }
+            if (this.isOpen()) this.load();
+        });
+        // Back from the site's sign-in: the screen opens again, with what went wrong if anything did
+        if (cassette.account && cassette.account.takeReturn()) this.open();
+        // signed in or out in another tab, or the server answered late: the open screen shows it
+        cassette.account?.onChange(() => { if (this.isOpen()) this.load(); });
+        // back from Dokci with the browser's Back (the page kept as it was): Sign in works again
+        window.addEventListener('pageshow', (e) => {
+            if (!e.persisted || !this.leavingPage) return;
+            this.leavingPage = false;
             if (this.isOpen()) this.load();
         });
         this.list?.addEventListener('scroll', () => this.markMore(), { passive: true });
@@ -71,7 +91,7 @@ export class Trophies {
         this.render(got);
     }
 
-    render({ list, kept, signedIn }) {
+    render({ list, kept, signedIn, account }) {
         const v = trophySections(PROGRESS.achievements, list, kept);
         this.players = v.players;
         const pct = v.total ? Math.round(v.earned / v.total * 100) : 0;
@@ -82,8 +102,33 @@ export class Trophies {
             + `<h3><span>${escapeHtml(s.title)}</span><span class="tr-tier-count">${s.earned} / ${s.items.length}</span></h3>`
             + (s.note ? `<p class="tr-tier-note">${escapeHtml(s.note)}</p>` : '')
             + s.items.map((i) => this.row(i)).join('') + '</section>').join('');
-        this.signin?.classList.toggle('hidden', !!signedIn);
+        this.renderAccount(signedIn, account);
         this.markMore();
+    }
+
+    /**
+     * The footer's account row. Cassette: Sign in while signed out. The site, when its server keeps accounts: Sign in
+     * (to keep trophies on every device), or who is signed in and Sign out.
+     */
+    renderAccount(signedIn, account) {
+        if (!this.signin) return;
+        const text = this.signin.querySelector('span');
+        const btn = this.signin.querySelector('button');
+        this.signedInHere = !!(account && account.available && account.signedIn);
+        let show = !signedIn, words = 'Sign in to keep your trophies', label = 'Sign in';
+        if (account && account.available) {
+            show = true;
+            if (account.signedIn) {
+                words = account.leaveError || (account.email ? `Signed in as ${account.email}` : 'Signed in with Google');
+                if (account.offline && !account.leaveError) words += ' (offline)';
+                label = 'Sign out';
+            } else words = account.error || 'Sign in with Google to keep trophies on every device';
+        }
+        this.signin.classList.toggle('hidden', !show);
+        this.signin.classList.toggle('tr-signed-in', this.signedInHere);
+        this.signin.classList.toggle('tr-error', !!(account && (this.signedInHere ? account.leaveError : account.error)));
+        if (text) { text.textContent = words; text.title = words; }
+        if (btn) { btn.textContent = label; btn.disabled = !!this.leavingPage; }
     }
 
     row(i) {

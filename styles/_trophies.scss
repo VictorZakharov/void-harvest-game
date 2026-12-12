@@ -282,6 +282,27 @@ $tr-max: 640px; // the panel
     font-family: v.$font-ui;
     font-size: 14px;
     color: rgba(v.$color-white, 0.65);
+    min-width: 0;
+
+    // who is signed in, or why sign-in failed: after the button, so the button never moves; one line, cut short
+    // rather than pushing Close away
+    span {
+        order: 2;
+        min-width: 0;
+        max-width: 400px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    &.tr-error span {
+        color: rgb(255, 160, 140);
+    }
+
+    .btn {
+        min-width: 112px; // Sign in and Sign out the same width: nothing shifts when it turns
+        flex: none;
+    }
 
     &.hidden {
         display: none;
@@ -305,8 +326,35 @@ $tr-max: 640px; // the panel
             gap: 10px;
         }
 
+        .guide-footer {
+            flex-wrap: wrap;
+            row-gap: 8px;
+
+            #close-trophies-btn {
+                flex: none;
+                margin-left: auto;
+            }
+        }
+
+        // the words on a row of their own, the footer's whole width, over the buttons
         .tr-signin {
-            margin-right: auto;
+            display: contents;
+
+            &.hidden {
+                display: none;
+            }
+
+            span {
+                order: -1;
+                flex: 1 0 100%;
+                max-width: none;
+                min-height: 16px; // a line, signed in or out: the list keeps its height
+                font-size: 12px;
+                line-height: 16px;
+                text-align: left;
+                white-space: normal; // two short lines rather than one cut short
+                overflow-wrap: anywhere; // a long address breaks rather than being cut
+            }
         }
     }
 
@@ -345,9 +393,6 @@ $tr-max: 640px; // the panel
         }
     }
 
-    .tr-signin span {
-        display: none; // the button says it
-    }
 }
 
 @media (max-height: 480px) {
@@ -393,17 +438,29 @@ $tr-max: 640px; // the panel
             }
         }
 
+        // the button in the title bar; the words in a thin line under the list
         .tr-signin {
-            position: absolute;
-            top: 5px;
-            right: 52px;
-            margin: 0;
+            display: contents;
 
-            span {
+            &.hidden {
                 display: none;
             }
 
+            span {
+                order: 10;
+                flex: none;
+                text-align: left;
+                max-width: none;
+                padding: 4px 28px 6px;
+                font-size: 11px;
+                line-height: 14px;
+            }
+
             .btn {
+                position: absolute;
+                top: 5px;
+                right: 52px;
+                min-width: 96px;
                 height: 26px;
                 min-height: 0;
                 padding: 0 14px;
