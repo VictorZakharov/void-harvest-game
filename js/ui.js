@@ -17,6 +17,7 @@ import { GpuTimer } from './ui/GpuTimer.js';
 import { GameoverWorldView } from './ui/GameoverWorldView.js';
 import { PartnerMarkers, sideOf, covers, cssColor } from './ui/PartnerMarkers.js';
 import { WhatsNew } from './ui/WhatsNew.js';
+import { Trophies } from './ui/Trophies.js';
 
 /** Moves a box along one line (vertical when `vertical`), both ways, to the nearest place clear of `rects`. */
 function slideAlong(x, y, hw, hh, lane, vertical, rects, pad = 8) {
@@ -418,6 +419,10 @@ export class UIManager {
       onOpen: () => this.dom.hide(this.dom.startScreen),
       onClose: () => { if (this.game.state === 'start') this.dom.show(this.dom.startScreen); }
     });
+    this.trophies = new Trophies({ // attached to Cassette by js/game.js once that exists
+      onOpen: () => this.dom.hide(this.dom.startScreen),
+      onClose: () => { if (this.game.state === 'start') this.dom.show(this.dom.startScreen); }
+    });
 
     this.dom.closeGuideBtn.onclick = () => {
       this.dom.hide(this.dom.guideModal);
@@ -648,9 +653,13 @@ export class UIManager {
           return;
         }
 
-        // 4b. What's new
+        // 4b. What's new, Trophies
         if (this.whatsNew && this.whatsNew.isOpen()) {
           this.whatsNew.close();
+          return;
+        }
+        if (this.trophies && this.trophies.isOpen()) {
+          this.trophies.close();
           return;
         }
 
@@ -1102,6 +1111,7 @@ export class UIManager {
       'reset-confirm-modal', // Topmost
       'guide-modal',
       'whats-new-modal',
+      'trophies-modal',
       'meta-modal',
       'gameover-modal',
       'pause-modal',
@@ -1111,7 +1121,7 @@ export class UIManager {
     ];
     // Listed so the modal under them holds still, but never tilted:
     // they are for reading and comparing.
-    const still = new Set(['guide-modal', 'whats-new-modal', 'meta-modal']);
+    const still = new Set(['guide-modal', 'whats-new-modal', 'trophies-modal', 'meta-modal']);
 
     // Cache elements
     const modals = {};

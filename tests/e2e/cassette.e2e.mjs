@@ -29,7 +29,8 @@ test('a solo run names its sections, tracks its start, earns trophies mid-run wi
         await page.evaluate(() => window.game.cassette.tick());
         assert.equal((await calls(page, 'track')).filter(c => /^wave_/.test(c[1])).length, 9, 'told once');
         const unlocks = (await calls(page, 'unlock')).map(c => c[1]);
-        assert.deepEqual(unlocks.sort(), ['untouchable', 'wave-10'], 'wave 10 with no hit taken');
+        for (const id of ['wave-3', 'untouchable', 'ghost', 'wave-10']) assert.ok(unlocks.includes(id), `${id} in ${unlocks}`);
+        assert.equal(new Set(unlocks).size, unlocks.length, 'each once');
         await page.waitForSelector('#trophy-toast.show', { timeout: 5000 });
         assert.match(await page.textContent('#trophy-toast'), /Holding the Line|Untouchable/);
         // The bug key's report carries the run
@@ -137,10 +138,103 @@ test('a win earns the biome and survivor trophies', { timeout: 180000 }, async (
         const biome = await page.evaluate(() => window.game.currentBiome.id);
         const want = { neutral: 'win-plains', snow: 'win-tundra', desert: 'win-wasteland' }[biome];
         const unlocks = (await calls(page, 'unlock')).map(c => c[1]);
-        for (const id of ['survivor', want, 'kills-500', 'wave-25']) assert.ok(unlocks.includes(id), `${id} in ${unlocks}`);
+        for (const id of ['survivor', want, 'kills-500', 'kills-800', 'wave-25']) assert.ok(unlocks.includes(id), `${id} in ${unlocks}`);
         assert.ok(!unlocks.includes('coop-win'));
         const survival = (await calls(page, 'submit')).find(c => c[1] === 'survival');
         assert.equal(survival[2], 600000);
+    } finally { await ctx.close(); }
+});
+
+test('the in-run and menu trophies: each earned by its own deed, once', { timeout: 180000 }, async () => {
+    const { ctx, page, errors } = await open();
+    try {
+        // Upgrades bought (any, then all): Soul Trader, Fully Awakened
+        await page.evaluate(async () => { window.game.cassette.onUpgrades(); await new Promise(r => setTimeout(r, 50)); });
+        let unlocks = (await calls(page, 'unlock')).map(c => c[1]);
+        assert.ok(!unlocks.includes('first-upgrade'), 'nothing bought yet');
+        await page.evaluate(async () => {
+            const ups = window.game.metaProgress.upgrades;
+            for (const id of ['start_damage', 'start_health', 'start_speed', 'xp_gain']) ups[id] = 9;
+            window.game.cassette.onUpgrades();
+            await new Promise(r => setTimeout(r, 50));
+        });
+        unlocks = (await calls(page, 'unlock')).map(c => c[1]);
+        for (const id of ['first-upgrade', 'max-upgrades']) assert.ok(unlocks.includes(id), `${id} in ${unlocks}`);
+        await page.evaluate(() => { window.game.metaProgress.upgrades = {}; });
+
+        await playRun(page, { wave: 4, end: null });
+        const before = (await calls(page, 'unlock')).length;
+        await page.evaluate(async () => {
+            const g = window.game, p = g.player, c = g.cassette;
+            const step = async () => { c.tick(); await new Promise(r => setTimeout(r, 30)); };
+            // Close Call: under 10% health, then the next wave
+            p.health = p.maxHealth * 0.05; await step();
+            g.wave = 5; await step();
+            // Deep Freeze: frozen in place (four 25% ice slows) for 1.5 s is not enough; for 2 s, then alive at the
+            // next wave, is (not before that wave)
+            p.health = p.maxHealth;
+            const ice = () => Array.from({ length: 4 }, () => ({ amount: 0.25, timer: 999 }));
+            const hold = async (secs) => {
+                p.slowEffects = ice(); await step();
+                g.gameTime += secs * 60; await step();
+                p.slowEffects = []; await step();
+            };
+            const freezes = () => window.__fake.calls.filter(c => c[0] === 'unlock' && c[1] === 'deep-freeze').length;
+            await hold(1.5);
+            g.wave++; await step();
+            window.__shortFreeze = freezes();
+            await hold(2);
+            window.__beforeWave = freezes();
+            g.wave++; await step();
+            // Growing Stronger: level 10
+            p.level = 10; await step();
+            // Weathered: a storm comes and goes
+            g.weather.weatherState = 'active'; await step();
+            g.weather.weatherState = 'none'; await step();
+            // Grandmaster: three skills to the top; Field Medic: five revives
+            for (const id of ['damage', 'firerate', 'speed']) {
+                const s = { id, maxLevel: 5 };
+                c.onSkillPicked(s, 5);
+            }
+            for (let i = 0; i < 5; i++) c.onRevive();
+            await new Promise(r => setTimeout(r, 100));
+        });
+        unlocks = (await calls(page, 'unlock')).slice(before).map(c => c[1]);
+        for (const id of ['close-call', 'deep-freeze', 'level-10', 'weathered', 'grandmaster', 'field-medic'])
+            assert.ok(unlocks.includes(id), `${id} in ${unlocks}`);
+        for (const id of ['grandmaster', 'field-medic', 'close-call'])
+            assert.equal(unlocks.filter(u => u === id).length, 1, `${id} once`);
+        assert.ok(!unlocks.includes('ghost'), 'not at wave 10');
+        assert.equal(await page.evaluate(() => window.__shortFreeze), 0, 'canary: 1.5 s frozen earns no Deep Freeze');
+        assert.equal(await page.evaluate(() => window.__beforeWave), 0, 'not until the next wave');
+
+        // Void Conqueror: a win in the last biome while the other two are held
+        await page.evaluate(() => { window.__fake.unlocked['win-plains'] = window.__fake.unlocked['win-tundra'] = window.__fake.unlocked['win-wasteland'] = true; });
+        await page.evaluate(() => window.game.sessionManager.win());
+        await page.waitForFunction(() => window.game.cassette.lastResult && !window.game.cassette.lastResult.loading, null, { timeout: 15000 });
+        unlocks = (await calls(page, 'unlock')).map(c => c[1]);
+        assert.ok(unlocks.includes('all-biomes'), unlocks.join());
+        // No tanky skill picked and nothing bought: the hidden niche wins too
+        for (const id of ['glass-cannon', 'self-made']) assert.ok(unlocks.includes(id), `${id} in ${unlocks}`);
+        assert.deepEqual(errors, []);
+    } finally { await ctx.close(); }
+});
+
+test('Deep Freeze: frozen 2 s in the last wave, then a win, counts', { timeout: 180000 }, async () => {
+    const { ctx, page, errors } = await open();
+    try {
+        await playRun(page, { wave: 40, kills: 600, seconds: 590, end: null });
+        await page.evaluate(async () => {
+            const g = window.game, p = g.player, c = g.cassette;
+            const step = async () => { c.tick(); await new Promise(r => setTimeout(r, 30)); };
+            p.slowEffects = Array.from({ length: 4 }, () => ({ amount: 0.25, timer: 999 })); await step();
+            g.gameTime += 2 * 60; await step();
+        });
+        assert.ok(!(await calls(page, 'unlock')).some(c => c[1] === 'deep-freeze'), 'not before the win');
+        await page.evaluate(() => window.game.sessionManager.win());
+        await page.waitForFunction(() => window.game.cassette.lastResult && !window.game.cassette.lastResult.loading, null, { timeout: 15000 });
+        assert.ok((await calls(page, 'unlock')).some(c => c[1] === 'deep-freeze'));
+        assert.deepEqual(errors, []);
     } finally { await ctx.close(); }
 });
 

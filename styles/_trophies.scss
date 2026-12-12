@@ -1,0 +1,429 @@
+// ============================================
+// TROPHIES - the start screen's list of Cassette trophies (js/ui/Trophies.js), in What's new's frame: tiers from easy
+// to hard, then the hidden ones. Earned ones in the trophy card's gold (#trophy-toast), the rest quiet; one colour a
+// kind of element.
+// ============================================
+
+@use 'variables' as v;
+@use 'hud-theme' as hud;
+
+$tr-gold: rgb(255, 214, 140); // an earned trophy's cup, and the bar's fill: the in-run trophy card's gold (#trophy-toast)
+$tr-panel: rgb(7, 13, 20); // the panel's own dark behind the list (measured), behind a pinned tier heading
+$tr-max: 640px; // the panel
+
+#trophies-modal .modal-content {
+    max-width: $tr-max;
+    width: 94%;
+    max-height: 86vh;
+    max-height: 86dvh;
+    padding: 28px 0 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+    @include hud.modal-chrome;
+    animation: hud-modal-rise 0.3s ease-out;
+
+    >h2 {
+        @include hud.modal-title(26px);
+        letter-spacing: 6px;
+        margin-bottom: 14px;
+    }
+
+    .guide-footer {
+        align-items: center;
+        gap: 16px;
+        padding: 12px 32px; // in line with the list
+    }
+}
+
+// How many of all: words, then a thin bar
+.tr-summary {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 0 32px 16px;
+    border-bottom: 1px solid rgba(v.$color-primary, 0.14); // here, not on the list: the list's fades would take it
+    font-family: v.$font-ui;
+
+    .tr-count {
+        flex: none;
+        min-width: 120px;
+        font-size: 14px;
+        font-weight: 600;
+        letter-spacing: 2px;
+        text-transform: uppercase;
+        color: rgba(v.$color-white, 0.6);
+
+        b {
+            color: $tr-gold;
+            font-size: 16px;
+        }
+    }
+
+    .tr-bar {
+        flex: 1;
+        height: 4px;
+        border-radius: 2px;
+        background: rgba(v.$color-white, 0.08);
+        overflow: hidden;
+
+        span {
+            display: block;
+            height: 100%;
+            background: $tr-gold;
+            transition: width 0.5s ease-out;
+        }
+    }
+}
+
+// more below: the foot fades over most of a row, so a cue shows wherever the rows happen to end; scrolled: the top too
+#trophies-modal .tr-list {
+    &.more {
+        mask-image: linear-gradient(black calc(100% - 72px), transparent);
+    }
+
+
+}
+
+.tr-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0 32px 14px;
+    text-align: left;
+    font-family: v.$font-ui;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(v.$color-primary, 0.45) transparent;
+
+    &::-webkit-scrollbar {
+        width: 6px;
+    }
+
+    &::-webkit-scrollbar-thumb {
+        background: rgba(v.$color-primary, 0.45);
+        border-radius: 3px;
+    }
+}
+
+.tr-tier {
+
+    // pinned while its rows scroll under it: the player always knows the tier
+    h3 {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        background: $tr-panel;
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        margin: 0 -32px 4px; // the list's full width, so no box edge shows
+        padding: 14px 32px 6px;
+        background-clip: padding-box;
+        box-shadow: inset 0 -1px 0 rgba(v.$color-white, 0.06);
+        border-bottom: 0;
+        font-family: v.$font-ui;
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 2.5px;
+        text-transform: uppercase;
+        color: rgba(v.$color-primary, 0.85);
+    }
+
+    .tr-tier-note {
+        margin: 2px 0 4px;
+        font-size: 13px;
+        font-style: italic;
+        color: rgba(v.$color-white, 0.45);
+    }
+
+    .tr-tier-count {
+        font-size: 12px;
+        letter-spacing: 1px;
+        color: rgba(v.$color-white, 0.45);
+    }
+}
+
+.tr-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 9px 10px;
+    margin: 0 -10px;
+
+    .tr-icon {
+        flex: none;
+        width: 32px;
+        height: 32px;
+        display: grid;
+        place-items: center;
+        border-radius: 50%;
+        border: 1px solid rgba(v.$color-white, 0.16);
+        color: rgba(v.$color-white, 0.45); // dim, yet legible (3:1 on the panel)
+
+        svg {
+            width: 18px;
+            height: 18px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 1.8;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+    }
+
+    .tr-text {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+    }
+
+    .tr-title {
+        font-size: 16px;
+        font-weight: 600;
+        color: rgba(v.$color-white, 0.72);
+    }
+
+    .tr-desc {
+        font-size: 14px;
+        line-height: 1.35;
+        color: rgba(v.$color-white, 0.48);
+    }
+
+    .tr-side {
+        flex: none;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 1px;
+        white-space: nowrap;
+        font-size: 12px;
+        color: rgba(v.$color-white, 0.5); // "N have it": one size and shade on every row
+
+        :first-child:not(:last-child) {
+            font-size: 13px; // an earned row's day, over its count
+        }
+    }
+
+    &.earned {
+        box-shadow: inset 2px 0 0 rgba($tr-gold, 0.75); // a thin gold edge marks what is held
+
+        .tr-icon {
+            border-color: $tr-gold;
+            background: rgba($tr-gold, 0.16);
+            color: $tr-gold;
+        }
+
+        .tr-title {
+            color: v.$color-white;
+        }
+
+        .tr-desc {
+            color: rgba(v.$color-white, 0.62);
+        }
+
+        .tr-side :first-child:not(:last-child),
+        .tr-side :only-child {
+            color: $tr-gold;
+        }
+    }
+
+    &.secret {
+        .tr-icon {
+            border-style: dashed;
+        }
+
+        .tr-title,
+        .tr-desc {
+            color: rgba(v.$color-white, 0.45);
+        }
+
+        .tr-desc {
+            font-style: italic;
+        }
+    }
+
+    // while Cassette answers: rows shaped like the real ones
+    &.tr-skeleton {
+        .tr-icon {
+            border-color: rgba(v.$color-white, 0.08);
+        }
+
+        .tr-text span {
+            display: block;
+            height: 12px;
+            width: 55%;
+            margin: 3px 0;
+            border-radius: 3px;
+            background: rgba(v.$color-white, 0.07);
+
+            &+span {
+                width: 80%;
+                height: 10px;
+            }
+        }
+    }
+}
+
+.tr-summary .tr-wait {
+    background: rgba(v.$color-white, 0.07);
+    border-radius: 3px;
+}
+
+.tr-signin {
+    margin-right: auto;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-family: v.$font-ui;
+    font-size: 14px;
+    color: rgba(v.$color-white, 0.65);
+
+    &.hidden {
+        display: none;
+    }
+}
+
+@media (max-width: 560px) {
+    #trophies-modal .modal-content {
+        max-height: 94vh;
+        max-height: 94dvh;
+        padding-top: 16px;
+
+        >h2 {
+            font-size: 20px;
+            letter-spacing: 4px;
+            margin-bottom: 12px;
+        }
+
+        .guide-footer {
+            padding: 10px 16px;
+            gap: 10px;
+        }
+
+        .tr-signin {
+            margin-right: auto;
+        }
+    }
+
+    #close-trophies-x {
+        display: none;
+    }
+
+    .tr-summary {
+        padding: 0 16px 12px;
+    }
+
+    .tr-list {
+        padding: 0 16px 10px;
+    }
+
+    .tr-tier h3 {
+        margin: 0 -16px 4px;
+        padding: 12px 16px 6px;
+    }
+
+    .tr-row {
+        gap: 12px;
+        align-items: flex-start;
+
+        .tr-title {
+            font-size: 15px;
+        }
+
+        .tr-desc {
+            font-size: 13px;
+        }
+
+        .tr-side {
+            font-size: 12px;
+            padding-top: 2px;
+        }
+    }
+
+    .tr-signin span {
+        display: none; // the button says it
+    }
+}
+
+@media (max-height: 480px) {
+    #trophies-modal .modal-content {
+        max-height: 94vh;
+        max-height: 94dvh;
+        padding-top: 8px;
+
+        >h2 {
+            font-size: 16px;
+            letter-spacing: 4px;
+            margin-bottom: 6px;
+        }
+
+        // the title bar holds it all: the count on its left, Sign in left of the X; the list takes the rest
+        .guide-footer {
+            display: contents;
+
+            #close-trophies-btn {
+                display: none;
+            }
+        }
+
+        .tr-summary {
+            position: absolute;
+            top: 8px;
+            left: 20px;
+            height: 22px;
+            padding: 0;
+            gap: 10px;
+
+            .tr-count {
+                min-width: 0;
+                font-size: 12px;
+
+                b {
+                    font-size: 13px;
+                }
+            }
+
+            .tr-bar {
+                display: none; // the words fit beside the title; the bar would reach under it
+            }
+        }
+
+        .tr-signin {
+            position: absolute;
+            top: 5px;
+            right: 52px;
+            margin: 0;
+
+            span {
+                display: none;
+            }
+
+            .btn {
+                height: 26px;
+                min-height: 0;
+                padding: 0 14px;
+                font-size: 12px;
+                line-height: 24px;
+            }
+        }
+    }
+
+    #trophies-modal #close-trophies-x {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        zoom: 1;
+        top: calc(3dvh + 5px);
+        right: calc((100% - min(94%, #{$tr-max})) / 2 + 4px);
+        width: 36px;
+        height: 30px;
+        font-size: 24px;
+    }
+
+    .tr-row {
+        padding: 6px 0;
+    }
+}

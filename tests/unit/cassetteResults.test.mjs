@@ -25,14 +25,14 @@ test('the bounds match the declared boards', () => {
 test('a solo death posts kills and time, and earns the wave trophies it reached', () => {
     const r = run({ wave: 12, kills: 340, gameTime: 165 * 60 });
     assert.deepEqual(r.scores, { 'kills-solo': 340, survival: 165000 });
-    assert.deepEqual(r.trophies, ['wave-10']);
+    assert.deepEqual(r.trophies, ['wave-3', 'kills-100', 'wave-10']);
     assert.equal(r.meta, 'Plains · wave 12');
 });
 
 test('a co-op win posts to the co-op board and earns its biome and co-op trophies', () => {
     const r = run({ victory: true, wave: 41, kills: 880, gameTime: 600 * 60, biomeId: 'snow', biomeName: 'Tundra', coop: true });
     assert.deepEqual(r.scores, { 'kills-coop': 880, survival: 600000 });
-    assert.deepEqual(r.trophies, ['wave-10', 'wave-25', 'kills-500', 'survivor', 'win-tundra', 'coop-win']);
+    assert.deepEqual(r.trophies, ['wave-3', 'kills-100', 'wave-10', 'wave-25', 'kills-500', 'kills-800', 'survivor', 'win-tundra', 'coop-win']);
     assert.equal(r.meta, 'Tundra · survived');
 });
 
@@ -42,7 +42,34 @@ test('every trophy a run can earn is declared', () => {
             assert.ok(trophyIds.has(id), id);
         }
     }
-    for (const id of ['untouchable', 'mastery', 'lifeline']) assert.ok(trophyIds.has(id), id);
+    const all = run({ victory: true, wave: 41, kills: 900, coop: true, online: true, players: 4, tanky: false, upgraded: false });
+    for (const id of all.trophies) assert.ok(trophyIds.has(id), id);
+    // earned in the run or at the menu (js/cassette/CassetteProgress.js)
+    for (const id of ['untouchable', 'ghost', 'mastery', 'grandmaster', 'lifeline', 'field-medic', 'level-10', 'close-call',
+        'weathered', 'deep-freeze', 'first-upgrade', 'max-upgrades', 'all-biomes']) assert.ok(trophyIds.has(id), id);
+});
+
+// Cassette's rule: lowercase letters, digits, - and _, up to 32 characters, starting with a letter or digit
+const badIds = (list) => list.filter(a => !/^[a-z0-9][a-z0-9_-]{0,31}$/.test(a.id) || !a.title || !a.description).map(a => a.id);
+
+test('every trophy has a valid id, a title and a description, each once', () => {
+    assert.deepEqual(badIds(PROGRESS.achievements), []);
+    assert.equal(trophyIds.size, PROGRESS.achievements.length, 'no id twice');
+});
+
+test('canary: the trophy check refuses a bad id or a missing description', () => {
+    assert.deepEqual(badIds([{ id: 'Wave.10', title: 'x', description: 'x' }, { id: 'ok', title: 'x' }]), ['Wave.10', 'ok']);
+});
+
+test('the niche wins: four players online, no tanky skills, no upgrades', () => {
+    const win = { victory: true, wave: 41, kills: 600 };
+    assert.ok(run({ ...win, coop: true, online: true, players: 4 }).trophies.includes('full-squad'));
+    assert.ok(!run({ ...win, coop: true, online: true, players: 3 }).trophies.includes('full-squad'));
+    assert.ok(!run({ ...win, coop: true, players: 4 }).trophies.includes('full-squad'), 'local 2P is not online');
+    assert.ok(run({ ...win, tanky: false }).trophies.includes('glass-cannon'));
+    assert.ok(!run({ ...win }).trophies.includes('glass-cannon'), 'unknown counts as tanky');
+    assert.ok(run({ ...win, upgraded: false }).trophies.includes('self-made'));
+    assert.ok(!run({ wave: 20, upgraded: false, tanky: false }).trophies.some(id => id === 'self-made' || id === 'glass-cannon'), 'a death earns neither');
 });
 
 test('scores stay within the declared bounds', () => {

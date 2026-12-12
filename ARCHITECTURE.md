@@ -35,6 +35,7 @@ js/
 ├── cassette/
 │   ├── CassetteProgress.js        - Cassette's leaderboards, achievements, analytics events, frame-rate sections, bug-report state
 │   ├── progress.json              - The boards and trophies (also copied into cassette.json by webpack.config.js)
+│   ├── trophies.js                - The Trophies screen's tiers and rows from the declared trophies and what is held; unit-tested
 │   └── results.js                 - What a run earned on the boards and trophies, from its end state; unit-tested
 ├── net/                       - Online co-op (Cassette and production builds; see CASSETTE.md)
 │   ├── rooms.js                   - Picks the rooms service: Cassette, RelayRooms (online), LocalRooms (dev) or none
@@ -79,6 +80,8 @@ js/
 │   ├── UISkillDetail.js     - Logic for skill bonus/scaling calculations
 │   ├── UIStatItem.js        - Component for interactive stat rows/tooltips
 │   ├── WhatsNew.js          - The start screen's What's new: its button's count of unseen lines, and the list by day
+│   ├── Trophies.js          - The start screen's Trophies (Cassette build only): every trophy by tier, held, kept or how rare
+│   ├── trophyIcons.js       - Each trophy's own line icon (a unit test checks one each, none shared)
 │   ├── UIUtils.js           - Shared UI formatting and helper functions
 │   ├── UI3DRenderer.js      - 3D rendering context for UI elements (cards)
 │   ├── HealthBarSystem.js   - Enemy health bars as two instanced pools (rounded back + lit coloured fill), billboarded

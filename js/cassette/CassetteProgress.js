@@ -9,7 +9,8 @@
 
 /* global __CASSETTE__ */
 import PROGRESS from './progress.json';
-import { runResults, sectionName, reportedSection, waveEvents } from './results.js';
+import { runResults, sectionName, reportedSection, waveEvents, BIOME_WINS, TANKY_SKILLS, MEDIC_REVIVES, GRANDMASTER_SKILLS, DEEP_FREEZE_TIME } from './results.js';
+import { META_UPGRADES } from '../skills.js';
 import { isAutomated } from '../automation.js';
 
 const PENDING_KEY = 'vh_cassette_pending';
@@ -37,6 +38,7 @@ export class CassetteProgress {
         window.addEventListener('pagehide', () => this.onRunQuit('closed'));
         // The game loop starts with the first run: until then, the menu
         this.setSection('menu');
+        this.onUpgrades(); // upgrades bought before these trophies existed
         this.flush();
     }
 
@@ -84,8 +86,52 @@ export class CassetteProgress {
             run.untouchableDone = true;
             if (!this.localPlayers().some(p => p.wasHurt)) this.unlock('untouchable');
         }
-        if (g.wave >= 10 && !run.wave10) { run.wave10 = true; this.unlock('wave-10'); }
-        if (g.wave >= 25 && !run.wave25) { run.wave25 = true; this.unlock('wave-25'); }
+        if (g.wave >= 10 && !run.ghostDone) {
+            run.ghostDone = true;
+            if (!this.localPlayers().some(p => p.wasHurt)) this.unlock('ghost');
+        }
+        this.once(g.wave >= 3, 'wave-3');
+        this.once(g.wave >= 10, 'wave-10');
+        this.once(g.wave >= 25, 'wave-25');
+        const me = this.localPlayers().filter(p => !p.isDowned && p.health > 0);
+        this.once(me.some(p => p.level >= 10), 'level-10');
+        // Deep Freeze: held still by ice (its slows adding up to 100%) for 2 seconds, then alive at the next
+        // wave (or a win, in onRunEnd)
+        const frozen = me.some(p => (p.slowEffects || []).reduce((s, e) => s + e.amount, 0) + (p.netSlow || 0) >= 1);
+        if (!frozen) run.frozenSince = undefined;
+        else if (run.frozenSince === undefined) run.frozenSince = g.gameTime;
+        else if (g.gameTime - run.frozenSince >= DEEP_FREEZE_TIME && run.deepFreezeWave === undefined) run.deepFreezeWave = g.wave;
+        this.once(run.deepFreezeWave !== undefined && g.wave > run.deepFreezeWave && me.length > 0, 'deep-freeze');
+        // Close Call: under 10% health, then alive at the next wave
+        if (run.closeCallWave === undefined && me.some(p => p.health < p.maxHealth * 0.1)) run.closeCallWave = g.wave;
+        this.once(run.closeCallWave !== undefined && g.wave > run.closeCallWave && me.length > 0, 'close-call');
+        // Weathered: a storm came and went with a player of this browser still up
+        const storm = !!(g.weather && g.weather.weatherState === 'active');
+        if (storm) run.inStorm = true;
+        else if (run.inStorm) { run.inStorm = false; this.once(me.length > 0, 'weathered'); }
+    }
+
+    /** Unlocks a trophy once a run, when its condition holds. */
+    once(cond, id) {
+        if (!cond || this.run.got.has(id)) return;
+        this.run.got.add(id);
+        this.unlock(id);
+    }
+
+    /** At load and after each purchase: the souls upgrades' trophies. */
+    onUpgrades() {
+        if (!this.client) return;
+        const ups = (this.game.metaProgress && this.game.metaProgress.upgrades) || {};
+        if (META_UPGRADES.some(u => (ups[u.id] || 0) > 0)) this.unlockOnce('first-upgrade');
+        if (META_UPGRADES.every(u => (ups[u.id] || 0) >= u.maxLevel)) this.unlockOnce('max-upgrades');
+    }
+
+    /** Unlocks once a visit (no repeat calls on each purchase). */
+    unlockOnce(id) {
+        this.sent = this.sent || new Set();
+        if (this.sent.has(id)) return;
+        this.sent.add(id);
+        this.unlock(id);
     }
 
     /** The players this browser plays: both in local 2P, one online. */
@@ -103,7 +149,12 @@ export class CassetteProgress {
         // A run still on was left some way not named above: it still says how far it got
         if (this.run) this.onRunQuit('other');
         const mode = g.net ? 'online' : (g.isMultiplayer ? 'local-coop' : 'solo');
-        this.run = { ranked: !custom && !training, coop, mode, wave: g.wave || 1, earned: new Set() };
+        const ups = (g.metaProgress && g.metaProgress.upgrades) || {};
+        this.run = {
+            ranked: !custom && !training, coop, mode, wave: g.wave || 1, earned: new Set(), got: new Set(),
+            revives: 0, mastered: new Set(), tanky: false,
+            upgraded: META_UPGRADES.some(u => (ups[u.id] || 0) > 0),
+        };
         this.lastResult = null;
         this.track('run_start', {
             biome: g.currentBiome ? g.currentBiome.id : 'unknown',
@@ -115,7 +166,14 @@ export class CassetteProgress {
         if (!this.client) return;
         this.track('skill_pick', { skill: skill.id, level });
         // A one-level skill (Extra Choice) is no feat: mastery is a full ladder climbed
-        if (this.run && this.run.ranked && skill.maxLevel > 1 && level >= skill.maxLevel) this.unlock('mastery');
+        const run = this.run;
+        if (!run || !run.ranked) return;
+        if (TANKY_SKILLS.includes(skill.id)) run.tanky = true;
+        if (skill.maxLevel > 1 && level >= skill.maxLevel) {
+            this.unlock('mastery');
+            run.mastered.add(skill.id);
+            this.once(run.mastered.size >= GRANDMASTER_SKILLS, 'grandmaster');
+        }
     }
 
     /**
@@ -130,7 +188,11 @@ export class CassetteProgress {
 
     /** A downed partner was brought back by a player of this browser. */
     onRevive() {
-        if (this.run && this.run.ranked) this.unlock('lifeline');
+        const run = this.run;
+        if (!run || !run.ranked) return;
+        this.unlock('lifeline');
+        run.revives++;
+        this.once(run.revives >= MEDIC_REVIVES, 'field-medic');
     }
 
     /** GameSessionManager.gameOver()/win(): posts the scores and trophies, then refreshes the panel. */
@@ -139,10 +201,17 @@ export class CassetteProgress {
         const g = this.game;
         if (g.ui && typeof g.ui.hideTrophyToast === 'function') g.ui.hideTrophyToast();
         const run = this.run || { coop: !!(g.net || g.isMultiplayer), earned: new Set() };
+        // Deep Freeze held to the end: a win counts as living past it
+        if (victory && run.ranked && run.deepFreezeWave !== undefined && run.got && !run.got.has('deep-freeze')) {
+            run.got.add('deep-freeze');
+            await this.unlock('deep-freeze');
+        }
         const res = runResults({
             victory, wave: g.wave, kills: g.kills, gameTime: g.gameTime,
             biomeId: g.currentBiome && g.currentBiome.id, biomeName: g.currentBiome && g.currentBiome.name,
             coop: run.coop, custom: !!g.isCustomGame, training: !!g.trainingMode,
+            players: g.players ? g.players.length : 1, online: !!g.net,
+            tanky: !!run.tanky, upgraded: run.upgraded !== false,
         });
         this.track('run_end', {
             ...this.runProps(), victory,
@@ -161,6 +230,8 @@ export class CassetteProgress {
         this.refresh();
 
         for (const id of res.trophies) await this.unlock(id);
+        // Void Conqueror: this win's biome joins the other two already held
+        if (victory && BIOME_WINS[res.biomeId]) await this.checkAllBiomes();
         for (const [id, score] of Object.entries(res.scores)) {
             const got = await this.submit(id, score, res.meta);
             if (id === board && got) { result.best = got.best; result.rank = got.rank; }
@@ -170,6 +241,21 @@ export class CassetteProgress {
         result.loading = false;
         this.refresh();
         this.flush();
+    }
+
+    /** The Trophies screen: what Cassette says the player holds, the ones kept to send, and whether signed in. */
+    async trophies() {
+        let list = [];
+        if (this.client) { try { list = await this.client.achievements.list() || []; } catch { list = []; } }
+        return { list, kept: this.pending().trophies, signedIn: !!(this.client && this.client.player) };
+    }
+
+    async checkAllBiomes() {
+        let list = [];
+        try { list = await this.client.achievements.list() || []; } catch { list = []; }
+        const held = new Set(list.filter(a => a.unlockedAt).map(a => a.id));
+        const kept = this.pending().trophies;
+        if (Object.values(BIOME_WINS).every(id => held.has(id) || kept.includes(id))) await this.unlock('all-biomes');
     }
 
     refresh() {
