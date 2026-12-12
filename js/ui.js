@@ -16,6 +16,7 @@ import { FpsCounter } from './ui/FpsCounter.js';
 import { GpuTimer } from './ui/GpuTimer.js';
 import { GameoverWorldView } from './ui/GameoverWorldView.js';
 import { PartnerMarkers, sideOf, covers, cssColor } from './ui/PartnerMarkers.js';
+import { WhatsNew } from './ui/WhatsNew.js';
 
 /** Moves a box along one line (vertical when `vertical`), both ways, to the nearest place clear of `rects`. */
 function slideAlong(x, y, hw, hh, lane, vertical, rects, pad = 8) {
@@ -413,6 +414,11 @@ export class UIManager {
       this.showGuide();
     };
 
+    this.whatsNew = new WhatsNew({
+      onOpen: () => this.dom.hide(this.dom.startScreen),
+      onClose: () => { if (this.game.state === 'start') this.dom.show(this.dom.startScreen); }
+    });
+
     this.dom.closeGuideBtn.onclick = () => {
       this.dom.hide(this.dom.guideModal);
 
@@ -639,6 +645,12 @@ export class UIManager {
           if (this.game.state === 'start') {
             this.dom.show(this.dom.startScreen);
           }
+          return;
+        }
+
+        // 4b. What's new
+        if (this.whatsNew && this.whatsNew.isOpen()) {
+          this.whatsNew.close();
           return;
         }
 
@@ -1089,6 +1101,7 @@ export class UIManager {
     const parallaxTargets = [
       'reset-confirm-modal', // Topmost
       'guide-modal',
+      'whats-new-modal',
       'meta-modal',
       'gameover-modal',
       'pause-modal',
@@ -1098,7 +1111,7 @@ export class UIManager {
     ];
     // Listed so the modal under them holds still, but never tilted:
     // they are for reading and comparing.
-    const still = new Set(['guide-modal', 'meta-modal']);
+    const still = new Set(['guide-modal', 'whats-new-modal', 'meta-modal']);
 
     // Cache elements
     const modals = {};
