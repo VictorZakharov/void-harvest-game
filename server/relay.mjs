@@ -2,13 +2,16 @@
 // one small Node process that serves the game
 // (PUBLIC_DIR, `npm run build`) and relays its rooms over a
 // WebSocket at /rooms (rooms.mjs), so online co-op can be played and
-// tested without Cassette. No state on disk: a restart ends its rooms.
+// tested without Cassette. A restart ends its rooms. Players' accounts and their trophies (accounts.mjs) are its
+// only state on disk, in DATA_DIR.
 //
 //   node server/relay.mjs --port 8787 --public dist   (npm run serve)
 //
 // Settings (environment):
 //   PORT        the HTTP port (8080 in the image; or --port)
 //   PUBLIC_DIR  the built game to serve (or --public); unset, only /health and /rooms answer
+//   SIGN_IN_ORIGIN  Dokci, whose app sign-in signs players in with Google (https://dokci.wellscoped.dev); with
+//               DATA_DIR (where accounts.sqlite lives) it turns accounts on. TRUST_PROXY=1 believes X-Forwarded-Proto.
 //   ORIGINS     pages (comma-separated, `*` matches a host label) that may
 //               open rooms besides the server's own, e.g. http://localhost:3000
 import { createServer } from 'node:http';
@@ -18,6 +21,8 @@ import { WebSocketServer } from 'ws';
 import { Relay } from './rooms.mjs';
 import { decodeFrame } from '../js/net/relayFrame.mjs';
 import { serveFile } from './site.mjs';
+import { createAccounts } from './accounts.mjs';
+import PROGRESS from '../js/cassette/progress.json' with { type: 'json' };
 
 /** the largest frame a game sends (a snapshot of hundreds of enemies is a few KB) */
 const MAX_FRAME = 64 * 1024;
@@ -42,7 +47,8 @@ export function originAllowed(origin, host, allowed) {
 /**
  * Starts the server; resolves to { server, relay, port, close() }.
  * @param {{port?: number, publicDir?: string, origins?: string[], log?: (s: string) => void,
- *   rate?: number, burst?: number}} opts (rate/burst: frames a second per connection, for tests)
+ *   rate?: number, burst?: number, accounts?: {handle: Function}}} opts (rate/burst: frames a second per
+ *   connection, for tests; accounts: players' sign-in and trophies, accounts.mjs)
  */
 export function startRelay(opts = {}) {
     const relay = new Relay();
@@ -73,12 +79,23 @@ export function startRelay(opts = {}) {
             res.end(JSON.stringify({ ok: true, ...relay.stats(), dropped }));
             return;
         }
+        if (opts.accounts) {
+            opts.accounts.handle(req, res, path).then((done) => { if (!done) files(req, res, path); }, (e) => {
+                log(`accounts: ${e && e.message}`);
+                if (!res.headersSent) res.writeHead(500).end();
+            });
+            return;
+        }
+        files(req, res, path);
+    });
+
+    function files(req, res, path) {
         if (!publicDir || (req.method !== 'GET' && req.method !== 'HEAD')) {
             res.writeHead(404).end();
             return;
         }
         serveFile(publicDir, path, req, res);
-    });
+    }
 
     const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME, perMessageDeflate: false });
     server.on('upgrade', (req, socket, head) => {
@@ -147,7 +164,18 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
         return i > 0 ? process.argv[i + 1] : undefined;
     };
     const origins = (process.env.ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
+    // Players' accounts: on with SIGN_IN_ORIGIN (Dokci) and DATA_DIR (the volume); off, trophies stay in the browser
+    // a setting or database that won't open turns accounts off; the game and its rooms still run
+    let accounts;
+    try {
+        accounts = createAccounts(process.env, PROGRESS.achievements.map((a) => a.id));
+    } catch (e) {
+        console.error(`[relay] accounts off: ${e && e.message}`);
+        accounts = createAccounts({}, []);
+    }
+    console.log(`[relay] accounts ${accounts.on ? 'on' : 'off'}`);
     const running = await startRelay({
+        accounts,
         port: Number(arg('port') || process.env.PORT) || 8080,
         publicDir: arg('public') || process.env.PUBLIC_DIR || null,
         origins,

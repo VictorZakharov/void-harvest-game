@@ -20,6 +20,11 @@ Welcome to Void Harvest, a fast-paced 3D twin-stick roguelite where you fight wa
 - In your browser at [vh.wellscoped.dev](https://vh.wellscoped.dev/), or on [Cassette](https://cassette.gg/g/void-harvest).
 - On a phone or tablet the site offers an **Install** button to add the game to your home screen.
 - **What's new**, beside the Guide on the start screen, lists the game's recent changes by day. Its count shows how many came since you last opened it.
+- **Trophies**: 28 of them, from easy to very hard, earned wherever you play. On Cassette they go to your Cassette account (signed in); elsewhere this browser keeps them, and **Sign in** on the Trophies screen (with Google) keeps them on your account too, so they follow you to any browser or device: signing in adds the trophies this browser holds to your account, and those you earn signed in are your account's (signed out, the browser shows its own again). Souls and upgrades stay with the browser, so the upgrade trophies go to whoever is signed in on it. The game's server keeps only an account id from Google and your trophies; your email stays in your browser, to show who is signed in. Custom games and training earn none. The **Trophies** button on the start screen lists them all by tier, with the ones you hold and the day you earned each; on Cassette and on the site, also the share of players who hold each, as on Steam (on the site, of players with an account).
+  - *Getting started:* reach wave 3, kill 100 in a run, reach level 10, buy an upgrade with souls, live through a storm.
+  - *Going further:* waves 10 and 25, 500 kills, a skill at its top level, all 10 minutes, a win in each biome, a revive, a co-op win, and dropping below 10% health but living to the next wave.
+  - *The hardest:* 800 kills in a run, three skills at their top level in one run, a win in every biome, every upgrade at its top level, five revives in a run, and a win online with four players.
+  - *Hidden:* five more, for niche feats; Cassette shows them once earned.
 - To run it from the source: `npm install`, then `npm run dev` (opens http://localhost:3000).
 
 ### First Run

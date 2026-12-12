@@ -8,6 +8,13 @@ services:
       dockerfile: server/Dockerfile
     environment:
       PORT: "8080"
+      # Players sign in through Dokci (Google, ADR 0134; server/accounts.mjs): no Google client of the game's own.
+      SIGN_IN_ORIGIN: ${VH_DOKCI_ORIGIN:-https://dokci.wellscoped.dev}
+      # the hosts sign-in answers: production and its PR previews
+      HOSTS: vh.wellscoped.dev,*.vh.wellscoped.dev
+    volumes:
+      # players' accounts and their trophies (accounts.sqlite): never remove it with the stack
+      - vh-data:/data
     expose:
       - "8080"
     healthcheck:
@@ -18,3 +25,6 @@ services:
     restart: unless-stopped
     cpus: "0.25"
     mem_limit: 128MiB
+
+volumes:
+  vh-data:

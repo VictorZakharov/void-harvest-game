@@ -20,7 +20,7 @@ A browser twin-stick roguelite: plain ES modules bundled by webpack 5, the world
 - **Gameplay logic runs only in `update()`**, never in `render3D()`: `update()` scales each frame's time to a 144-ticks-a-second baseline (`dtFactor`), so speeds and timers in game units hold at any frame rate, and logic in the render path would run at the frame rate instead.
 - **A change players notice updates [USER_GUIDE.md](USER_GUIDE.md)** in the same PR, and adds its line to What's new (`js/whatsNew.js`, the start screen's list): one line of plain words in its sorted place, by day then PR number, the rules atop that file.
 - **A dying enemy stays in `game.enemies`** with `isDying` set until its corpse is gone: every new loop over enemies must skip those.
-- **Saved data** (`js/stats.js`): `arpg_meta_progress` (souls and upgrades) and `arpg_previous_run` in localStorage, plus Cassette's pending results (`vh_cassette_pending`) and the What's new lines seen (`vh_whats_new_seen`, `js/ui/WhatsNew.js`). Keep old saves loading when their shape changes.
+- **Saved data** (`js/stats.js`): `arpg_meta_progress` (souls and upgrades) and `arpg_previous_run` in localStorage, plus Cassette's pending results (`vh_cassette_pending`), the trophies off Cassette (`vh_trophies`, `js/cassette/localTrophies.js`; each signed-in account's copy `vh_trophies_accounts`, `js/cassette/siteAccount.js`; signed in, also on the server's `vh-data` volume, `server/accounts.mjs`: never remove it with the stack) and the What's new lines seen (`vh_whats_new_seen`, `js/ui/WhatsNew.js`). Keep old saves loading when their shape changes.
 - **One `reset()`**: `GameSessionManager.reset()`, for the menu, restarts and run starts alike (`game.reset()` calls it).
 - Remove from arrays by iterating backwards.
 

@@ -65,6 +65,7 @@ export function showMetaUpgrades(game, dom) {
                 game.metaProgress.upgrades[upgrade.id] = currentLevel + 1;
                 game.metaProgress.souls = game.totalSouls;
                 game.saveMetaProgress();
+                if (game.cassette) game.cassette.onUpgrades(); // Soul Trader, Fully Awakened
                 announceUpgrades(game);
                 showMetaUpgrades(game, dom);
             };

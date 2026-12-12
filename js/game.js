@@ -190,6 +190,7 @@ export class Game {
 
     // Cassette's boards, trophies, events, sections and bug-report state (none outside Cassette)
     this.cassette = new CassetteProgress(this);
+    if (this.ui && this.ui.trophies) this.ui.trophies.attach(this.cassette);
 
     // (The field's edge is a natural one per run: a lake, a forest, a canyon's cliffs: ObstacleView)
 

@@ -53,8 +53,9 @@ self.addEventListener('fetch', (event) => {
     const req = event.request;
     if (req.method !== 'GET') return;
     const url = new URL(req.url);
-    // Only this site's own files: rooms, health checks and other sites go straight through
-    if (url.origin !== self.location.origin || url.pathname.startsWith('/rooms') || url.pathname === '/health') return;
+    // Only this site's own files: rooms, health checks, sign-in, the trophies' API and other sites go straight through
+    if (url.origin !== self.location.origin || url.pathname.startsWith('/rooms') || url.pathname === '/health'
+        || url.pathname.startsWith('/auth/') || url.pathname.startsWith('/api/')) return;
     if (req.mode === 'navigate') {
         // The page: the newest from the network, this build's copy when offline
         event.respondWith(fetch(req).catch(() => caches.match('./', { cacheName: CACHE, ignoreSearch: true })));

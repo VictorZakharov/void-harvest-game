@@ -6,6 +6,7 @@
   "license": "MIT",
   "type": "module",
   "main": "relay.mjs",
+  "engines": { "node": ">=22.13" },
   "scripts": { "start": "node relay.mjs" },
   "dependencies": { "ws": "8.18.3" }
 }

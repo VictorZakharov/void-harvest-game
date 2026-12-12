@@ -35,6 +35,9 @@ js/
 ├── cassette/
 │   ├── CassetteProgress.js        - Cassette's leaderboards, achievements, analytics events, frame-rate sections, bug-report state
 │   ├── progress.json              - The boards and trophies (also copied into cassette.json by webpack.config.js)
+│   ├── trophies.js                - The Trophies screen's tiers and rows from the declared trophies and what is held; unit-tested
+│   ├── localTrophies.js           - Trophies kept in this browser where there is no Cassette (the site, dev)
+│   ├── siteAccount.js             - The site's optional account for trophies (server/accounts.mjs): merge, send, counts
 │   └── results.js                 - What a run earned on the boards and trophies, from its end state; unit-tested
 ├── net/                       - Online co-op (Cassette and production builds; see CASSETTE.md)
 │   ├── rooms.js                   - Picks the rooms service: Cassette, RelayRooms (online), LocalRooms (dev) or none
@@ -79,6 +82,8 @@ js/
 │   ├── UISkillDetail.js     - Logic for skill bonus/scaling calculations
 │   ├── UIStatItem.js        - Component for interactive stat rows/tooltips
 │   ├── WhatsNew.js          - The start screen's What's new: its button's count of unseen lines, and the list by day
+│   ├── Trophies.js          - The start screen's Trophies: every trophy by tier, held, kept, and the share of players holding each
+│   ├── trophyIcons.js       - Each trophy's own line icon (a unit test checks one each, none shared)
 │   ├── UIUtils.js           - Shared UI formatting and helper functions
 │   ├── UI3DRenderer.js      - 3D rendering context for UI elements (cards)
 │   ├── HealthBarSystem.js   - Enemy health bars as two instanced pools (rounded back + lit coloured fill), billboarded
@@ -137,7 +142,7 @@ js/
 
 Tests live in `tests/`: `unit/` (node:test, no browser), `e2e/` (headless Edge driving several real games in iframes on one fake clock; `harness.browser.js` is the in-page helper; `run.mjs` builds the game once and runs the files side by side, and `*-setup.mjs` hold what a group of files shares) and `build/` (the production builds); the relay's own tests are in `server/test/`. See CASSETTE.md → *Automated tests*.
 
-`server/` is the game's online server for Dokci (`.dokci/project.yaml`): `relay.mjs` serves the site's build and relays rooms at `/rooms`, `rooms.mjs` holds the room rules, `site.mjs` serves the files and answers `/health` for the plain build, plus `Dockerfile` and `compose.yaml`. See CASSETTE.md → *The online build on Dokci*.
+`server/` is the game's online server for Dokci (`.dokci/project.yaml`): `relay.mjs` serves the site's build and relays rooms at `/rooms`, `rooms.mjs` holds the room rules, `accounts.mjs` keeps players' accounts and trophies (sign-in through Dokci, `dokci-sign-in.mjs`; SQLite on the `vh-data` volume), `site.mjs` serves the files and answers `/health` for the plain build, plus `Dockerfile` and `compose.yaml`. See CASSETTE.md → *The online build on Dokci*.
 
 ## Core Design Principles
 

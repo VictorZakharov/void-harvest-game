@@ -49,7 +49,7 @@ const FAKE_SDK = `(() => {
                 fake.unlocked[id] = true;
                 return { unlocked: true, new: isNew };
             },
-            async list() { return []; },
+            async list() { return Object.keys(fake.unlocked).map(id => ({ id, unlockedAt: '2026-12-12T00:00:00Z' })); },
         },
     };
     // Rooms only when a test asks (sessionStorage 'fake-rooms'): a join records its code and finds no room

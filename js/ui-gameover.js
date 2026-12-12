@@ -194,7 +194,7 @@ function renderSummaryView(game, souls, isVictory) {
                 <span class="go-value">${game.totalSouls}</span>
             </div>
         </div>
-        ${game.cassette && game.cassette.enabled && !game.isCustomGame && !game.trainingMode
+        ${game.cassette && !game.isCustomGame && !game.trainingMode
             ? '<div class="go-panel go-cassette" id="go-cassette" hidden></div>' : ''}
         ${game.isCustomGame ? '<p class="go-custom-warning">⚠️ Custom Game: No souls banked.</p>' : ''}
 
@@ -326,8 +326,13 @@ const playerName = (p) => p && p.username ? '@' + p.username : 'player ' + Strin
 function fillCassettePanel(game, r) {
     const el = document.getElementById('go-cassette');
     if (!el) return;
-    if (!r) { el.hidden = true; return; }
+    if (!r || (!r.board && !r.newTrophies.length)) { el.hidden = true; return; }
     el.hidden = false;
+    // Without Cassette (the site): no board, only the run's new trophies
+    if (!r.board) {
+        el.innerHTML = `<div class="go-panel-title">New trophies</div><div class="go-board-trophies">${r.newTrophies.map(t => `<span class="go-trophy">${escapeHtml(t)}</span>`).join('')}</div>`;
+        return;
+    }
     const rows = [0, 1, 2].map(i => {
         const e = r.top[i];
         if (r.loading || !e) {

@@ -16,6 +16,10 @@ spec:
     resources:
       cpuLimit: "0.25"
       memoryLimit: 128MiB
+  configuration:
+    VH_DOKCI_ORIGIN:
+      description: The Dokci whose app sign-in (Google, ADR 0134) signs players in to keep their trophies, as an https origin. Not a secret.
+      whenMissing: https://dokci.wellscoped.dev is used.
   environments:
     production:
       source:
