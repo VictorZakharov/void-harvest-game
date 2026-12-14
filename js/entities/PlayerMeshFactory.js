@@ -113,20 +113,6 @@ export class PlayerMeshFactory {
         components.shieldMesh.visible = false;
         group.add(components.shieldMesh);
 
-        // --- Shockwave ---
-        const ringGeo = new THREE.RingGeometry(1, 2, 32);
-        const ringMat = new THREE.MeshBasicMaterial({
-            color: 0x00ffff,
-            transparent: true,
-            opacity: 0,
-            side: THREE.DoubleSide
-        });
-        components.shockwaveMesh = new THREE.Mesh(ringGeo, ringMat);
-        components.shockwaveMesh.rotation.x = -Math.PI / 2;
-        components.shockwaveMesh.position.y = 5;
-        components.shockwaveMesh.visible = false;
-        group.add(components.shockwaveMesh);
-
         // --- Polar Vortex ---
         const vortexMesh = new THREE.Group();
         const stasisParticles = [];

@@ -5,6 +5,15 @@ import {
 import { WEATHER_TYPES } from './biomes.js';
 
 /**
+ * Sets the storm's slow on `player` (`player.stormSlow`, 0 outside a storm), read by Player.update with the other
+ * slows. It is its own field, not an entry in `slowEffects`: those are ice stacks (the ❄ badge counts them, each
+ * adds freeze damage), and one re-added each frame would need a timer that the frame's own update doesn't run down.
+ */
+export function setStormSlow(player, amount) {
+    if (player) player.stormSlow = player.isDowned || player.health <= 0 ? 0 : amount;
+}
+
+/**
  * Manages weather state, transitions, and timers.
  * Coordinates with the WeatherSystem for visual effects.
  */
@@ -34,7 +43,11 @@ export class WeatherManager {
      * @returns {number|null} New fog density if weather state changed, otherwise null.
      */
     update(player, currentBiome, defaultFogDensity, timeScale = 1.0) {
-        if (!currentBiome || currentBiome.weather === WEATHER_TYPES.NONE) return null;
+        if (!currentBiome || currentBiome.weather === WEATHER_TYPES.NONE) {
+            this.stormSlow = 0;
+            setStormSlow(player, 0);
+            return null;
+        }
 
         // Custom Warning Timer
         if (this.warningTimer > 0) {
@@ -47,6 +60,7 @@ export class WeatherManager {
 
         let newFogDensity = null;
         let showWeatherWarn = false;
+        let stormSlow = 0;
 
         if (this.weatherState === 'none') {
             this.nextWeatherTimer -= timeScale;
@@ -76,22 +90,17 @@ export class WeatherManager {
                 this.weatherSystem.update(player.x, player.y, fadeFactor);
             }
 
-            // One-tick slow re-applied every frame while the storm is
-            // active. Only for players still standing: a downed body's
-            // update() never expires these, so they'd stack every frame
-            // into a permanent full freeze on the corpse.
-            if (player && !player.isDowned && player.health > 0) {
-                player.slowEffects.push({
-                    amount: WEATHER_SLOW_AMOUNT * fadeFactor,
-                    timer: 1
-                });
-            }
+            // The storm's slow, set on the player below (never below 0: the last frame's fade can dip under it)
+            stormSlow = WEATHER_SLOW_AMOUNT * Math.max(0, fadeFactor);
 
             if (this.weatherTimer <= 0) {
                 this.endWeather(currentBiome);
                 newFogDensity = currentBiome.fogDensity || defaultFogDensity;
             }
         }
+
+        this.stormSlow = stormSlow; // for the other local players (game.js: local 2P)
+        setStormSlow(player, stormSlow);
 
         // Draw Priority: Custom Warning > Weather Warning > Hide
         if (this.warningTimer <= 0) {

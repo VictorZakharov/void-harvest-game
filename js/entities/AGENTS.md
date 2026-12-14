@@ -25,7 +25,7 @@ What this covers: players, enemies, bullets, pickups and the managers that run t
 - **`Player.update()` returns early while downed, so nothing on the body ticks.** Rules that follow:
   - Clamp or expire anything a downed body needs inside the downed branch (the countdown is clamped there).
   - Shed debuffs when going down: `takeDamage()` clears `slowEffects` and `freezeDoTTimer`, or ice taken before the fall would freeze the body for good.
-  - Any per-frame effect must check `!isDowned && health > 0` before applying, because a downed body never expires it. The weather's one-tick slow (`js/WeatherManager.js`) does this; it only ever slows the player passed in (`game.player`, the local one).
+  - Any per-frame effect must check `!isDowned && health > 0` before applying, because a downed body never expires it. The storm's slow does this: `setStormSlow` (`js/WeatherManager.js`) sets `player.stormSlow` each frame, 0 on a downed body, for `game.player` and (game.js) every other local player.
 - `maxDownedTime` is `30 * 60` and drops by `effectiveScale`: it runs on the HUD clock's seconds (60 game-time units each), so it follows game speed and slow motion. Don't "fix" it to `* 144`; see [js/AGENTS.md](../AGENTS.md) for the two clocks.
 - One `reset()` path: `game.reset()` calls `GameSessionManager.reset()`, which makes the players. Set a new player flag there.
 
@@ -45,4 +45,4 @@ What this covers: players, enemies, bullets, pickups and the managers that run t
 ## Bullets
 - Add and remove through `BulletManager._add()` / `_removeAt()` / `remove()`, and items through `ItemManager._spawn()`: their `onSpawn` / `onRemove` hooks feed online co-op (see [js/net/AGENTS.md](../net/AGENTS.md)).
 - Shots skip downed and dead players. Player shots find enemies through the spatial hash and remember `hitEnemies`, so a piercing shot hits each enemy once.
-- Ice shots deal no damage: they push `{ amount: 0.25, timer: 120 }` onto `slowEffects`; at a total of 1 the player is frozen and takes damage over time.
+- Ice shots deal no damage: they push `{ amount: ICE_SLOW_AMOUNT, timer: ICE_SLOW_TIME }` onto `slowEffects`; at a total of 1 the player is frozen and takes damage over time. Timers run down by the update's `timeScale` (game time), never by 1 a frame, so a stack lasts as long at any frame rate. `slowEffects` holds ice stacks only (the ❄ badge counts them, each adds freeze damage): a slow from elsewhere is a field of its own added into the speed (`netSlow`, `stormSlow`).

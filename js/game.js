@@ -38,7 +38,7 @@ import { MinimapSystem } from './ui/MinimapSystem.js';
 import { PlayerOverheadUI } from './ui/PlayerOverheadUI.js';
 import { LightingManager } from './LightingManager.js';
 import { PersistenceManager } from './PersistenceManager.js';
-import { WeatherManager } from './WeatherManager.js';
+import { WeatherManager, setStormSlow } from './WeatherManager.js';
 import { PhysicsSystem } from './systems/PhysicsSystem.js';
 import { SpatialHash } from './systems/SpatialHash.js';
 import { TargetingSystem } from './systems/TargetingSystem.js';
@@ -482,6 +482,8 @@ export class Game {
     if (this.weather) {
       const newFog = this.weather.update(this.player, this.currentBiome, DEFAULT_FOG_DENSITY, effectiveScale);
       if (newFog !== null) this.baseFogDensity = newFog;
+      // the storm slows every player on this screen (local 2P), not only the first
+      for (const p of this.players) if (p !== this.player && !p.netRemote) setStormSlow(p, this.weather.stormSlow || 0);
     }
 
     if (this.gameTime >= GAME_DURATION * 60) {
@@ -621,11 +623,6 @@ export class Game {
 
     const playerBounds = this.player.getBounds();
     let speedMod = (this.weather && this.weather.weatherState === 'active') ? (1 - WEATHER_SLOW_AMOUNT) : 1;
-
-    if (this.player.triggerShockwave) {
-      audio.sfx.shockwave();
-      this.physicsSystem.handleShockwave();
-    }
 
     // Populate Spatial Hash
 

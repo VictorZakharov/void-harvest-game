@@ -38,6 +38,7 @@ export const WHATS_NEW = [
     '2026-12-11 74 Picking up your first XP no longer causes a stutter',
     '2026-12-11 76 What’s new: this list and a count of changes since your last visit',
     '2026-12-12 78 17 new trophies, a Trophies screen, and sign-in to keep them on any device',
+    '2026-12-13 82 Storms now slow you, and ice slows last as long at any frame rate',
 ];
 
 /**
