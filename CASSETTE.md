@@ -101,7 +101,7 @@ Run `npm run build:cassette`, zip again, and upload a new build (step 5). It goe
 
 **The store page's content answers must follow the build.** An update that changes what players can do with each other (chat, player-made content, a new outside host, purchases) also changes `contentRating` in the metadata, and uploading a build doesn't touch it: the page said "no chat" for a day after party chat shipped (PR #30). `GET /games/void-harvest/metadata`, change the fields, check with `POST /v1/schema/game/validate`, `PUT` it back (see *Checking how the game is doing* in [docs/cassette-publishing.md](docs/cassette-publishing.md)). Chat is declared as `interaction.chat: true`, with a `moderation` statement that names Cassette's own filter, block and report.
 
-When the snapshot format or message set changes in a way old clients can't read (4: the lobby's Ready and chat), raise `PROTOCOL_VERSION` in `js/net/NetSession.js`. Players on different versions then see "That room runs a different version of the game" instead of a broken run.
+When the snapshot format or message set changes in a way old clients can't read (5: the run's start carries the obstacle layout's seed), raise `PROTOCOL_VERSION` in `js/net/NetSession.js`. Players on different versions then see "That room runs a different version of the game" instead of a broken run.
 
 ## Leaderboards, trophies, events and sections
 

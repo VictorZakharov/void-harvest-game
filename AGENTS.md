@@ -4,6 +4,16 @@ A browser twin-stick roguelite: plain ES modules bundled by webpack 5, the world
 
 ## 🚀 Quick Start
 - **File map and design:** [ARCHITECTURE.md](ARCHITECTURE.md). Player-facing rules: [USER_GUIDE.md](USER_GUIDE.md).
+- **Folder guides:** read the one for the folder you change, before you change it. Each holds its rules and traps, checked against the code:
+  - [js/AGENTS.md](js/AGENTS.md): the game loop and its timing, the run's start and reset, death, freeze frames, shaders and lights, the frame budget, bloom, fog of war.
+  - [js/ui/AGENTS.md](js/ui/AGENTS.md): the HUD, menus and modals, the level-up flow, overlays, the minimap, the 3D icons, `styles/`.
+  - [js/entities/AGENTS.md](js/entities/AGENTS.md): players and their down states, enemies and corpses, bullets, pickups.
+  - [js/net/AGENTS.md](js/net/AGENTS.md): online co-op: who judges what, events, playout, the protocol.
+  - [js/cassette/AGENTS.md](js/cassette/AGENTS.md): trophies, leaderboards, Cassette's runtime, the site's sign-in.
+  - [js/audio/AGENTS.md](js/audio/AGENTS.md): the synthesized sound.
+  - [server/AGENTS.md](server/AGENTS.md): the relay, accounts and sign-in, Dokci.
+  - [tests/AGENTS.md](tests/AGENTS.md): unit and browser tests, the runner, the fake clock's traps.
+  - [tools/lab/AGENTS.md](tools/lab/AGENTS.md): frame rate and looks.
 - **Commands:** `npm run dev` (http://localhost:3000, hot reload), `npm run build` (the site, `dist/`), `npm run build:cassette` (`dist-cassette/`), `npm test` (unit), `npm run test:build`, `npm run test:e2e` (browser; `npm run test:e2e -- touch coop-lobby` for the files whose names hold those words), `npm run test:ci` (what CI runs), `npm run lab` (perf and looks, [tools/lab/AGENTS.md](tools/lab/AGENTS.md)).
 
 **Publishing a game to Cassette** (this one or another): [docs/cassette-publishing.md](docs/cassette-publishing.md). Zip the build with PowerShell 7 (`pwsh`, the PowerShell tool), never Windows PowerShell 5 (`powershell`, as called from Git Bash): 5's `Compress-Archive` writes backslashes into the entries' paths and Cassette refuses the upload with `unsafe_path` (build 21's first try).

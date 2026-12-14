@@ -1,6 +1,6 @@
 # Void Harvest - Roguelite
 
-A twin-stick shooter roguelite built with vanilla JavaScript and Three.js, featuring a full 3D world with dynamic lighting, instanced rendering, 2-player local co-op, and 4-player online co-op on [Cassette](https://cassette.gg).
+A twin-stick shooter roguelite built with vanilla JavaScript and Three.js, featuring a full 3D world with dynamic lighting, instanced rendering, 2-player local co-op, and 4-player online co-op, on the web and on [Cassette](https://cassette.gg).
 
 **▶ [Play it in your browser](https://vh.wellscoped.dev/)** — deployed automatically from the latest commit, online co-op included. Also on [Cassette](https://cassette.gg/g/void-harvest).
 
@@ -22,27 +22,31 @@ A twin-stick shooter roguelite built with vanilla JavaScript and Three.js, featu
 ## Documentation
 
 - **[USER_GUIDE.md](USER_GUIDE.md)** - Complete gameplay guide with all stats and strategies
-- **[AGENTS.md](AGENTS.md)** - Guide for AI agents and developers: commands, conventions, rules (CLAUDE.md imports it)
+- **[AGENTS.md](AGENTS.md)** - Guide for AI agents and developers: commands, conventions, rules (CLAUDE.md imports it). Folders with rules of their own have an AGENTS.md of their own, listed in it
 - **[ARCHITECTURE.md](ARCHITECTURE.md)** - Technical architecture, file map, and design patterns
-- **[CASSETTE.md](CASSETTE.md)** - Online co-op: how it works, local testing, tests, and deploying to Cassette
+- **[CASSETTE.md](CASSETTE.md)** - Online co-op, trophies, leaderboards and sign-in: how they work, local testing, tests, and deploying to Cassette
 
 ## Features
 
 - Twin-stick shooter mechanics (WASD + Mouse)
 - 5 enemy types with unique behaviors (Basic, Fast, Tank, Shooter, Ice)
-- 18 different skill upgrades with max levels
+- 19 skill upgrades with max levels
 - Custom game mode with visual enemy and skill selection
 - Status effects display for passive skills and debuffs
 - Active skills HUD showing equipped abilities
 - Meta-progression system with permanent unlocks
+- 28 trophies from easy to hidden, each with the share of players who hold it; sign in with Google on the site to keep them on every device
+- Leaderboards for kills and survival on Cassette
+- Online co-op for up to 4 players by room code, in the browser or on Cassette
+- Three biomes (Plains, Tundra, Wasteland), each with its own storm: rain, snow or sandstorm
+- A What's new list on the start screen
 - Comprehensive stats tracking with run comparisons
 - Wave-based difficulty scaling
 - IMMERSIVE 3D VISUALS with dynamic lighting and matte aesthetic
 - FREE ORBITAL CAMERA (Rotate & Zoom) with camera-relative movement
 - PLANAR HEALTH BILLBOARDS for perfect readability
 - Tactical QUICK FREEZE mode (Spacebar)
-- Smart enemy spawning (off-screen guaranteed)
-- Procedurally generated pixel art sprites
+- Enemies spawn out of sight, beyond your light
 - HIGH-PERFORMANCE INSTANCED RENDERING (2500+ Enemies)
 - AUTOSHOOT SYSTEM with manual override (Toggle 'Q')
 - BIOME TERRAIN: a fresh layout each run of boulders, ruins, pines, mesas and cacti that block movement and shots, with sliding ice and slowing quicksand
@@ -56,6 +60,7 @@ A twin-stick shooter roguelite built with vanilla JavaScript and Three.js, featu
 - **Scroll Wheel** - Zoom In/Out
 - **ESC** - Pause/Resume
 - **SPACE** - Quick Freeze
+- **Q** - Autoshoot on/off
 - **M** - Mute/Unmute all sound
 
 On a phone or tablet (turned sideways):
