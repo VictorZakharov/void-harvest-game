@@ -137,6 +137,7 @@ export class Player extends Entity {
     this.slideVy = 0;
     this.onZone = null;
     this.netSlow = 0; // host-reported debuff slow (client local player)
+    this.stormSlow = 0; // the storm's slow while one is on (WeatherManager's setStormSlow)
   }
 
   /**
@@ -196,15 +197,15 @@ export class Player extends Entity {
 
     if (this.health <= 0) return; // Dead but not processed?
 
-    // Slow effects
+    // Slow effects: their timers run in game time, so a slow lasts as long at any frame rate
     for (let i = this.slowEffects.length - 1; i >= 0; i--) {
-      this.slowEffects[i].timer--;
+      this.slowEffects[i].timer -= timeScale;
       if (this.slowEffects[i].timer <= 0) {
         this.slowEffects.splice(i, 1);
       }
     }
 
-    const totalSlowAmount = this.slowEffects.reduce((sum, effect) => sum + effect.amount, 0) + this.netSlow;
+    const totalSlowAmount = this.slowEffects.reduce((sum, effect) => sum + effect.amount, 0) + this.netSlow + this.stormSlow;
     const cappedSlowAmount = Math.min(1, totalSlowAmount);
     const effectiveSpeed = this.speed * (1 - cappedSlowAmount);
 
@@ -356,20 +357,6 @@ export class Player extends Entity {
     } else {
       this.freezeDoTTimer = 0;
     }
-  }
-
-  /**
-   * Defines if player can shoot. 
-   * @param {boolean} mouseDown 
-   */
-  shoot(mouseDown) {
-    if (this.isDowned || this.health <= 0) return false;
-    // ... existing logic
-    if (this.fireTimer === 0 && mouseDown) {
-      this.fireTimer = this.fireRate;
-      return true;
-    }
-    return false;
   }
 
   revive() {

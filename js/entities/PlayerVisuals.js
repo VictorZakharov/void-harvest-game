@@ -37,11 +37,9 @@ export class PlayerVisuals {
     this.selfLight = null;
     this.spotLight = null;
     this.shieldMesh = null;
-    this.shockwaveMesh = null;
     this.reviveRing = null;
     this.orbitShields = []; // Deflect's shield meshes, one per charge (up to 6)
     this.stasisParticles = [];
-    this.shockwaveVisualTimer = 0;
     this.animTime = 0;
     this.vfxAnimTime = 0;
     this.lastVfxTime = undefined;
@@ -303,19 +301,6 @@ export class PlayerVisuals {
       }
     }
 
-    // Shockwave Animation Update
-    if (this.player.triggerShockwave) {
-      this.player.triggerShockwave = false;
-      if (this.shockwaveMesh) {
-        this.shockwaveMesh.visible = true;
-        this.shockwaveMesh.scale.set(1, 1, 1);
-        this.shockwaveMesh.material.opacity = 1;
-        this.shockwaveVisualTimer = 30; // 0.5s animation
-      }
-    }
-
-
-
     // Orbiting Shields (Deflect Charges)
     if (this.orbitShields.length > 0) {
       const charges = Math.min(this.player.deflectCharges || 0, this.orbitShields.length);
@@ -367,18 +352,6 @@ export class PlayerVisuals {
           // Keep it at player center if hidden so it spawns from there? 
           shield.position.set(this.player.x + this.player.width / 2, 25 + this.mesh.position.y, this.player.y + this.player.height / 2);
         }
-      }
-    }
-
-    if (this.shockwaveVisualTimer > 0) {
-      this.shockwaveVisualTimer -= dt / 16.0; // Scale timer decrement relative to 60fps frame
-      const progress = 1 - (this.shockwaveVisualTimer / 30);
-      const maxRadius = (this.player.shockwaveForce || 10) * 10;
-      const scale = 1 + progress * maxRadius;
-      this.shockwaveMesh.scale.set(scale, scale, 1);
-      this.shockwaveMesh.material.opacity = 1 - progress;
-      if (this.shockwaveVisualTimer <= 0) {
-        this.shockwaveMesh.visible = false;
       }
     }
 

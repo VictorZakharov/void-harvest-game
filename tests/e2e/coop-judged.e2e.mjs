@@ -143,8 +143,11 @@ test('enemy shots are judged on the victim\'s screen: struck, slowed by ice, or 
         out.goneOnHost = !host.bulletManager.bullets.includes(b1);
         const slow0 = annOnHost.slowEffects.length;
         fire('ice', Math.PI / 2);
-        await H.step(90);
-        out.iceSlows = annOnHost.slowEffects.length - slow0;
+        // the most stacks seen while it flies and lands: a stack lasts ICE_SLOW_TIME of game time (about 50 of
+        // these frames), so it may be gone again by the end
+        let mostSlows = slow0;
+        for (let k = 0; k < 18; k++) { await H.step(5); mostSlows = Math.max(mostSlows, annOnHost.slowEffects.length); }
+        out.iceSlows = mostSlows - slow0;
         // Deflect: Ann faces the shot (her screen), with charges
         [annOnHost, ann.player].forEach(p => { p.deflectUnlocked = true; p.deflectCharges = 3; });
         const hp1 = annOnHost.health;

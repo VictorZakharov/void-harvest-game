@@ -211,7 +211,7 @@ Each run takes place in one of three biomes:
 | Tundra | Snow | Snow-capped boulders and groves of snowy pines | **Ice**: you keep sliding after you let go, and change direction slowly |
 | Wasteland | Sandstorm | Mesas, rocks and cacti | **Quicksand**: you and enemies wade at about half speed |
 
-**Weather:** every 60 to 120 seconds a storm rolls in, with a 5-second "WEATHER APPROACHING" warning first. It lasts 20 seconds, thickens the fog and slows you and the enemies by 15%.
+**Weather:** every 60 to 120 seconds a storm rolls in, with a 5-second "WEATHER APPROACHING" warning first. It lasts 20 seconds, thickens the fog and slows you (both players in local 2P) and the enemies by 15%. The storm's slow adds to ice slows but makes no ❄ stack and never freezes you by itself.
 
 **Terrain:** each run's world is laid out fresh for its biome (in online co-op everyone gets the host's layout). The middle, where you start, is always open.
 - Obstacles block movement for you and for enemies; enemies walk round them to reach you.
@@ -223,7 +223,7 @@ Each run takes place in one of three biomes:
 
 #### Ice Slow (stacking)
 - **Source:** Ice Shooter projectiles
-- **Effect:** each hit slows you by **25%** for a moment; every hit adds its own stack with its own timer.
+- **Effect:** each hit slows you by **25%** for about 1.7 seconds of the game's clock (the same at any frame rate); every hit adds its own stack with its own timer.
 - **Frozen solid:** at 4 stacks (100% slow) you cannot move, and you take 1 damage per stack five times a second until stacks wear off.
 - **Indicators:** a ❄ badge with the stack count by your health bar (hover it for the total slow), and the screen frosts over as stacks build.
 - **Immunity:** Armor at level 3 makes ice shots harmless: no stacks, no freeze.

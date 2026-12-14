@@ -1,6 +1,6 @@
 import { BulletInstancedRenderer } from './BulletInstancedRenderer.js';
 import { Bullet } from './Bullet.js';
-import { PARTICLE_COUNT_HIT, PLAYER_GUN_OFFSET, CANVAS_WIDTH, CANVAS_HEIGHT } from '../constants.js';
+import { PARTICLE_COUNT_HIT, PLAYER_GUN_OFFSET, CANVAS_WIDTH, CANVAS_HEIGHT, ICE_SLOW_AMOUNT, ICE_SLOW_TIME } from '../constants.js';
 import { vortexShotScale, vortexShotSpent } from '../balance.js';
 import { EnemyInstancedAnimation } from './EnemyInstancedAnimation.js';
 import { audio } from '../audio/index.js';
@@ -336,7 +336,7 @@ export class BulletManager {
         if (bullet.enemyType === 'ice') {
             // Ice bullets deal no damage, only slow stacks (DoT in Player.js); Armor level 3 shrugs them off
             if (!bullet.fromDummy && !player.iceImmune) {
-                player.slowEffects.push({ amount: 0.25, timer: 120 });
+                player.slowEffects.push({ amount: ICE_SLOW_AMOUNT, timer: ICE_SLOW_TIME });
                 audio.sfx.playerHurt('ice');
             }
             this.callbacks.createParticles(player.x, player.y, '#66ccff', 8);
@@ -393,6 +393,7 @@ export class BulletManager {
                 // --- Friendly Fire Check ---
                 // If enabled, check if bullet hits OTHER players
                 if (friendlyFire) {
+                    let hitTeammate = false;
                     const playerList = Array.isArray(players) ? players : [players];
                     for (const p of playerList) {
                         // Standard Friendly Fire: Check collision against all active players.
@@ -415,10 +416,13 @@ export class BulletManager {
 
                                 // Destroy Bullet
                                 this._removeAt(i);
-                                continue; // Proceed to next bullet
+                                hitTeammate = true;
+                                break;
                             }
                         }
                     }
+                    // the bullet is gone: test it against no enemy (a hit there would remove another bullet at i)
+                    if (hitTeammate) continue;
                 } // End Friendly Fire
 
 

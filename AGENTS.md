@@ -56,7 +56,7 @@ A browser twin-stick roguelite: plain ES modules bundled by webpack 5, the world
 - **Increased Damage** (`js/skills.js`) is additive within itself, +50% a level (x1.5, x2, x2.5), applied as a ratio (`damage / oldMult * newMult`) so it composes with every other damage multiplier, such as the meta upgrade's `1 + 0.1 * level`. Keep that ratio form when changing it: setting `damage` outright would wipe the other bonuses.
 
 ### ❄️ Status Effects (Ice)
-- **Logic**: `player.slowEffects`, an array of `{ amount, timer }`; the slows add up.
+- **Logic**: `player.slowEffects`, an array of `{ amount, timer }` (ice stacks only, timers in game time); the slows add up, with the storm's `stormSlow` and online's `netSlow` added into the speed.
 - **HUD**: `js/ui-hud.js` shows ❄ with the stack count, the total slow in its tooltip.
 
 ### 📱 Phones, tablets and the installable app

@@ -177,6 +177,10 @@ export const WEATHER_FADE_TIME = 120; // 2 seconds fade in/out
 export const WEATHER_INTERVAL_MIN = 3600; // 60 seconds
 export const WEATHER_INTERVAL_MAX = 7200; // 120 seconds
 export const WEATHER_SLOW_AMOUNT = 0.15; // 15% slow
+// An ice shot's slow stack: its share and how long it holds, in game time (the step update() gets), so it lasts
+// the same at any frame rate. 102 is what 120 frames at 144 Hz and Fast (0.85) made: unchanged there.
+export const ICE_SLOW_AMOUNT = 0.25;
+export const ICE_SLOW_TIME = 102;
 
 // ============================================
 // DEFENSIVE SKILLS

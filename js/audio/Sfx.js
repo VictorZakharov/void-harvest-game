@@ -325,15 +325,6 @@ export class Sfx {
         e.noise(out, { t, dur: 0.6, attack: 0.01, peak: 0.06, filter: 'bandpass', freq: 800, to: 300, q: 2 });
     }
 
-    shockwave() {
-        const e = this.e;
-        if (!e.gate('shockwave', 0.2, 1, 0.6)) return;
-        const out = e.out(0.9, 0, 0.3);
-        const t = e.now;
-        e.tone(out, { type: 'sine', freq: 130, to: 30, t, dur: 0.6, peak: 0.6 });
-        e.noise(out, { t, dur: 0.5, peak: 0.3, filter: 'lowpass', freq: 3000, to: 120 });
-    }
-
     revive() {
         const e = this.e;
         if (!e.ready) return;
