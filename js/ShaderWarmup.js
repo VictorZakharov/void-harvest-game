@@ -16,6 +16,7 @@
 // sparks or pickups would go with the last one and be compiled again, mid-
 // run, at the next.
 import * as THREE from 'three';
+import { probeSlow } from './Quality.js';
 
 /** Longest the run waits for shaders; past it, frames draw and compile as before. */
 export const WARMUP_MAX_MS = 4000;
@@ -527,14 +528,16 @@ function reportStage(game, id, done, total) {
  * Compiles the run's shaders; resolves when they're ready (or after WARMUP_MAX_MS).
  * Sets game.warmingShaders while it runs: render3D draws nothing meanwhile,
  * and shows the loading bar instead (game.warmupStatus, game.warmupProgress).
- * @returns {Promise<{programs: number, ms: number}>}
+ * With `probe` (called as it begins), a few whole frames are then drawn and timed under the loading screen (js/Quality.js probeSlow).
+ * @returns {Promise<{programs: number, ms: number, slow?: boolean}>} slow: every timed frame was
  */
-export async function warmUpShaders(game) {
+export async function warmUpShaders(game, { probe = null } = {}) {
     const rendering = game.rendering;
     const renderer = rendering && rendering.renderer;
     if (!renderer || !renderer.compileAsync || !rendering.scene || !rendering.camera3D) return { programs: 0, ms: 0 };
     if (stopBadgeWarm) stopBadgeWarm();
     const t0 = performance.now();
+    let slow = false;
     const token = {};
     game.warmingShaders = token;
     game.warmupStatus = null;
@@ -649,10 +652,26 @@ export async function warmUpShaders(game) {
                 try { renderer.setRenderTarget(targets[k]); renderer.clear(); } finally { renderer.setRenderTarget(before); }
             }
         }
+        if (probe && game.warmingShaders === token) {
+            probe();
+            const pixel = new Uint8Array(4);
+            slow = await probeSlow(async () => {
+                await new Promise(r => requestAnimationFrame(r));
+                if (game.warmingShaders !== token || game.state === 'start' || document.hidden) return null; // the run left, another start, or no screen to judge
+                const from = performance.now();
+                rendering.render();
+                // reading a pixel back waits for the GPU to finish the frame
+                const gl = renderer.getContext();
+                renderer.setRenderTarget(null);
+                gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+                return performance.now() - from;
+            });
+        }
     } catch (e) {
         console.warn('[warmup] shaders compile on first use instead', e);
     } finally {
-        if (samples) rendering.scene.remove(samples);
+        // (another start took over: they are its own now)
+        if (samples && game.warmingShaders === token) rendering.scene.remove(samples);
         if (game.warmingShaders === token) {
             const status = game.warmupStatus;
             if (status) game.warmupTimings[status.stage] = Math.round(performance.now() - status.since);
@@ -660,5 +679,5 @@ export async function warmUpShaders(game) {
             game.warmingShaders = null;
         }
     }
-    return { programs: renderer.info.programs ? renderer.info.programs.length : 0, ms: Math.round(performance.now() - t0) };
+    return { programs: renderer.info.programs ? renderer.info.programs.length : 0, ms: Math.round(performance.now() - t0), slow };
 }

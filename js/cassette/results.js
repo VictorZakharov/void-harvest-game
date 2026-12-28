@@ -46,11 +46,32 @@ export function runResults({ victory, wave, kills, gameTime, biomeId, biomeName,
     return { ranked, coop, scores, trophies, meta, biomeId };
 }
 
-/** Frame-rate section for a moment of the game: `menu`, `solo.wave-7`, `coop.wave-12`. */
-export function sectionName(state, wave, coop) {
-    // Level-ups and the pause menu are 'paused', Quick Freeze is 'frozen': still the run's section
+/** The last wave of each band of waves a section names. */
+const WAVE_BANDS = [3, 10, 20, 30];
+
+/** `1-3`, `4-10`, `11-20`, `21-30`, `31-up` */
+function waveBand(wave) {
+    const i = WAVE_BANDS.findIndex((last) => wave <= last);
+    if (i < 0) return `${WAVE_BANDS.at(-1) + 1}-up`;
+    return `${i ? WAVE_BANDS[i - 1] + 1 : 1}-${WAVE_BANDS[i]}`;
+}
+
+/**
+ * Frame-rate section for a moment of the game: `menu`; playing, `high.solo.wave-4-10` or `low.coop.wave-31-up`;
+ * and the run's frames that aren't play, `high.loading`, `low.levelup`, `low.paused`. The render quality leads:
+ * a phone that stayed slow on Dec 24 couldn't be told to have been on High or Low, playing or paused. Waves go
+ * in bands because Cassette keeps 50 section names a day and 30 a play: with the quality, each wave its own
+ * would pass both.
+ * @param {string} state game.state
+ * @param {{quality?: 'high'|'low', loading?: boolean, levelUp?: boolean, held?: boolean}} [now]
+ */
+export function sectionName(state, wave, coop, { quality = 'high', loading = false, levelUp = false, held = false } = {}) {
+    // Level-ups and the pause menu are 'paused', Quick Freeze is 'frozen'
     if (state !== 'playing' && state !== 'paused' && state !== 'frozen') return 'menu';
-    return `${coop ? 'coop' : 'solo'}.wave-${wave}`;
+    if (loading) return `${quality}.loading`;
+    if (levelUp) return `${quality}.levelup`;
+    if (state !== 'playing' || held) return `${quality}.paused`;
+    return `${quality}.${coop ? 'coop' : 'solo'}.wave-${waveBand(wave)}`;
 }
 
 /**

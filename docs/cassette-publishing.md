@@ -190,7 +190,7 @@ Read the numbers with these in mind:
   section `auto`, so `/dev/games/<slug>/health/perf?by=section` and `/dev/games/<slug>/health/sessions?section=auto`
   set those sessions apart. They are only marked, not left out: the totals, the crash-free rate and the issues still
   include them. Earlier builds, and the owner's own playtests in a normal browser, carry the wave names (`menu`,
-  `solo.wave-N`, `coop.wave-N`), unmarked.
+  `solo.wave-N`, `coop.wave-N`; after build 29 `high.solo.wave-1-3`, `low.levelup` and so on), unmarked.
 - **Not available from the API:** wishlist, library and follower counts, who the players are, room activity.
 
 ## Traps hit on the way

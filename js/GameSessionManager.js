@@ -5,7 +5,7 @@ import { CANVAS_WIDTH, CANVAS_HEIGHT, INITIAL_SPAWN_RATE, WEATHER_INTERVAL_MIN, 
 import { TextureGenerator } from './texture-generator.js';
 import { META_UPGRADES, SKILLS } from './skills.js';
 import { audio } from './audio/index.js';
-import { warmUpShaders, prepareWarmupSamples } from './ShaderWarmup.js';
+import { prepareWarmupSamples } from './ShaderWarmup.js';
 import { canvasRect } from './ui/canvasRect.js';
 import { generateLayout, ObstacleField, setActiveField, newSeed } from './world/obstacles.js';
 import { ObstacleView, prepareObstacleKinds } from './world/ObstacleView.js';
@@ -81,7 +81,7 @@ export class GameSessionManager {
         }
         // Compile the run's shaders before its first frame is drawn (no stalls
         // at the first enemy or pickup); the run's logic starts meanwhile
-        game.shaderWarmup = warmUpShaders(game);
+        game.shaderWarmup = game.warmUpRun();
         game.state = 'playing';
         // An Esc or Space pressed in the menus is still latched: without this
         // the run's first frame read it and opened the pause menu (or froze)
@@ -334,7 +334,8 @@ export class GameSessionManager {
         game.grassField.build(game.currentBiome.id, game.obstacleField);
     }
 
-    applyBiomeVisuals() {
+    /** The biome's ground on the ground's material: at a run's start, and on the new one a quality switch makes. */
+    applyGroundLook() {
         const game = this.game;
         if (!game.currentBiome) return;
         const maps = TextureGenerator.generateGroundMaps(game.currentBiome.id);
@@ -353,6 +354,12 @@ export class GameSessionManager {
             }
             game.groundMaterial.needsUpdate = true;
         }
+    }
+
+    applyBiomeVisuals() {
+        const game = this.game;
+        if (!game.currentBiome) return;
+        this.applyGroundLook();
         if (game.scene && game.scene.fog) {
             game.scene.fog.color.setHex(game.currentBiome.fogColor);
             game.baseFogDensity = game.currentBiome.fogDensity || DEFAULT_FOG_DENSITY;

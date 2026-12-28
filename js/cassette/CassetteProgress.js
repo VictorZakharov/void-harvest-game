@@ -82,7 +82,12 @@ export class CassetteProgress {
     tick() {
         const g = this.game;
         const coop = !!(g.net || g.isMultiplayer);
-        this.setSection(sectionName(g.state, g.wave, coop));
+        this.setSection(sectionName(g.state, g.wave, coop, {
+            quality: g.rendering ? g.rendering.quality : 'high',
+            loading: !!(g.warmingShaders || g.qualityHold),
+            levelUp: !!(g.ui && g.ui.isLevelUpActive),
+            held: !!g.turnHold && !g.net // a phone upright: the run waits
+        }));
         const run = this.run;
         // Each wave reached, once: Cassette's funnels then show how far runs get
         if (run && g.wave > run.wave) {
