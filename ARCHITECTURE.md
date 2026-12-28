@@ -114,7 +114,7 @@ js/
 ├── particles.js             - Individual particle logic and visuals
 ├── PersistenceManager.js    - Clean interface for save/load operations
 ├── PostChain.js             - The post chain: bloom levels, then one pass that adds them, vignettes, tone maps
-├── Quality.js               - Render quality High/Low: the pause menu's Auto/High/Low; Auto turns Low on slow frames (ratio 1, Lambert ground, no bloom, hard shadows)
+├── Quality.js               - Render quality High/Low: the pause menu's Auto/High/Low; Auto turns Low on slow frames, before a run or in it (ratio 1, Lambert ground, no bloom, hard shadows)
 ├── framePace.js             - The world's step a frame: a late frame moves it at most twice the mean frame, never a dash
 ├── spotProfile.js           - Profile this spot's measuring: the steps, each step's mean frame, each part judged against the whole frame either side (marked when the frame switched pace around it), the report
 ├── RenderingManager.js      - Encapsulates Three.js scene/camera setup

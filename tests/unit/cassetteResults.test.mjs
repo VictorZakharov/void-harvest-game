@@ -87,17 +87,35 @@ test('custom games and training earn nothing', () => {
     }
 });
 
-test('sections name the run by mode and wave, and everything else is the menu', () => {
-    assert.equal(sectionName('playing', 7, false), 'solo.wave-7');
-    assert.equal(sectionName('paused', 12, true), 'coop.wave-12');
-    assert.equal(sectionName('frozen', 3, false), 'solo.wave-3');
+test('sections name the run by quality, mode and band of waves, and everything else is the menu', () => {
+    assert.equal(sectionName('playing', 7, false), 'high.solo.wave-4-10');
+    assert.equal(sectionName('playing', 7, false, { quality: 'low' }), 'low.solo.wave-4-10');
+    assert.deepEqual([1, 3, 4, 10, 11, 20, 21, 30, 31, 40].map((w) => sectionName('playing', w, true).split('wave-')[1]),
+        ['1-3', '1-3', '4-10', '4-10', '11-20', '11-20', '21-30', '21-30', '31-up', '31-up']);
+    // frames that aren't play are told apart
+    assert.equal(sectionName('paused', 12, true, { quality: 'low' }), 'low.paused');
+    assert.equal(sectionName('paused', 12, true, { levelUp: true }), 'high.levelup');
+    assert.equal(sectionName('frozen', 3, false), 'high.paused');
+    assert.equal(sectionName('playing', 1, false, { held: true }), 'high.paused', 'a phone held upright');
+    assert.equal(sectionName('playing', 1, false, { loading: true }), 'high.loading');
     assert.equal(sectionName('start', 1, false), 'menu');
     assert.equal(sectionName('gameover', 9, false), 'menu');
     for (const name of [sectionName('playing', 41, true), 'menu']) assert.match(name, /^[a-z][a-z0-9_.:-]{0,39}$/);
 });
 
+test('every section there is fits in the 30 Cassette keeps a play', () => {
+    const names = new Set([AUTO_SECTION, sectionName('start', 1, false)]);
+    for (const quality of ['high', 'low']) {
+        for (const coop of [false, true]) for (let w = 1; w <= 60; w++) names.add(sectionName('playing', w, coop, { quality }));
+        for (const now of [{ loading: true }, { levelUp: true }, {}]) names.add(sectionName('paused', 1, false, { quality, ...now }));
+    }
+    assert.ok(names.size <= 30, `${names.size}: ${[...names].join()}`);
+    // canary: a name for every wave of the 40 passes it with one quality and one mode alone
+    assert.ok(new Set(Array.from({ length: 40 }, (_, w) => `high.solo.wave-${w + 1}`)).size > 30);
+});
+
 test('a player is told the section itself, unchanged', () => {
-    for (const name of ['menu', 'solo.wave-7', 'coop.wave-12']) assert.equal(reportedSection(name, false), name);
+    for (const name of ['menu', 'high.solo.wave-4-10', 'low.levelup']) assert.equal(reportedSection(name, false), name);
 });
 
 test('an automated browser is told one fixed name, whatever the section', () => {

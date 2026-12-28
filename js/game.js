@@ -346,8 +346,8 @@ export class Game {
       this.update(step);
       t2 = performance.now();
     }
-    // Auto render quality: frames that stay slow, in the menu or a run, choose Low (js/Quality.js); a hitch moves
-    // no median, and the shader warm-up's frames don't count
+    // Auto render quality: frames that stay slow choose Low (js/Quality.js); a hitch is one frame among many, and
+    // the shader warm-up's frames don't count
     if (!this.warmingShaders && !document.hidden && dt < 1000 && this.rendering && this.rendering.qualityAuto
       && !(this.spotProfiler && this.spotProfiler.active)
       && this.rendering.quality !== 'low') {
@@ -662,11 +662,43 @@ export class Game {
     if (!['playing', 'paused', 'frozen'].includes(this.state) || this.warmingShaders) return; // at the next run's start
     r.applyShading(this);
     if (this.net) return;
-    this.qualityHold = true;
-    this.shaderWarmup = warmUpShaders(this).finally(() => {
+    this.shaderWarmup = this.holdForShaders();
+  }
+
+  /** The run held still behind the loading screen while its programs compile. */
+  holdForShaders() {
+    const hold = this.qualityHold = {}; // its own: a hold a restart left behind never ends the next one
+    return warmUpShaders(this).finally(() => {
+      if (this.qualityHold !== hold) return;
       this.qualityHold = false;
       this.lastTime = performance.now(); // the hold's time is not the world's
+      this.applyQualityNow(); // another quality picked meanwhile
     });
+  }
+
+  /**
+   * A run's shader warm-up. On Auto at High, off line, it ends with a few whole frames timed under the loading
+   * screen: if every one is slow the run turns Low there and compiles once more, instead of playing slow and
+   * stopping for it mid-run. Online the world goes on meanwhile, so there Auto only watches the run's frames.
+   */
+  async warmUpRun() {
+    this.qualityHold = false; // a run left while it was held
+    const r = this.rendering;
+    const hold = {}; // the world waits from the timed frames on: on a slow device they and the second compile take seconds
+    const probe = r && r.qualityAuto && r.quality !== 'low' && !this.net ? () => { this.qualityHold = hold; } : null;
+    const made = await warmUpShaders(this, { probe });
+    if (this.qualityHold === hold) {
+      this.qualityHold = false;
+      this.lastTime = performance.now();
+      if (made.slow && r.qualityAuto && this.state !== 'start') {
+        r.lowerQualityNow();
+        r.applyShading(this);
+        return this.holdForShaders(); // before any frame is drawn: the loading screen stays up
+      }
+    }
+    // Quality picked in the pause menu while the loading screen was up: the rest of it now
+    if (!this.warmingShaders) this.applyQualityNow();
+    return made;
   }
 
   /**

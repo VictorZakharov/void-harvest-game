@@ -9,6 +9,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { open, calls, playRun } from './cassette-setup.mjs';
 
+/** Waits until Cassette was told a section of this shape. */
+const named = (page, shape) => page.waitForFunction((re) => window.__fake.calls.some(c => c[0] === 'section' && new RegExp(re).test(c[1])),
+    shape.source, { timeout: 30000 });
+
 test('a solo run names its sections, tracks its start, earns trophies mid-run with a toast', { timeout: 180000 }, async () => {
     const { ctx, page, errors } = await open();
     try {
@@ -16,8 +20,9 @@ test('a solo run names its sections, tracks its start, earns trophies mid-run wi
         await page.waitForFunction(() => window.__fake.calls.some(c => c[0] === 'section'), null, { timeout: 10000 });
         assert.deepEqual((await calls(page, 'section')).map(c => c[1]), ['menu'], 'the menu, named once');
         await playRun(page, { wave: 10, end: null });
+        await named(page, /^(high|low)\.solo\.wave-4-10$/); // once the loading screen's own section is over
         const sections = (await calls(page, 'section')).map(c => c[1]);
-        assert.ok(sections.includes('solo.wave-10'), sections.join());
+        assert.ok(sections.some(s => /^(high|low)\.solo\.wave-4-10$/.test(s)), sections.join());
         assert.ok(!sections.includes('auto'), `a player's run is never marked auto: ${sections.join()}`);
         const start = (await calls(page, 'track')).find(c => c[1] === 'run_start');
         assert.ok(start && start[2].mode === 'solo' && start[2].custom === false, JSON.stringify(start));
@@ -76,18 +81,19 @@ test('an automated browser reports the one section `auto`, from the menu to the 
 });
 
 for (const automated of [false, true]) {
-    test(`local co-op: ${automated ? 'an automated browser reports auto' : 'a player gets coop.wave-N'}`, { timeout: 180000 }, async () => {
+    test(`local co-op: ${automated ? 'an automated browser reports auto' : 'a player gets coop.wave-4-10'}`, { timeout: 180000 }, async () => {
         const { ctx, page, errors } = await open({ automated });
         try {
             await page.click('#multiplayer-btn');
             await page.click('#lobby-modal #start-coop-btn');
             await page.waitForFunction(() => window.game.state === 'playing' && window.game.players.length === 2, null, { timeout: 30000 });
             await page.evaluate(() => { window.game.wave = 6; window.game.cassette.tick(); });
+            await named(page, automated ? /^auto$/ : /^(high|low)\.coop\.wave-4-10$/);
             const sections = (await calls(page, 'section')).map(c => c[1]);
             if (automated) assert.deepEqual(sections, ['auto']);
             else {
                 assert.equal(sections[0], 'menu');
-                assert.ok(sections.includes('coop.wave-6'), sections.join());
+                assert.ok(sections.some(s => /^(high|low)\.coop\.wave-4-10$/.test(s)), sections.join());
                 assert.ok(!sections.includes('auto'), sections.join());
             }
             assert.deepEqual(errors, []);

@@ -153,7 +153,7 @@ export class RenderingManager {
     /**
      * The ground and the shadows for the quality chosen, before a shader warm-up: at a run's start
      * (GameSessionManager.start), or mid-run with the run held still (game.applyQualityNow): every program changes. Low's ground is Lambert
-     * with its colour map, High's Standard (the biome's maps are set after this); Low's shadows one tap on
+     * with the biome's colour map, High's Standard with all its maps; Low's shadows one tap on
      * half-size maps.
      */
     applyShading(game) {
@@ -175,6 +175,8 @@ export class RenderingManager {
                 : new THREE.MeshStandardMaterial({ color: 0x224422, roughness: 0.8, metalness: 0.1 });
             game.groundMesh.material = game.groundMaterial;
             old.dispose();
+            // the biome's maps on the new one: without them a run switched under way played on flat green
+            if (game.sessionManager) game.sessionManager.applyGroundLook();
         }
         this.renderer.shadowMap.type = low ? THREE.BasicShadowMap : THREE.PCFShadowMap;
         if (game.lighting) game.lighting.setShadowMaps(this.quality);

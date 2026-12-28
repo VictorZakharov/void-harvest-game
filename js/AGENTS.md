@@ -14,13 +14,13 @@ The file map is in [ARCHITECTURE.md](../ARCHITECTURE.md) and the project rules i
 - `render3D()` gets the frame's step: offline the paced step (`framePace.next(dt)`, capped at twice the recent mean frame, so a hitch doesn't jump effects), online the raw `dt`. Animation there uses `animDelta = timeScale * timeDilation * dt` while playing and 0 otherwise, so poses freeze with the game.
 - `PhysicsSystem.update()` is passed ms (`dt * timeScale * timeDilation`), not ticks: convert before building a timer on it.
 - **Frame pacing** (`framePace.js`, off line only): a late frame steps at most twice the recent mean frame, the rest of a stall is dropped (no dash). Online every game keeps real time, and `steadyStep()` keeps stepping logic while frames are missing (`js/net/steadySteps.js`, see [net/](net/AGENTS.md)).
-- `update()` is skipped while `turnHold` (phone upright, off line) or `qualityHold` (a mid-run quality switch recompiling) is set; `render3D()` still runs.
+- `update()` is skipped while `turnHold` (phone upright, off line) or `qualityHold` (a quality switch recompiling, mid-run or at a run's start, and the start's timed frames) is set; `render3D()` still runs.
 
 ## One reset, and the run's start
 
 - `GameSessionManager.reset()` is the only reset (`game.reset()` forwards to it). Any new per-run flag, timer or effect state is reset there, or a stale value leaks into the next run. Examples it already clears: `timeDilation = 1`, `gameOverPending`, `gameOverTimer`, the skip-death listener, the three cinematic systems' `cancel()`.
 - `start()` calls `reset(true)` (it commits the biome to history) and saves and restores the custom-game settings around it. A new custom setting goes into that save/restore list.
-- `start()` order matters: `applyShading` (quality) → `applyBiomeVisuals` → `buildObstacles` → `warmUpShaders`. Everything a run draws must be in the scene before the warm-up gathers it.
+- `start()` order matters: `applyShading` (quality) → `applyBiomeVisuals` → `buildObstacles` → `game.warmUpRun` (`warmUpShaders`). `applyShading` makes a new ground material and puts the biome's maps on it (`applyGroundLook`), so it can also run later, mid-run. Everything a run draws must be in the scene before the warm-up gathers it.
 - The ground's swells and the field's edge are made one a frame after the click (`game.runLookSteps`, `game.finishRunLook`), during the loading screen. A run look that must exist before drawing goes there too, not in the click.
 - `clearObstacles()`'s comment says "both reset paths"; there is one now.
 
@@ -48,6 +48,7 @@ The file map is in [ARCHITECTURE.md](../ARCHITECTURE.md) and the project rules i
 - The warm-up runs in 2 ms slices a frame (`WARMUP_SLICE_MS`), gives up after `WARMUP_MAX_MS`, and reports `WARMUP_STAGES` progress to the loading bar. A black screen while loading is not acceptable: show the loading bar.
 - Shared samples in `ShaderWarmup` are never disposed: three frees a program with the last material using it, and it would compile again mid-run.
 - Online, the teammate count changes the light count: `prewarmTeammates` compiles in the lobby with stand-in lights added only inside each `renderer.compile` call. Use plain `compile` there: `compileAsync`'s polling outlived the lobby.
+- **Auto quality looks for slow frames twice** (`js/Quality.js`): `game.warmUpRun` times up to 5 whole frames under the loading screen (off line; one fast frame ends it), so a weak device's first run starts on Low; `SlowWatch` then judges the run's frames by time, not by count: 180 frames were 27 s at a weak phone's 150 ms.
 - A quality switch mid-run (`applyQualityNow`) changes every program: off line the run holds behind the loading screen while they compile; online they compile on first draw.
 - **The browser compiles its own GPU programs too** (Skia Graphite on Dawn in Edge and Chrome): a blurred CSS shadow, a 2D canvas, a gradient fill, each the first time it is drawn, invisible to three's program count. A warm copy must match the real draw: a live animation (not a paused one stepped), in the same layer, at a real opacity transition (a still 1 % opacity draws through another program), full from its first paint. `warmBadgePop`, `warmXpFill`, `warmStatusMessage`, `warmDustCanvas` and `RunLoading.warm` do this in the menu; read their comments before adding one. Find these with `tests/lab/startup-hitches.mjs --trace`.
 - Canvases that only feed WebGL textures use `willReadFrequently` (CPU, no GPU programs); each redraw is a full upload, so keep them small and redraw only on a visible change.
